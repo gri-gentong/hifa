@@ -1,19 +1,15 @@
 {% load static %}<!doctype html>
-<html lang="id" x-data="appShell()" x-init="init()" :class="dark ? 'dark' : ''">
+<html lang="id"{% if request.user.is_authenticated %} x-data="appShell()" x-init="init()"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{% block title %}Hifa{% endblock %}</title>
-  <script>
-    (function () {
-      try {
-        if (localStorage.getItem('hifa-theme') === 'dark') document.documentElement.classList.add('dark');
-        if (localStorage.getItem('hifa-sidebar') === 'mini') document.documentElement.classList.add('sidebar-mini');
-      } catch (e) {}
-    })();
-  </script>
   <link rel="stylesheet" href="{% static 'css/app.css' %}?v={{ STATIC_VERSION }}">
   <meta name="theme-color" content="#1d5034">
+  {% if request.user.is_authenticated %}
+    {% include 'partials/theme_boot.html' %}
+    <script type="module" src="{% static 'js/theme/controller.js' %}?v={{ STATIC_VERSION }}"></script>
+  {% endif %}
   <script defer src="{% static 'js/app.js' %}?v={{ STATIC_VERSION }}"></script>
   <script defer src="{% static 'js/vendor/alpinejs-3.17.6.min.js' %}?v={{ STATIC_VERSION }}"></script>
   <script defer src="{% static 'js/vendor/htmx-2.0.11.min.js' %}?v={{ STATIC_VERSION }}"></script>
@@ -58,9 +54,9 @@
           </a>
         {% endif %}
       {% endfor %}
+      <div class="my-4 border-t border-line"></div>
+      <div class="sidebar-label px-2 pb-2 text-[10px] font-bold uppercase tracking-[.18em] text-fg-subtle">Pengaturan</div>
       {% if tenant %}
-        <div class="my-4 border-t border-line"></div>
-        <div class="sidebar-label px-2 pb-2 text-[10px] font-bold uppercase tracking-[.18em] text-fg-subtle">Pengaturan</div>
         <a href="{% url 'member-list' %}" class="nav-link {% if request.resolver_match.url_name == 'member-list' or request.resolver_match.url_name == 'member-create' %}nav-active{% endif %}">
           <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name='users' %}</span>
           <span class="sidebar-label">Pengguna</span>
@@ -72,6 +68,10 @@
           </a>
         {% endif %}
       {% endif %}
+      <a href="{% url 'theme-studio' %}" class="nav-link {% if request.resolver_match.url_name == 'theme-studio' %}nav-active{% endif %}">
+        <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name='palette' %}</span>
+        <span class="sidebar-label">Tema Tampilan</span>
+      </a>
       {% if request.user.is_staff %}
         <div class="my-4 border-t border-line"></div>
         <div class="sidebar-label px-2 pb-2 text-[10px] font-bold uppercase tracking-[.18em] text-fg-subtle">Platform</div>
@@ -95,7 +95,7 @@
     </div>
   </aside>
   <div class="app-content sidebar-transition min-h-screen">
-    <header class="sticky top-0 z-20 flex h-[72px] items-center gap-4 border-b border-line bg-surface-raised/95 px-5 backdrop-blur">
+    <header class="app-header sticky top-0 z-20 flex h-[72px] items-center gap-4 border-b border-line px-5">
       <button type="button" @click="sidebarCollapsed=!sidebarCollapsed" aria-label="Ciutkan sidebar" class="icon-button">
         {% include 'tenancy/partials/icon.html' with name='menu' %}
       </button>
@@ -125,9 +125,13 @@
               {% endfor %}
               <div class="my-1 border-t border-line"></div>
             {% endif %}
-            <button type="button" @click="dark = !dark" class="menu-item w-full">
+            <a href="{% url 'theme-studio' %}" class="menu-item">
+              <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='palette' size='h-4 w-4' %}</span>
+              <span>Tema tampilan</span>
+            </a>
+            <button type="button" @click="toggleDark()" class="menu-item w-full">
               <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='sun' size='h-4 w-4' %}</span>
-              <span>Ganti tema</span>
+              <span x-text="dark ? 'Mode terang' : 'Mode gelap'">Mode gelap</span>
             </button>
             {% if tenant %}
               <a href="{% url 'member-list' %}" class="menu-item">

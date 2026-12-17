@@ -4,6 +4,8 @@
    sehingga theme engine dapat menimpanya saat runtime tanpa build ulang. */
 
 @import "tailwindcss" source(none);
+@import "./theme/tokens.css";
+@import "./theme/components.css";
 
 @source "../../templates";
 @source "../../*/templates";
@@ -37,6 +39,7 @@
   --color-surface: var(--surface);
   --color-surface-raised: var(--surface-raised);
   --color-surface-muted: var(--surface-muted);
+  --color-surface-input: var(--surface-input);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-fg: var(--fg);
@@ -47,45 +50,45 @@
   --color-primary-soft: var(--primary-soft);
   --color-primary-line: var(--primary-line);
   --color-on-primary: var(--on-primary);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-line: var(--accent-line);
+  --color-on-accent: var(--on-accent);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-on-success: var(--on-success);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-on-warning: var(--on-warning);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-on-danger: var(--on-danger);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-on-info: var(--on-info);
+
+  /* Knob theme engine: radius, kepadatan, bayangan, dan durasi transisi. */
+  --radius-xs: calc(0.125rem * var(--hifa-radius-scale));
+  --radius-sm: calc(0.25rem * var(--hifa-radius-scale));
+  --radius-md: calc(0.375rem * var(--hifa-radius-scale));
+  --radius-lg: calc(0.5rem * var(--hifa-radius-scale));
+  --radius-xl: calc(0.75rem * var(--hifa-radius-scale));
+  --radius-2xl: calc(1rem * var(--hifa-radius-scale));
+  --radius-3xl: calc(1.5rem * var(--hifa-radius-scale));
+  --radius-4xl: calc(2rem * var(--hifa-radius-scale));
+  --spacing: calc(0.25rem * var(--hifa-density));
+  --shadow-sm: 0 1px 2px 0 color-mix(in oklab, black calc(10% * var(--hifa-shadow-intensity)), transparent);
+  --shadow-md: 0 4px 6px -1px color-mix(in oklab, black calc(12% * var(--hifa-shadow-intensity)), transparent),
+    0 2px 4px -2px color-mix(in oklab, black calc(10% * var(--hifa-shadow-intensity)), transparent);
+  --shadow-lg: 0 10px 15px -3px color-mix(in oklab, black calc(12% * var(--hifa-shadow-intensity)), transparent),
+    0 4px 6px -4px color-mix(in oklab, black calc(10% * var(--hifa-shadow-intensity)), transparent);
+  --shadow-xl: 0 20px 25px -5px color-mix(in oklab, black calc(14% * var(--hifa-shadow-intensity)), transparent),
+    0 8px 10px -6px color-mix(in oklab, black calc(10% * var(--hifa-shadow-intensity)), transparent);
+  --shadow-2xl: 0 25px 50px -12px color-mix(in oklab, black calc(28% * var(--hifa-shadow-intensity)), transparent);
+  --default-transition-duration: calc(150ms * var(--hifa-motion-scale));
 }
 
 @layer base {
-  :root {
-    color-scheme: light;
-    --surface: #f6f8f4;
-    --surface-raised: #ffffff;
-    --surface-muted: #edf3ed;
-    --surface-input: #f2f6f2;
-    --line: #dbe5dd;
-    --line-strong: #778d7d;
-    --fg: #17261d;
-    --fg-muted: #405145;
-    --fg-subtle: #53665a;
-    --primary: #1d5034;
-    --primary-hover: #28633e;
-    --primary-soft: #e8f0e7;
-    --primary-line: #cadbcd;
-    --on-primary: #ffffff;
-  }
-
-  html.dark {
-    color-scheme: dark;
-    --surface: #080914;
-    --surface-raised: #0f1020;
-    --surface-muted: #16172a;
-    --surface-input: #202136;
-    --line: #2b2c42;
-    --line-strong: #696a8b;
-    --fg: #f2f1fa;
-    --fg-muted: #c1c0d3;
-    --fg-subtle: #a4a3ba;
-    --primary: #9789ff;
-    --primary-hover: #b1a6ff;
-    --primary-soft: #282244;
-    --primary-line: #564c91;
-    --on-primary: #0c0b19;
-  }
-
   html {
     font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   }
@@ -133,7 +136,7 @@
   display: block;
   width: 100%;
   border-radius: 0.5rem;
-  border: 1px solid var(--line-strong);
+  border: var(--hifa-border-width) solid var(--line-strong);
   background-color: var(--surface-input);
   padding: 0.5rem 0.75rem;
   font-size: 0.875rem;
@@ -176,11 +179,11 @@ input[type="checkbox"] {
   max-height: 90vh;
   padding: 0;
   display: none;
-  border: 1px solid var(--line);
-  border-radius: 1rem;
+  border: var(--hifa-border-width) solid var(--line);
+  border-radius: calc(1rem * var(--hifa-radius-scale));
   background: var(--surface-raised);
   color: var(--fg);
-  box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  box-shadow: 0 25px 50px -12px color-mix(in oklab, black calc(25% * var(--hifa-shadow-intensity)), transparent);
 }
 .mp-form-dialog[open] {
   display: flex;
@@ -291,15 +294,15 @@ input[type="checkbox"] {
     radial-gradient(ellipse 55% 46% at 92% 16%, color-mix(in oklab, var(--primary) 8%, transparent), transparent 72%);
 }
 .guest-auth-nav {
-  border-bottom: 1px solid color-mix(in oklab, var(--line) 60%, transparent);
+  border-bottom: var(--hifa-border-width) solid color-mix(in oklab, var(--line) 60%, transparent);
   background: color-mix(in oklab, var(--surface) 60%, transparent);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
 }
 .guest-auth-card {
-  border: 1px solid var(--line);
+  border: var(--hifa-border-width) solid var(--line);
   background: color-mix(in oklab, var(--surface-raised) 94%, transparent);
-  box-shadow: 0 32px 90px -38px rgb(0 0 0 / 0.55);
+  box-shadow: 0 32px 90px -38px color-mix(in oklab, black calc(55% * var(--hifa-shadow-intensity)), transparent);
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
 }

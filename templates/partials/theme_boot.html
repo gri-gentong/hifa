@@ -1,0 +1,25 @@
+{# Skrip boot anti-FOUC: dipasang hanya di workspace terautentikasi.
+   Guest/auth tetap memakai tema default Hifa dari tokens.css. #}
+<script>
+  (function () {
+    try {
+      var root = document.documentElement;
+      var raw = localStorage.getItem('hifa-theme:v1');
+      var state = raw ? JSON.parse(raw) : null;
+      var scheme = state && state.scheme ? state.scheme : 'light';
+      if (!raw && localStorage.getItem('hifa-theme') === 'dark') scheme = 'dark';
+      if (scheme === 'system') {
+        scheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      if (scheme === 'dark') root.classList.add('dark');
+      if (localStorage.getItem('hifa-sidebar') === 'mini') root.classList.add('sidebar-mini');
+      var css = localStorage.getItem('hifa-theme:css:v1');
+      if (css) {
+        var style = document.createElement('style');
+        style.id = 'hifa-theme-boot';
+        style.textContent = ':root:root{' + css + '}';
+        document.head.appendChild(style);
+      }
+    } catch (e) {}
+  })();
+</script>

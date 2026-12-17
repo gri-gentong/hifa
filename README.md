@@ -4,9 +4,9 @@ Hifa adalah aplikasi multi-tenant untuk pembudidaya jamur (Tiram Putih, Tiram Co
 Jamur Kuping). Proyek ini adalah **tulis ulang bertahap** dari Miselium dengan
 pendekatan DRY, app domain terpisah, dan migrasi bersih.
 
-Status saat ini: **Tahap 1 — UI modul identitas & tenant**. Modul inventori,
-keuangan, produksi, penjualan, dan seterusnya menyusul; backend/API per modul
-dikerjakan setelah UI-nya.
+Status saat ini: **Tahap 1 — UI modul identitas & tenant** dan **theme engine UI**
+(`/settings/theme/`, lihat `docs/TEMA-UI.md`). Modul inventori, keuangan, produksi,
+penjualan, dan seterusnya menyusul; backend/API per modul dikerjakan setelah UI-nya.
 
 ## Stack
 
@@ -76,6 +76,7 @@ Saat `DJANGO_DEBUG=1`:
 npm install
 npm run build:css      # build static/css/app.css (Tailwind v4 CLI)
 npm run watch:css      # mode pantau saat mengembangkan UI
+npm run test:theme     # tes unit engine tema (Node test runner)
 ```
 
 `static/css/app.css` adalah hasil build dan di-commit; jangan disunting tangan.

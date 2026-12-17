@@ -16,6 +16,7 @@ urlpatterns = [
     path("settings/users/", views.member_list, name="member-list"),
     path("settings/users/new/", views.member_create, name="member-create"),
     path("settings/users/<int:membership_id>/", views.member_update, name="member-update"),
+    path("settings/theme/", views.theme_studio, name="theme-studio"),
     path("settings/audit/", views.audit_trail, name="audit-trail"),
     path("platform/tenants/", views.tenant_admin, name="tenant-admin"),
     path("platform/tenants/<int:tenant_id>/review/", views.tenant_review, name="tenant-review"),

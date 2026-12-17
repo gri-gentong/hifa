@@ -434,3 +434,39 @@ def test_halaman_ui_workspace_dan_auth_shell_merender(client, tenant, user, plan
     assert "guest-auth-page" in html
     assert "data-authenticated-app" not in html
     assert 'name="username"' not in html
+
+
+def test_theme_studio_hanya_workspace_dan_merender_kontrol(client, tenant, user, settings):
+    from pathlib import Path
+
+    from django.conf import settings as django_settings
+
+    guest = client.get(reverse("login"))
+    assert guest.status_code == 200
+    guest_html = guest.content.decode()
+    assert "js/theme/controller.js" not in guest_html
+    assert "hifa-theme:v1" not in guest_html
+    assert client.get(reverse("theme-studio")).status_code == 302
+
+    client.force_login(user)
+    response = client.get(reverse("theme-studio"))
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert "data-theme-studio" in html
+    assert "Tema Tampilan" in html
+    assert "js/theme/controller.js" in html
+    assert "js/theme/studio.js" in html
+    assert "hifa-theme:v1" in html
+    assert reverse("theme-studio") in html
+    dashboard = client.get(reverse("dashboard"))
+    assert "js/theme/controller.js" in dashboard.content.decode()
+
+    for asset in (
+        "static/css/theme/tokens.css",
+        "static/css/theme/components.css",
+        "static/js/theme/presets.js",
+        "static/js/theme/engine.js",
+        "static/js/theme/controller.js",
+        "static/js/theme/studio.js",
+    ):
+        assert (Path(django_settings.BASE_DIR) / asset).exists(), asset

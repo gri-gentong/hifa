@@ -10,11 +10,7 @@
       </span>
     </a>
     <nav class="flex items-center gap-2">
-      <a href="{% url 'home' %}" class="hidden rounded-full px-4 py-2 text-sm font-bold text-fg-muted transition hover:bg-surface-raised sm:inline-flex">Kembali ke beranda</a>
-      <button type="button" @click="dark = !dark" class="grid h-10 w-10 place-items-center rounded-full border border-line bg-surface-raised/70 text-fg-muted transition hover:border-primary-line hover:text-primary" aria-label="Ganti tema terang atau gelap">
-        <span x-show="!dark">{% include 'tenancy/partials/icon.html' with name='moon' size='h-4 w-4' %}</span>
-        <span x-show="dark" x-cloak>{% include 'tenancy/partials/icon.html' with name='sun' size='h-4 w-4' %}</span>
-      </button>
+      <a href="{% url 'home' %}" class="inline-flex rounded-full px-4 py-2 text-sm font-bold text-fg-muted transition hover:bg-surface-raised">Kembali ke beranda</a>
     </nav>
   </div>
 </header>

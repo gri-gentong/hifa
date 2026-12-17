@@ -599,6 +599,11 @@ def member_update(request, membership_id):
 
 
 @login_required
+def theme_studio(request):
+    return render(request, "tenancy/settings/theme.html", {"page_title": "Tema Tampilan"})
+
+
+@login_required
 def audit_trail(request):
     denied = _role_required(
         request, Membership.Role.OWNER, Membership.Role.ADMIN, Membership.Role.MANAGER

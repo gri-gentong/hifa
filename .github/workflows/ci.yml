@@ -53,6 +53,8 @@ jobs:
         run: ruff check .
       - name: Dependensi Node
         run: npm ci
+      - name: Tes engine tema
+        run: npm run test:theme
       - name: Cek drift build CSS
         run: |
           npm run build:css

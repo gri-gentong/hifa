@@ -3,10 +3,12 @@
   "private": true,
   "scripts": {
     "build:css": "tailwindcss -i ./static/css/input.css -o ./static/css/app.css --minify",
-    "watch:css": "tailwindcss -i ./static/css/input.css -o ./static/css/app.css --watch"
+    "watch:css": "tailwindcss -i ./static/css/input.css -o ./static/css/app.css --watch",
+    "test:theme": "node --test static/js/theme/engine.test.mjs"
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.5",
     "tailwindcss": "^4.3.5"
-  }
+  },
+  "type": "module"
 }

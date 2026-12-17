@@ -1,18 +1,32 @@
-/* ===== Shell aplikasi Hifa: sidebar + tema terang/gelap ===== */
+/* ===== Shell aplikasi Hifa: sidebar + integrasi theme engine ===== */
 function appShell() {
   return {
-    // Kelas awal dipasang skrip inline di <head> supaya tidak berkedip.
     dark: document.documentElement.classList.contains('dark'),
-    sidebarCollapsed: localStorage.getItem('hifa-sidebar') === 'mini',
+    sidebarCollapsed: document.documentElement.classList.contains('sidebar-mini'),
     init() {
       this.$watch('sidebarCollapsed', (value) => {
         document.documentElement.classList.toggle('sidebar-mini', value);
         localStorage.setItem('hifa-sidebar', value ? 'mini' : 'full');
       });
-      this.$watch('dark', (value) => {
-        document.documentElement.classList.toggle('dark', value);
-        localStorage.setItem('hifa-theme', value ? 'dark' : 'light');
-      });
+      if (window.HifaTheme) {
+        this.syncTheme(window.HifaTheme.getTheme());
+        window.HifaTheme.subscribe(({ theme }) => this.syncTheme(theme));
+      }
+    },
+    syncTheme(theme) {
+      this.dark = theme.resolvedScheme === 'dark';
+    },
+    toggleDark() {
+      const nextDark = !this.dark;
+      if (window.HifaTheme) {
+        window.HifaTheme.setScheme(nextDark ? 'dark' : 'light');
+        return;
+      }
+      document.documentElement.classList.toggle('dark', nextDark);
+      try {
+        localStorage.setItem('hifa-theme', nextDark ? 'dark' : 'light');
+      } catch (e) {}
+      this.dark = nextDark;
     },
   };
 }

@@ -1,0 +1,238 @@
+/* ===== Theme engine: penerapan knob & gaya di atas token semantik =====
+ *
+ * Berkas ini sengaja tidak dibungkus @layer agar aturan penyesuaian tema
+ * (lebar border, durasi gerak, permukaan kaca, dsb.) dapat menimpa utilitas
+ * Tailwind tanpa !important. Semua nilai membaca CSS custom property yang
+ * diperbarui runtime oleh static/js/theme/controller.js.
+ */
+
+/* Warna permukaan transparan (gaya kaca) membutuhkan backdrop blur. */
+html[data-hifa-surface="glass"] .bg-surface-raised,
+html[data-hifa-surface="glass"] .app-sidebar,
+html[data-hifa-surface="glass"] .app-header,
+html[data-hifa-surface="glass"] .mp-form-dialog,
+html[data-hifa-surface="glass"] .guest-auth-card {
+  -webkit-backdrop-filter: blur(var(--hifa-blur)) saturate(1.25);
+  backdrop-filter: blur(var(--hifa-blur)) saturate(1.25);
+}
+html[data-hifa-surface="glass"] .table-wrap {
+  background-color: color-mix(in oklab, var(--surface-raised) 88%, transparent);
+}
+
+/* Header aplikasi: menyatu dengan permukaan raised + blur. */
+.app-header {
+  background-color: color-mix(in oklab, var(--surface-raised) 94%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+/* ===== Latar halaman (knob background) ===== */
+html[data-hifa-bg="soft"] body {
+  background-image:
+    radial-gradient(64rem 42rem at 105% -12%, color-mix(in oklab, var(--primary) 12%, transparent), transparent 68%),
+    radial-gradient(52rem 36rem at -12% 4%, color-mix(in oklab, var(--accent) 8%, transparent), transparent 64%);
+  background-attachment: fixed;
+}
+html[data-hifa-bg="mesh"] body {
+  background-image:
+    radial-gradient(48rem 36rem at 8% -8%, color-mix(in oklab, var(--primary) 24%, transparent), transparent 65%),
+    radial-gradient(46rem 34rem at 92% 4%, color-mix(in oklab, var(--accent) 22%, transparent), transparent 62%),
+    radial-gradient(42rem 38rem at 50% 110%, color-mix(in oklab, var(--info) 14%, transparent), transparent 65%);
+  background-attachment: fixed;
+}
+html[data-hifa-bg="aurora"] body {
+  background-image:
+    radial-gradient(56rem 30rem at 12% -4%, color-mix(in oklab, var(--primary) 32%, transparent), transparent 66%),
+    radial-gradient(46rem 32rem at 88% 8%, color-mix(in oklab, var(--accent) 26%, transparent), transparent 62%),
+    conic-gradient(from 210deg at 60% 0%, transparent, color-mix(in oklab, var(--primary) 16%, transparent), transparent 60%);
+  background-attachment: fixed;
+}
+html[data-hifa-bg="grid"] body {
+  background-image:
+    linear-gradient(to right, color-mix(in oklab, var(--line) 70%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--line) 70%, transparent) 1px, transparent 1px);
+  background-size: 32px 32px;
+  background-attachment: fixed;
+}
+html[data-hifa-bg="dots"] body {
+  background-image: radial-gradient(color-mix(in oklab, var(--line-strong) 45%, transparent) 1px, transparent 1px);
+  background-size: 20px 20px;
+  background-attachment: fixed;
+}
+html[data-hifa-bg="plain"] body {
+  background-image: none;
+}
+
+/* ===== Knob lebar border (kelas .border Tailwind) ===== */
+.border {
+  border-width: var(--hifa-border-width);
+}
+.border-t {
+  border-top-width: var(--hifa-border-width);
+}
+.border-b {
+  border-bottom-width: var(--hifa-border-width);
+}
+.border-l {
+  border-left-width: var(--hifa-border-width);
+}
+.border-r {
+  border-right-width: var(--hifa-border-width);
+}
+.border-x {
+  border-left-width: var(--hifa-border-width);
+  border-right-width: var(--hifa-border-width);
+}
+.border-y {
+  border-top-width: var(--hifa-border-width);
+  border-bottom-width: var(--hifa-border-width);
+}
+
+/* ===== Knob gerak ===== */
+.duration-150 {
+  transition-duration: calc(150ms * var(--hifa-motion-scale));
+}
+.duration-200 {
+  transition-duration: calc(200ms * var(--hifa-motion-scale));
+}
+.duration-300 {
+  transition-duration: calc(300ms * var(--hifa-motion-scale));
+}
+.duration-500 {
+  transition-duration: calc(500ms * var(--hifa-motion-scale));
+}
+.animate-metric-enter {
+  animation-duration: calc(420ms * var(--hifa-motion-scale));
+}
+.sidebar-transition {
+  transition-duration: calc(200ms * var(--hifa-motion-scale));
+}
+html[data-hifa-motion="reduced"] *,
+html[data-hifa-motion="reduced"] *::before,
+html[data-hifa-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* ===== Gaya preset ===== */
+
+/* Hifa Soft Organic (default): tidak ada penimpaan tambahan. */
+
+/* Liquid Glass */
+html[data-hifa-style="liquid-glass"] .metric-card,
+html[data-hifa-style="liquid-glass"] .table-wrap,
+html[data-hifa-style="liquid-glass"] .rounded-2xl.border {
+  box-shadow:
+    0 10px 32px -14px color-mix(in oklab, var(--primary) 30%, transparent),
+    inset 0 1px 0 color-mix(in oklab, white 40%, transparent);
+  border-color: color-mix(in oklab, var(--fg) 16%, var(--line));
+}
+html[data-hifa-style="liquid-glass"] .app-sidebar {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--primary) 14%, transparent),
+    transparent 42%
+  );
+}
+
+/* Aurora Dark */
+html[data-hifa-style="aurora-dark"] body {
+  background-image:
+    radial-gradient(58rem 32rem at 10% -6%, color-mix(in oklab, var(--primary) 38%, transparent), transparent 66%),
+    radial-gradient(48rem 34rem at 90% 10%, color-mix(in oklab, var(--accent) 30%, transparent), transparent 62%),
+    radial-gradient(40rem 36rem at 55% 112%, color-mix(in oklab, var(--info) 22%, transparent), transparent 66%);
+  background-attachment: fixed;
+}
+html[data-hifa-style="aurora-dark"] .app-sidebar,
+html[data-hifa-style="aurora-dark"] .app-header {
+  border-color: color-mix(in oklab, var(--primary) 26%, var(--line));
+}
+html[data-hifa-style="aurora-dark"] .metric-card,
+html[data-hifa-style="aurora-dark"] .rounded-2xl.border {
+  box-shadow: 0 18px 48px -28px color-mix(in oklab, var(--primary) 55%, transparent);
+}
+
+/* Bento Clean */
+html[data-hifa-style="bento-clean"] .metric-card,
+html[data-hifa-style="bento-clean"] .table-wrap {
+  box-shadow: none;
+}
+html[data-hifa-style="bento-clean"] .metric-card {
+  border-color: color-mix(in oklab, var(--fg) 10%, var(--line));
+}
+
+/* Neobrutalist Accent */
+html[data-hifa-style="neobrutalist-accent"] .btn-primary,
+html[data-hifa-style="neobrutalist-accent"] .btn-secondary,
+html[data-hifa-style="neobrutalist-accent"] .metric-card,
+html[data-hifa-style="neobrutalist-accent"] .table-wrap,
+html[data-hifa-style="neobrutalist-accent"] .mp-form-dialog {
+  border: var(--hifa-border-width) solid var(--fg);
+  box-shadow: 4px 4px 0 var(--fg);
+}
+html[data-hifa-style="neobrutalist-accent"] .btn-primary:hover,
+html[data-hifa-style="neobrutalist-accent"] .btn-secondary:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 var(--fg);
+}
+
+/* Editorial Swiss */
+html[data-hifa-style="editorial-swiss"] h1,
+html[data-hifa-style="editorial-swiss"] h2,
+html[data-hifa-style="editorial-swiss"] h3,
+html[data-hifa-style="editorial-swiss"] .mp-form-dialog__title {
+  font-family: ui-serif, Georgia, Cambria, "Times New Roman", serif;
+  letter-spacing: -0.015em;
+}
+html[data-hifa-style="editorial-swiss"] .data-table th {
+  letter-spacing: 0.14em;
+}
+
+/* Dark Technical */
+html[data-hifa-style="dark-technical"] .data-table th,
+html[data-hifa-style="dark-technical"] .nav-link,
+html[data-hifa-style="dark-technical"] .btn-primary,
+html[data-hifa-style="dark-technical"] .btn-secondary {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.01em;
+}
+html[data-hifa-style="dark-technical"] .metric-card,
+html[data-hifa-style="dark-technical"] .table-wrap {
+  border-color: color-mix(in oklab, var(--primary) 24%, var(--line));
+}
+
+/* ===== Hormati preferensi pengurangan gerak & kontras tinggi ===== */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+@media (prefers-contrast: more) {
+  .border, .border-t, .border-b, .border-l, .border-r,
+  .table-wrap, .mp-form-dialog, .form-field {
+    border-color: var(--fg-muted);
+  }
+}
+
+/* ===== Pratinjau Theme Studio ===== */
+.theme-swatch {
+  height: 2.75rem;
+  border-radius: calc(0.75rem * var(--hifa-radius-scale));
+  border: var(--hifa-border-width) solid color-mix(in oklab, var(--fg) 18%, transparent);
+}
+.theme-swatch-sm {
+  height: 1.75rem;
+}
+.theme-range {
+  width: 100%;
+  accent-color: var(--primary);
+}
+.theme-preview-card {
+  border: var(--hifa-border-width) solid var(--line);
+  border-radius: calc(1rem * var(--hifa-radius-scale));
+  background-color: var(--surface-raised);
+  box-shadow: 0 12px 32px -18px color-mix(in oklab, black calc(35% * var(--hifa-shadow-intensity)), transparent);
+}

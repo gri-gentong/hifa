@@ -5,6 +5,7 @@ Diperbarui: 2026-12-18.
 ## Tahap saat ini
 
 **Tahap 1 — UI modul identitas & tenant (selesai).**
+**Tambahan — Theme engine UI (selesai).**
 
 Fondasi Tahap 0 tetap tersedia:
 
@@ -19,7 +20,7 @@ Fondasi Tahap 0 tetap tersedia:
 - Endpoint fondasi: `/health/`, `/api/v1/health/`, `/api/v1/auth/token/`
   (obtain/refresh/verify/revoke), `/api/v1/schema/`, `/api/v1/docs/`.
 - Tailwind CSS v4 via npm + vendor HTMX/Alpine/cleave-zen.
-- pytest-django + ruff; 74 tes; CI workflow; compose PostgreSQL + Redis.
+- pytest-django + ruff; 75 tes Python + 13 tes Node engine tema; CI workflow; compose PostgreSQL + Redis.
 
 Yang ditambahkan pada Tahap 1:
 
@@ -45,13 +46,33 @@ Yang ditambahkan pada Tahap 1:
 - Command idempoten `manage.py seed_catalog` (fitur dan paket Basic/Pro/Premium).
 - Session idle timeout (`SESSION_IDLE_TIMEOUT_SECONDS`) dengan event `idle-logout`.
 
+Yang ditambahkan pada Theme engine UI (lihat `docs/TEMA-UI.md`):
+
+- Engine tema murni JS (`static/js/theme/engine.js`) dengan konversi warna OKLCH,
+  gamut-map sRGB, penurunan token semantik, dan penjagaan kontras WCAG AA otomatis.
+- 7 palet bawaan (Hifa Forest default, Muted Earth, Aurora Mesh, Coastal Mist,
+  Citrus Grove, Berry Bloom, Mono Editorial), masing-masing terang/gelap.
+- 7 gaya bawaan (Hifa Soft Organic default, Liquid Glass, Aurora Dark, Bento
+  Clean, Neobrutalist Accent, Editorial Swiss, Dark Technical).
+- 10 knob pengaturan: palet, saturasi, kontras, radius, intensitas bayangan,
+  transparansi permukaan, blur kaca, lebar border, kepadatan, gerak, dan latar.
+- Mapping `@theme inline` Tailwind v4 untuk radius/spacing/shadow/warna status,
+  fallback `:root`/`html.dark`, serta boot script anti-FOUC berbasis cache token.
+- Theme Studio di `/settings/theme/`: pemilihan palet/gaya/skema/latar, slider
+  modifier, pratinjau komponen, laporan kontras, reset, ekspor/impor JSON,
+  toast global + `aria-live`.
+- Persistensi `localStorage` (`hifa-theme:v1` + cache CSS `hifa-theme:css:v1`),
+  sinkron antar-tab, dukungan skema `system`, dan preferensi reduced motion/contrast.
+- Cakupan workspace terautentikasi; halaman publik/auth/PDF tetap tema default.
+- Tes unit Node untuk engine (`npm run test:theme`) + tes Django halaman Theme
+  Studio; langkah tes tema ditambahkan ke CI.
+
 ## Tahap berikutnya
 
 Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
 
 1. ~~Modul identitas & tenant melalui UI~~ (selesai).
-2. Theme engine UI (tambahan yang disetujui; dikerjakan berikutnya — rincian di
-   bagian bawah).
+2. ~~Theme engine UI~~ (selesai — rincian di `docs/TEMA-UI.md`).
 3. Modul inventori & keuangan inti.
 4. Modul produksi, penjualan, portal, platform admin lanjutan.
 5. Modul `reporting`: laporan HPP, rekap produksi/panen/penjualan, ekspor PDF/Excel.
@@ -59,21 +80,9 @@ Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
 7. Modul `iot`: perangkat kumbung, ingest sensor, alert, jadwal penyiraman + override.
 8. Backend/API per modul di `/api/v1/`.
 
-## Tambahan — Theme engine UI (dikerjakan setelah Tahap 1)
+## Backlog lanjutan Theme engine
 
-**Theme engine UI** (disetujui sebagai tambahan, sedang diimplementasikan):
-
-- Token semantik berlapis (palet → modifier → token) dengan fallback CSS
-  `:root`/`html.dark`, mapping `@theme` Tailwind v4, dan boot script anti-FOUC.
-- Palet bawaan: Hifa Forest (default), Muted Earth, Aurora Mesh, Coastal Mist,
-  Citrus Grove, Berry Bloom, Mono Editorial (masing-masing terang/gelap).
-- Gaya tema bawaan: Hifa Soft Organic (default), Liquid Glass, Aurora Dark,
-  Bento Clean, Neobrutalist Accent, Editorial Swiss, Dark Technical.
-- Sumbu pengaturan: palet, saturasi, kontras, radius, lebar border, intensitas
-  shadow, transparansi/glass blur, kepadatan, gerak, dekorasi latar.
-- Panel Theme Studio dengan live preview dan guardrail kontras WCAG AA.
-- Persistensi awal `localStorage` (`hifa-theme:v1`); sinkron ke profil user/tenant
-  menyusul saat modul identitas selesai.
-- Rencana berkas: `static/css/theme/{tokens,components}.css`,
-  `static/js/theme/{engine,presets,controller,studio}.js`,
-  `templates/partials/{theme_boot,theme_studio}.html`, `docs/TEMA-UI.md`.
+- Sinkronisasi tema ke profil pengguna/tenant di database melalui API (saat ini
+  `localStorage` per browser).
+- Tema khusus cetak/PDF (saat ini PDF memakai tema default).
+- Pratinjau tema untuk halaman publik/auth bila diperlukan.

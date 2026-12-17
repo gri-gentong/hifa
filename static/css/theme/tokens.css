@@ -1,0 +1,93 @@
+/* Token semantik default Hifa (fallback CSS sebelum JavaScript berjalan).
+ *
+ * Nilai di bawah dihasilkan oleh static/js/theme/engine.js untuk palet
+ * Hifa Forest + gaya Hifa Soft Organic. Saat runtime, controller tema
+ * menimpa variabel ini lewat inline style pada <html> berdasarkan pilihan
+ * pengguna (localStorage) tanpa perlu build ulang.
+ */
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --surface: oklch(0.9765 0.0057 128.5);
+    --surface-raised: oklch(1.0000 0.0000 128.5);
+    --surface-muted: oklch(0.9415 0.0057 128.5);
+    --surface-input: oklch(0.9565 0.0057 128.5);
+    --line: oklch(0.8895 0.0082 132.0);
+    --line-strong: oklch(0.6286 0.0158 142.4);
+    --fg: oklch(0.2517 0.0267 157.5);
+    --fg-muted: oklch(0.4747 0.0200 148.2);
+    --fg-subtle: oklch(0.5452 0.0162 143.0);
+    --primary: oklch(0.3882 0.0729 156.4);
+    --primary-hover: oklch(0.3432 0.0729 156.4);
+    --primary-soft: oklch(0.9118 0.0131 131.6);
+    --primary-line: oklch(0.7294 0.0339 140.2);
+    --on-primary: oklch(1.0000 0.0000 0.0);
+    --accent: oklch(0.5293 0.1146 70.4);
+    --accent-soft: oklch(0.9345 0.0200 121.6);
+    --accent-line: oklch(0.7887 0.0557 104.1);
+    --on-accent: oklch(1.0000 0.0000 0.0);
+    --success: oklch(0.5000 0.1300 152.0);
+    --success-soft: oklch(0.9098 0.0231 131.8);
+    --on-success: oklch(1.0000 0.0000 0.0);
+    --warning: oklch(0.6000 0.1301 70.0);
+    --warning-soft: oklch(0.9238 0.0245 120.3);
+    --on-warning: oklch(0.1600 0.0120 70.0);
+    --danger: oklch(0.5400 0.1900 25.0);
+    --danger-soft: oklch(0.9154 0.0315 114.0);
+    --on-danger: oklch(1.0000 0.0000 0.0);
+    --info: oklch(0.5300 0.1260 242.0);
+    --info-soft: oklch(0.9140 0.0231 144.4);
+    --on-info: oklch(1.0000 0.0000 0.0);
+    --hifa-radius-scale: 1.2;
+    --hifa-shadow-intensity: 0.7;
+    --hifa-density: 1;
+    --hifa-blur: 0px;
+    --hifa-border-width: 1px;
+    --hifa-motion-scale: 1;
+    --hifa-surface-opacity: 1;
+    --theme-color: #1d5034;
+  }
+
+  html.dark {
+    color-scheme: dark;
+    --surface: oklch(0.1621 0.0165 165.7);
+    --surface-raised: oklch(0.2071 0.0165 165.7);
+    --surface-muted: oklch(0.2321 0.0165 165.7);
+    --surface-input: oklch(0.2621 0.0165 165.7);
+    --line: oklch(0.2914 0.0153 163.3);
+    --line-strong: oklch(0.5823 0.0127 157.9);
+    --fg: oklch(0.9702 0.0091 150.7);
+    --fg-muted: oklch(0.7116 0.0115 155.5);
+    --fg-subtle: oklch(0.5940 0.0128 158.2);
+    --primary: oklch(0.7330 0.0907 149.6);
+    --primary-hover: oklch(0.7830 0.0907 149.6);
+    --primary-soft: oklch(0.2534 0.0283 163.1);
+    --primary-line: oklch(0.4019 0.0477 158.9);
+    --on-primary: oklch(0.1600 0.0120 149.6);
+    --accent: oklch(0.7944 0.1162 81.1);
+    --accent-soft: oklch(0.2633 0.0324 152.1);
+    --accent-line: oklch(0.4277 0.0583 130.2);
+    --on-accent: oklch(0.1600 0.0120 81.1);
+    --success: oklch(0.7600 0.1400 152.0);
+    --success-soft: oklch(0.2458 0.0338 163.8);
+    --on-success: oklch(0.1600 0.0120 152.0);
+    --warning: oklch(0.8000 0.1400 78.0);
+    --warning-soft: oklch(0.2514 0.0338 153.4);
+    --on-warning: oklch(0.1600 0.0120 78.0);
+    --danger: oklch(0.7300 0.1600 25.0);
+    --danger-soft: oklch(0.2416 0.0366 146.0);
+    --on-danger: oklch(0.1600 0.0120 25.0);
+    --info: oklch(0.7500 0.1200 242.0);
+    --info-soft: oklch(0.2444 0.0310 176.4);
+    --on-info: oklch(0.1600 0.0120 242.0);
+    --hifa-radius-scale: 1.2;
+    --hifa-shadow-intensity: 0.7;
+    --hifa-density: 1;
+    --hifa-blur: 0px;
+    --hifa-border-width: 1px;
+    --hifa-motion-scale: 1;
+    --hifa-surface-opacity: 1;
+    --theme-color: #7fb98a;
+  }
+}
