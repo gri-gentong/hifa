@@ -36,3 +36,22 @@ Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
 5. Modul `hr`: pekerja, absensi BYOD, koreksi, kasbon, payroll (PPh 21/BPJS opsional).
 6. Modul `iot`: perangkat kumbung, ingest sensor, alert, jadwal penyiraman + override.
 7. Backend/API per modul di `/api/v1/`.
+
+## Tambahan — dikerjakan setelah urutan utama selesai (ditunda)
+
+**Theme engine UI** (disetujui sebagai tambahan, belum diimplementasikan):
+
+- Token semantik berlapis (palet → modifier → token) dengan fallback CSS
+  `:root`/`html.dark`, mapping `@theme` Tailwind v4, dan boot script anti-FOUC.
+- Palet bawaan: Hifa Forest (default), Muted Earth, Aurora Mesh, Coastal Mist,
+  Citrus Grove, Berry Bloom, Mono Editorial (masing-masing terang/gelap).
+- Gaya tema bawaan: Hifa Soft Organic (default), Liquid Glass, Aurora Dark,
+  Bento Clean, Neobrutalist Accent, Editorial Swiss, Dark Technical.
+- Sumbu pengaturan: palet, saturasi, kontras, radius, lebar border, intensitas
+  shadow, transparansi/glass blur, kepadatan, gerak, dekorasi latar.
+- Panel Theme Studio dengan live preview dan guardrail kontras WCAG AA.
+- Persistensi awal `localStorage` (`hifa-theme:v1`); sinkron ke profil user/tenant
+  menyusul saat modul identitas selesai.
+- Rencana berkas: `static/css/theme/{tokens,components}.css`,
+  `static/js/theme/{engine,presets,controller,studio}.js`,
+  `templates/partials/{theme_boot,theme_studio}.html`, `docs/TEMA-UI.md`.
