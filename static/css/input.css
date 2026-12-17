@@ -1,0 +1,24 @@
+/* ===== Tailwind CSS v4 (CSS-first) =====
+   Sumber yang dipindai ditentukan eksplisit lewat @source supaya build
+   deterministik dan tidak memindai docs/ atau berkas lain di luar UI. */
+
+@import "tailwindcss" source(none);
+
+@source "../../templates";
+@source "../../*/templates";
+@source "../js";
+
+@theme {
+  /* Palet merek krem–hijau hutan diwarisi dari identitas visual proyek. */
+  --color-brand-50: #f3f8f2;
+  --color-brand-100: #e5f0e3;
+  --color-brand-200: #cbdccf;
+  --color-brand-300: #a3c4a8;
+  --color-brand-400: #7ab081;
+  --color-brand-500: #63866a;
+  --color-brand-600: #4f7356;
+  --color-brand-700: #3c5b43;
+  --color-brand-800: #2e4a35;
+  --color-brand-900: #203a28;
+  --color-brand-950: #142318;
+}

@@ -1,0 +1,14 @@
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.test_settings"
+python_files = ["test_*.py", "*_test.py", "tests.py"]
+testpaths = ["core", "tenancy", "inventory", "production", "sales", "finance", "portal", "hr", "iot", "reporting", "api"]
+addopts = "-q"
+filterwarnings = ["error::DeprecationWarning"]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 110
+exclude = [".venv", "node_modules", "staticfiles", "media", "logs", "*/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

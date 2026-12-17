@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: hifa
+          POSTGRES_USER: hifa
+          POSTGRES_PASSWORD: hifa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U hifa -d hifa"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: "ci-only-secret-key-with-at-least-fifty-characters-0123456789"
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
+      DB_ENGINE: postgresql
+      DB_NAME: hifa
+      DB_USER: hifa
+      DB_PASSWORD: hifa
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      REGISTRATION_EMAIL_VERIFICATION_REQUIRED: "0"
+      ALLOW_FAKE_EMAILS: "1"
+      CELERY_TASK_ALWAYS_EAGER: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Dependensi Python
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Lint
+        run: ruff check .
+      - name: Dependensi Node
+        run: npm ci
+      - name: Cek drift build CSS
+        run: |
+          npm run build:css
+          git diff --exit-code -- static/css/app.css
+      - name: Cek konfigurasi Django
+        run: python manage.py check
+      - name: Cek migrasi tertinggal
+        run: python manage.py makemigrations --check --dry-run
+      - name: Tes
+        run: python -m pytest

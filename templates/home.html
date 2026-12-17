@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}Hifa — Kerangka Proyek{% endblock %}
+
+{% block content %}
+<main class="mx-auto flex min-h-screen max-w-2xl flex-col justify-center px-6 py-16">
+  <p class="text-sm font-semibold uppercase tracking-widest text-brand-600">Hifa</p>
+  <h1 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">Kerangka proyek siap.</h1>
+  <p class="mt-4 text-slate-600">
+    Fondasi Django, API, Celery, Redis, dan aset frontend sudah terpasang.
+    Modul domain akan ditambahkan bertahap mulai dari UI.
+  </p>
+  <div class="mt-8 flex flex-wrap gap-3 text-sm">
+    <a class="rounded-lg bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700"
+       href="/api/v1/docs/">Dokumentasi API</a>
+    <a class="rounded-lg border border-slate-300 px-4 py-2 font-medium text-slate-700 hover:bg-slate-100"
+       href="/api/v1/health/">Cek kesehatan</a>
+  </div>
+</main>
+{% endblock %}

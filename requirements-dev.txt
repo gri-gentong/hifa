@@ -1,0 +1,12 @@
+# Alat pengembangan & tes (tidak ikut produksi).
+-r requirements.txt
+
+pytest>=9.0,<10.0
+pytest-django>=4.10,<5.0
+ruff>=0.17,<0.18
+factory_boy>=3.3,<4.0
+freezegun>=1.5,<2.0
+Faker>=40,<41
+
+# Hanya pengembangan (DEBUG=1):
+django-debug-toolbar>=9.0,<10.0
