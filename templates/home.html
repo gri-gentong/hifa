@@ -1,20 +1,85 @@
-{% extends "base.html" %}
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Hifa · Manajemen budidaya jamur{% endblock %}
+{% block guest_content %}
+<main class="guest-auth-page relative min-h-screen px-4 pb-16 pt-28">
+  {% include 'tenancy/partials/public_auth_nav.html' %}
+  <section class="mx-auto max-w-6xl">
+    <div class="grid items-center gap-10 lg:grid-cols-[1.15fr_0.85fr]">
+      <div>
+        <p class="text-[10px] font-extrabold uppercase tracking-[.22em] text-primary">Manajemen budidaya jamur</p>
+        <h1 class="mt-4 text-4xl font-extrabold leading-tight tracking-tight text-fg sm:text-5xl">Kelola produksi, penjualan, dan keuangan usaha jamur dalam satu ruang kerja.</h1>
+        <p class="mt-5 max-w-2xl text-base leading-7 text-fg-muted">Hifa menyatukan persediaan bahan, produksi baglog, panen, penjualan jamur segar, laporan, hingga hak akses anggota tenant. Registrasi mandiri, lalu tinjauan singkat sebelum workspace aktif.</p>
+        <div class="mt-7 flex flex-wrap items-center gap-3">
+          <a class="btn-primary px-5 py-3" href="{% url 'register-tenant' %}">Daftarkan usaha <span>{% include 'tenancy/partials/icon.html' with name='chevron-right' size='h-4 w-4' %}</span></a>
+          <a class="btn-secondary px-5 py-3" href="{% url 'login' %}">Masuk ke workspace</a>
+        </div>
+        <dl class="mt-9 grid max-w-2xl gap-3 sm:grid-cols-3">
+          <div class="rounded-2xl border border-line bg-surface-raised/70 p-4"><dt class="text-[10px] font-bold uppercase tracking-wider text-fg-subtle">Identitas</dt><dd class="mt-1 text-sm font-semibold">Login email &amp; verifikasi</dd></div>
+          <div class="rounded-2xl border border-line bg-surface-raised/70 p-4"><dt class="text-[10px] font-bold uppercase tracking-wider text-fg-subtle">Tenant</dt><dd class="mt-1 text-sm font-semibold">Terpisah per usaha</dd></div>
+          <div class="rounded-2xl border border-line bg-surface-raised/70 p-4"><dt class="text-[10px] font-bold uppercase tracking-wider text-fg-subtle">Hak akses</dt><dd class="mt-1 text-sm font-semibold">Paket &amp; add-on fleksibel</dd></div>
+        </dl>
+      </div>
+      <aside class="guest-auth-card rounded-[1.75rem] p-6">
+        <p class="text-[10px] font-extrabold uppercase tracking-[.22em] text-primary">Alur registrasi</p>
+        <h2 class="mt-2 text-lg font-bold">Mulai dalam tiga langkah</h2>
+        <ol class="mt-4 space-y-3 text-sm">
+          <li class="flex gap-3"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-bold text-primary">1</span><span><strong class="block">Daftarkan usaha</strong><span class="text-fg-muted">Isi identitas usaha dan email pemilik.</span></span></li>
+          <li class="flex gap-3"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-bold text-primary">2</span><span><strong class="block">Verifikasi email</strong><span class="text-fg-muted">Buka tautan verifikasi yang dikirim ke email Anda.</span></span></li>
+          <li class="flex gap-3"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-bold text-primary">3</span><span><strong class="block">Tinjauan admin</strong><span class="text-fg-muted">Workspace aktif setelah paket dan status disetujui.</span></span></li>
+        </ol>
+      </aside>
+    </div>
 
-{% block title %}Hifa — Kerangka Proyek{% endblock %}
+    <section class="mt-16">
+      <div class="mb-5">
+        <p class="text-[10px] font-extrabold uppercase tracking-[.22em] text-primary">Katalog fitur</p>
+        <h2 class="mt-2 text-2xl font-extrabold tracking-tight text-fg">Modul yang dapat diaktifkan</h2>
+      </div>
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {% for feature in features %}
+          <article class="rounded-2xl border border-line bg-surface-raised p-5">
+            <div class="flex items-start justify-between gap-3">
+              <h3 class="font-bold">{{ feature.name }}</h3>
+              {% if feature.is_core %}<span class="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Inti</span>{% elif feature.is_addon %}<span class="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">Add-on</span>{% endif %}
+            </div>
+            <p class="mt-2 text-sm text-fg-muted">{{ feature.description|default:'Modul Hifa untuk operasional budidaya jamur.' }}</p>
+            {% if feature.children.all %}
+              <div class="mt-3 flex flex-wrap gap-1">
+                {% for child in feature.children.all %}{% if child.is_active %}<span class="rounded-full bg-surface-muted px-2 py-1 text-[10px] text-fg-muted">{{ child.name }}</span>{% endif %}{% endfor %}
+              </div>
+            {% endif %}
+          </article>
+        {% empty %}
+          <p class="rounded-2xl border border-line bg-surface-raised p-5 text-sm text-fg-muted">Katalog fitur belum diisi. Jalankan <code class="font-mono text-xs">manage.py seed_catalog</code>.</p>
+        {% endfor %}
+      </div>
+    </section>
 
-{% block content %}
-<main class="mx-auto flex min-h-screen max-w-2xl flex-col justify-center px-6 py-16">
-  <p class="text-sm font-semibold uppercase tracking-widest text-brand-600">Hifa</p>
-  <h1 class="mt-2 text-3xl font-bold tracking-tight text-slate-900">Kerangka proyek siap.</h1>
-  <p class="mt-4 text-slate-600">
-    Fondasi Django, API, Celery, Redis, dan aset frontend sudah terpasang.
-    Modul domain akan ditambahkan bertahap mulai dari UI.
-  </p>
-  <div class="mt-8 flex flex-wrap gap-3 text-sm">
-    <a class="rounded-lg bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700"
-       href="/api/v1/docs/">Dokumentasi API</a>
-    <a class="rounded-lg border border-slate-300 px-4 py-2 font-medium text-slate-700 hover:bg-slate-100"
-       href="/api/v1/health/">Cek kesehatan</a>
-  </div>
+    <section class="mt-16">
+      <div class="mb-5">
+        <p class="text-[10px] font-extrabold uppercase tracking-[.22em] text-primary">Paket langganan</p>
+        <h2 class="mt-2 text-2xl font-extrabold tracking-tight text-fg">Pilih paket sesuai skala usaha</h2>
+      </div>
+      <div class="grid gap-4 lg:grid-cols-3">
+        {% for plan in plans %}
+          <article class="flex flex-col rounded-2xl border border-line bg-surface-raised p-6">
+            <h3 class="text-lg font-bold">{{ plan.name }}</h3>
+            <p class="mt-1 text-sm text-fg-muted">{{ plan.description|default:'Paket langganan Hifa.' }}</p>
+            <div class="mt-5">
+              <span class="text-2xl font-extrabold tracking-tight">{{ plan.monthly_price|rupiah }}</span><span class="text-xs text-fg-subtle"> / bulan</span>
+            </div>
+            <p class="mt-1 text-xs text-fg-subtle">Tahunan {{ plan.yearly_price|rupiah }} · {% if plan.max_users %}{{ plan.max_users|angka_ringkas }} pengguna{% else %}tanpa batas pengguna{% endif %}</p>
+            <ul class="mt-4 space-y-1.5 text-sm text-fg-muted">
+              {% for feature in plan.features.all|slice:':8' %}<li class="flex items-start gap-2"><span class="mt-0.5 text-primary">{% include 'tenancy/partials/icon.html' with name='check' size='h-4 w-4' %}</span><span>{{ feature.name }}</span></li>{% endfor %}
+            </ul>
+            <a class="btn-primary mt-6 w-full" href="{% url 'register-tenant' %}">Mulai dengan {{ plan.name }}</a>
+          </article>
+        {% empty %}
+          <p class="rounded-2xl border border-line bg-surface-raised p-5 text-sm text-fg-muted">Paket langganan belum tersedia.</p>
+        {% endfor %}
+      </div>
+    </section>
+  </section>
 </main>
 {% endblock %}

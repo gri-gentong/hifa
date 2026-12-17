@@ -1,18 +1,163 @@
-{% load static %}
-<!doctype html>
-<html lang="id" class="h-full">
+{% load static %}<!doctype html>
+<html lang="id" x-data="appShell()" x-init="init()" :class="dark ? 'dark' : ''">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{% block title %}Hifa{% endblock %}</title>
+  <script>
+    (function () {
+      try {
+        if (localStorage.getItem('hifa-theme') === 'dark') document.documentElement.classList.add('dark');
+        if (localStorage.getItem('hifa-sidebar') === 'mini') document.documentElement.classList.add('sidebar-mini');
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="{% static 'css/app.css' %}?v={{ STATIC_VERSION }}">
+  <meta name="theme-color" content="#1d5034">
+  <script defer src="{% static 'js/app.js' %}?v={{ STATIC_VERSION }}"></script>
+  <script defer src="{% static 'js/vendor/alpinejs-3.17.6.min.js' %}?v={{ STATIC_VERSION }}"></script>
+  <script defer src="{% static 'js/vendor/htmx-2.0.11.min.js' %}?v={{ STATIC_VERSION }}"></script>
+  {% block extra_head %}{% endblock %}
 </head>
-<body class="min-h-full bg-slate-50 text-slate-800 antialiased">
-  {% block content %}{% endblock %}
-
-  <script src="{% static 'js/vendor/htmx-2.0.11.min.js' %}" defer></script>
-  <script src="{% static 'js/vendor/alpinejs-3.17.6.min.js' %}" defer></script>
-  <script type="module" src="{% static 'js/vendor/cleave-zen-0.0.17.module.js' %}"></script>
-  {% block scripts %}{% endblock %}
+<body class="bg-surface text-fg antialiased">
+{% include 'tenancy/partials/icon_sprite.html' %}
+{% if request.user.is_authenticated %}
+<div class="min-h-screen" data-authenticated-app>
+  <aside class="app-sidebar sidebar-transition fixed inset-y-0 left-0 z-30 flex flex-col border-r border-line bg-surface-raised">
+    <a href="{% url 'dashboard' %}" class="flex h-[72px] items-center gap-3 border-b border-line px-5">
+      <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary text-on-primary">
+        {% include 'tenancy/partials/brand_mark.html' with size='h-6 w-6' %}
+      </span>
+      <span class="sidebar-label min-w-0">
+        <span class="block text-sm font-bold tracking-tight">{{ BRAND_NAME|default:'Hifa'|upper }}</span>
+        <span class="block text-[10px] uppercase tracking-[.2em] text-fg-subtle">Farm management</span>
+      </span>
+    </a>
+    <div class="sidebar-label px-5 pt-5 text-[10px] font-bold uppercase tracking-[.18em] text-fg-subtle">Workspace</div>
+    <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-3">
+      {% for item in nav_features %}
+        {% if item.children %}
+          <div class="nav-group" x-data="{open: false}">
+            <button type="button" class="nav-link w-full text-left" @click="open=!open" :aria-expanded="open">
+              <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name='boxes' %}</span>
+              <span class="sidebar-label flex-1">{{ item.feature.name }}</span>
+              <span class="nav-chevron" :class="open ? 'rotate-180' : ''">{% include 'tenancy/partials/icon.html' with name='chevron-down' size='h-4 w-4' %}</span>
+            </button>
+            <div x-show="open" x-cloak x-transition class="ml-5 border-l border-line pl-2">
+              {% for child in item.children %}
+                <a href="{% url child.url_name %}" class="nav-link {% if request.resolver_match.url_name == child.url_name %}nav-active{% endif %}">
+                  <span class="sidebar-label">{{ child.feature.name }}</span>
+                </a>
+              {% endfor %}
+            </div>
+          </div>
+        {% elif item.url_name %}
+          <a href="{% url item.url_name %}" class="nav-link {% if request.resolver_match.url_name == item.url_name %}nav-active{% endif %}" {% if request.resolver_match.url_name == item.url_name %}aria-current="page"{% endif %}>
+            <span class="nav-icon">{% if item.feature.code == 'dashboard' %}{% include 'tenancy/partials/icon.html' with name='home' %}{% elif item.feature.code == 'audit-trail' %}{% include 'tenancy/partials/icon.html' with name='receipt' %}{% else %}{% include 'tenancy/partials/icon.html' with name='sparkles' %}{% endif %}</span>
+            <span class="sidebar-label">{{ item.feature.name }}</span>
+          </a>
+        {% endif %}
+      {% endfor %}
+      {% if tenant %}
+        <div class="my-4 border-t border-line"></div>
+        <div class="sidebar-label px-2 pb-2 text-[10px] font-bold uppercase tracking-[.18em] text-fg-subtle">Pengaturan</div>
+        <a href="{% url 'member-list' %}" class="nav-link {% if request.resolver_match.url_name == 'member-list' or request.resolver_match.url_name == 'member-create' %}nav-active{% endif %}">
+          <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name='users' %}</span>
+          <span class="sidebar-label">Pengguna</span>
+        </a>
+        {% if audit_trail_available %}
+          <a href="{% url 'audit-trail' %}" class="nav-link {% if request.resolver_match.url_name == 'audit-trail' %}nav-active{% endif %}">
+            <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name='receipt' %}</span>
+            <span class="sidebar-label">Riwayat Perubahan</span>
+          </a>
+        {% endif %}
+      {% endif %}
+      {% if request.user.is_staff %}
+        <div class="my-4 border-t border-line"></div>
+        <div class="sidebar-label px-2 pb-2 text-[10px] font-bold uppercase tracking-[.18em] text-fg-subtle">Platform</div>
+        <a href="{% url 'tenant-admin' %}" class="nav-link {% if request.resolver_match.url_name == 'tenant-admin' or request.resolver_match.url_name == 'tenant-edit' or request.resolver_match.url_name == 'tenant-features' %}nav-active{% endif %}">
+          <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name='warehouse' %}</span>
+          <span class="sidebar-label">Admin Tenant</span>
+        </a>
+        <a href="{% url 'plan-list' %}" class="nav-link {% if request.resolver_match.url_name == 'plan-list' %}nav-active{% endif %}">
+          <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name='package' %}</span>
+          <span class="sidebar-label">Paket Langganan</span>
+        </a>
+        <a href="{% url 'feature-list' %}" class="nav-link {% if request.resolver_match.url_name == 'feature-list' %}nav-active{% endif %}">
+          <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name='layers' %}</span>
+          <span class="sidebar-label">Katalog Fitur</span>
+        </a>
+      {% endif %}
+    </nav>
+    <div class="sidebar-label m-3 rounded-xl bg-primary-soft p-3 text-xs">
+      <div class="font-semibold text-primary">{% if tenant %}{{ tenant.name }}{% else %}Platform Hifa{% endif %}</div>
+      <div class="mt-1 text-fg-muted">{% if tenant %}Ruang kerja aktif{% else %}{% if request.user.is_staff %}Administrasi platform{% else %}Belum ada tenant aktif{% endif %}{% endif %}</div>
+    </div>
+  </aside>
+  <div class="app-content sidebar-transition min-h-screen">
+    <header class="sticky top-0 z-20 flex h-[72px] items-center gap-4 border-b border-line bg-surface-raised/95 px-5 backdrop-blur">
+      <button type="button" @click="sidebarCollapsed=!sidebarCollapsed" aria-label="Ciutkan sidebar" class="icon-button">
+        {% include 'tenancy/partials/icon.html' with name='menu' %}
+      </button>
+      <div class="hidden min-w-[140px] items-center gap-2 text-sm md:flex">
+        <a href="{% url 'dashboard' %}" class="text-fg-subtle">Beranda</a>
+        <span class="text-fg-subtle">/</span>
+        <span class="font-medium">{{ page_title|default:'Dashboard' }}</span>
+      </div>
+      <div class="ml-auto flex items-center gap-2">
+        <div class="relative" x-data="{open:false}">
+          <button type="button" @click="open=!open" @click.outside="open=false" class="flex items-center gap-2 rounded-lg p-1.5 hover:bg-surface-muted">
+            <span class="grid h-8 w-8 place-items-center rounded-full bg-primary-line text-xs font-bold text-primary">{{ request.user.email|slice:':1'|upper }}</span>
+            <span class="hidden text-left sm:block">
+              <span class="block max-w-36 truncate text-xs font-semibold">{{ request.user.get_full_name|default:request.user.email }}</span>
+              <span class="block text-[10px] text-fg-subtle">{% if tenant %}{{ tenant.name }}{% else %}Platform{% endif %}</span>
+            </span>
+            <span class="text-fg-subtle">{% include 'tenancy/partials/icon.html' with name='chevron-down' size='h-4 w-4' %}</span>
+          </button>
+          <div x-show="open" x-cloak x-transition class="absolute right-0 mt-2 w-64 overflow-hidden rounded-xl border border-line bg-surface-raised p-1 shadow-xl">
+            {% if tenant_memberships|length > 1 %}
+              <div class="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-fg-subtle">Ganti tenant</div>
+              {% for membership in tenant_memberships %}
+                <form method="post" action="{% url 'select-tenant' %}" data-no-modal>{% csrf_token %}
+                  <input type="hidden" name="tenant_id" value="{{ membership.tenant_id }}">
+                  <button class="menu-item w-full {% if tenant and tenant.pk == membership.tenant_id %}font-semibold text-primary{% endif %}">{{ membership.tenant.name }}</button>
+                </form>
+              {% endfor %}
+              <div class="my-1 border-t border-line"></div>
+            {% endif %}
+            <button type="button" @click="dark = !dark" class="menu-item w-full">
+              <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='sun' size='h-4 w-4' %}</span>
+              <span>Ganti tema</span>
+            </button>
+            {% if tenant %}
+              <a href="{% url 'member-list' %}" class="menu-item">
+                <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='settings' size='h-4 w-4' %}</span>
+                <span>Pengaturan</span>
+              </a>
+            {% endif %}
+            <a href="{% url 'password-change' %}" class="menu-item">
+              <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='settings' size='h-4 w-4' %}</span>
+              <span>Ubah kata sandi</span>
+            </a>
+            <form method="post" action="{% url 'logout' %}" data-no-modal>{% csrf_token %}
+              <button class="menu-item w-full text-rose-600">
+                <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='logout' size='h-4 w-4' %}</span>
+                <span>Keluar</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </header>
+    <main class="mx-auto max-w-[1440px] px-5 py-7 lg:px-8">
+      {% include 'tenancy/partials/toast_host.html' %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% else %}
+  {% block guest_content %}{% endblock %}
+{% endif %}
+{% block scripts %}{% endblock %}
 </body>
 </html>

@@ -1,0 +1,13 @@
+{% load number_format %}
+<article class="metric-card motion-safe:animate-metric-enter transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:animate-none motion-reduce:transform-none">
+  <div class="flex items-start justify-between gap-3">
+    <p class="text-xs font-medium text-fg-muted">{{ label }}</p>
+    <span class="metric-icon" aria-hidden="true">
+      {% if icon == 'stock-value' %}{% include 'tenancy/partials/icon.html' with name='coins' size='h-4 w-4' %}
+      {% elif icon == '!' %}{% include 'tenancy/partials/icon.html' with name='alert' size='h-4 w-4' %}
+      {% else %}{% include 'tenancy/partials/icon.html' with name=icon|default:'dashboard' size='h-4 w-4' %}{% endif %}
+    </span>
+  </div>
+  <div class="mt-3 text-2xl font-bold tracking-tight">{{ value|angka_ringkas }}</div>
+  <div class="mt-1 text-[11px] text-fg-subtle">{{ detail }}</div>
+</article>

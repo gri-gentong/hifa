@@ -4,8 +4,9 @@ Hifa adalah aplikasi multi-tenant untuk pembudidaya jamur (Tiram Putih, Tiram Co
 Jamur Kuping). Proyek ini adalah **tulis ulang bertahap** dari Miselium dengan
 pendekatan DRY, app domain terpisah, dan migrasi bersih.
 
-Status saat ini: **Tahap 0 — kerangka proyek**. Belum ada modul domain; tahap
-berikutnya dimulai dari UI per modul lalu backend/API.
+Status saat ini: **Tahap 1 — UI modul identitas & tenant**. Modul inventori,
+keuangan, produksi, penjualan, dan seterusnya menyusul; backend/API per modul
+dikerjakan setelah UI-nya.
 
 ## Stack
 

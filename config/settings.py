@@ -73,6 +73,9 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "tenancy.middleware.TenantContextMiddleware",
+    "tenancy.middleware.AuditRequestMiddleware",
+    "tenancy.security.SessionIdleTimeoutMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -93,6 +96,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "config.context_processors.app_context",
+                "tenancy.context_processors.shell_context",
             ],
         },
     },
@@ -152,6 +156,8 @@ else:
 # ===== Autentikasi & internasionalisasi =====
 AUTH_USER_MODEL = "tenancy.User"
 LOGIN_URL = "/accounts/login/"
+LOGIN_REDIRECT_URL = "/workspace/"
+LOGOUT_REDIRECT_URL = "/accounts/login/"
 LANGUAGE_CODE = "id"
 TIME_ZONE = "Asia/Jakarta"
 USE_I18N = True
@@ -239,6 +245,25 @@ REGISTRATION_EMAIL_VERIFICATION_REQUIRED = env_bool(
 )
 REGISTRATION_EMAIL_VERIFICATION_MAX_AGE = env_int("REGISTRATION_EMAIL_VERIFICATION_MAX_AGE", 86400)
 PASSWORD_RESET_TIMEOUT = env_int("PASSWORD_RESET_TIMEOUT", 3600)
+
+# ===== Keamanan autentikasi (throttle & proxy) =====
+TRUSTED_PROXY_COUNT = env_int("TRUSTED_PROXY_COUNT", 0)
+LOGIN_MAX_ATTEMPTS = env_int("LOGIN_MAX_ATTEMPTS", 5)
+LOGIN_USER_MAX_ATTEMPTS = env_int("LOGIN_USER_MAX_ATTEMPTS", 20)
+LOGIN_IP_MAX_ATTEMPTS = env_int("LOGIN_IP_MAX_ATTEMPTS", 50)
+LOGIN_LOCKOUT_SECONDS = env_int("LOGIN_LOCKOUT_SECONDS", 900)
+AUTH_THROTTLE_WINDOW_SECONDS = env_int("AUTH_THROTTLE_WINDOW_SECONDS", 900)
+REGISTRATION_RATE_MAX_ATTEMPTS = env_int("REGISTRATION_RATE_MAX_ATTEMPTS", 10)
+REGISTRATION_RATE_WINDOW_SECONDS = env_int("REGISTRATION_RATE_WINDOW_SECONDS", 600)
+PASSWORD_RESET_RATE_MAX_ATTEMPTS = env_int("PASSWORD_RESET_RATE_MAX_ATTEMPTS", 5)
+PASSWORD_RESET_RATE_WINDOW_SECONDS = env_int("PASSWORD_RESET_RATE_WINDOW_SECONDS", 900)
+VERIFICATION_RESEND_MAX_ATTEMPTS = env_int("VERIFICATION_RESEND_MAX_ATTEMPTS", 5)
+VERIFICATION_RESEND_WINDOW_SECONDS = env_int("VERIFICATION_RESEND_WINDOW_SECONDS", 600)
+SESSION_IDLE_TIMEOUT_SECONDS = env_int("SESSION_IDLE_TIMEOUT_SECONDS", 1800)
+DJANGO_ADMIN_SESSION_IDLE_TIMEOUT_SECONDS = env_int("DJANGO_ADMIN_SESSION_IDLE_TIMEOUT_SECONDS", 900)
+DJANGO_ADMIN_SESSION_EXPIRE_AT_BROWSER_CLOSE = env_bool(
+    "DJANGO_ADMIN_SESSION_EXPIRE_AT_BROWSER_CLOSE", True
+)
 
 # Di development, alamat email bohongan (mis. budi@hifa atau budi@contoh.local)
 # boleh dipakai. Dilarang keras aktif di produksi.

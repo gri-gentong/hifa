@@ -1,0 +1,247 @@
+/* ===== Shell aplikasi Hifa: sidebar + tema terang/gelap ===== */
+function appShell() {
+  return {
+    // Kelas awal dipasang skrip inline di <head> supaya tidak berkedip.
+    dark: document.documentElement.classList.contains('dark'),
+    sidebarCollapsed: localStorage.getItem('hifa-sidebar') === 'mini',
+    init() {
+      this.$watch('sidebarCollapsed', (value) => {
+        document.documentElement.classList.toggle('sidebar-mini', value);
+        localStorage.setItem('hifa-sidebar', value ? 'mini' : 'full');
+      });
+      this.$watch('dark', (value) => {
+        document.documentElement.classList.toggle('dark', value);
+        localStorage.setItem('hifa-theme', value ? 'dark' : 'light');
+      });
+    },
+  };
+}
+
+/* ===== Toast runtime global (tanpa alert/confirm bawaan browser) ===== */
+const TOAST_BASE =
+  'flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg';
+const TOAST_TONES = {
+  error: 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-200',
+  warning: 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200',
+  info: 'border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200',
+  success: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
+};
+
+function ensureToastHost() {
+  let host = document.getElementById('toast-host');
+  if (!host) {
+    host = document.createElement('div');
+    host.id = 'toast-host';
+    host.setAttribute('popover', 'manual');
+    host.className = 'mp-toast-host';
+    host.setAttribute('aria-live', 'polite');
+    (document.querySelector('[data-authenticated-app]') || document.body).append(host);
+  }
+  return host;
+}
+
+function scheduleToastRemoval(toast) {
+  window.setTimeout(() => {
+    toast.classList.add('toast-leaving');
+    window.setTimeout(() => toast.remove(), 350);
+  }, 7000);
+}
+
+function updateToastHost() {
+  const host = document.getElementById('toast-host');
+  if (!host) return;
+  if (host.hasAttribute('popover') && host.showPopover && !host.matches(':popover-open')) {
+    try { host.showPopover(); } catch { /* browser lama */ }
+  }
+}
+
+function initializeToasts(root = document) {
+  root.querySelectorAll('#toast-host [role="status"], #toast-host [role="alert"]').forEach((toast) => {
+    if (toast.dataset.toastBound === 'true') return;
+    toast.dataset.toastBound = 'true';
+    scheduleToastRemoval(toast);
+    toast.querySelector('[data-toast-close]')?.addEventListener('click', () => toast.remove());
+  });
+}
+
+window.HifaToast = {
+  show({ type = 'success', message = '', duration = 7000 } = {}) {
+    if (!message) return;
+    const host = ensureToastHost();
+    updateToastHost();
+    const tone = TOAST_TONES[type] || TOAST_TONES.success;
+    const toast = document.createElement('div');
+    toast.className = `${TOAST_BASE} ${tone}`;
+    toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    const text = document.createElement('span');
+    text.textContent = message;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'shrink-0 font-bold opacity-70 hover:opacity-100';
+    close.setAttribute('aria-label', 'Tutup notifikasi');
+    close.textContent = '×';
+    close.addEventListener('click', () => toast.remove());
+    toast.append(text, close);
+    host.append(toast);
+    window.setTimeout(() => {
+      toast.classList.add('toast-leaving');
+      window.setTimeout(() => toast.remove(), 350);
+    }, duration);
+  },
+};
+
+/* ===== Modal otomatis =====
+   Form POST di area aplikasi yang belum dibungkus <dialog> akan dibungkus
+   modal seragam; form dengan data-no-modal atau aksi logout/tenant select
+   dikecualikan. Form yang gagal validasi otomatis terbuka kembali. */
+const EXEMPT_ACTION = /logout|tenant\/select|resend-verification/;
+
+function prepareModalLayout(dialog, form) {
+  if (!dialog || !form || dialog.dataset.modalLayoutPrepared === 'true') return;
+  dialog.dataset.modalLayoutPrepared = 'true';
+  dialog.classList.add('mp-form-dialog');
+  form.classList.add('mp-form-dialog__form');
+  const children = [...form.children];
+  const header = children.find((el) => el.matches('[data-modal-header]'));
+  const submit = form.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
+  let footer = children.find((el) => el.matches('[data-modal-footer]'));
+  if (header) header.classList.add('mp-form-dialog__header');
+  if (footer && footer !== header) footer.classList.add('mp-form-dialog__footer');
+  let scrollBody = children.find((el) => el.matches('.mp-form-dialog__scroll-body'));
+  if (!scrollBody) {
+    scrollBody = document.createElement('div');
+    scrollBody.className = 'mp-form-dialog__scroll-body';
+    for (const child of [...form.children]) {
+      if (child !== header && child !== footer) scrollBody.append(child);
+    }
+    form.insertBefore(scrollBody, footer || null);
+  }
+}
+
+function initializeModals(root) {
+  if (!root) root = document;
+  const app = root.querySelector('[data-authenticated-app]');
+  if (!app) return;
+  app.querySelectorAll('form[method="post"]').forEach((form, index) => {
+    const action = form.getAttribute('action') || location.pathname;
+    if (form.matches('[data-no-modal]') || EXEMPT_ACTION.test(action)) return;
+    let dialog = form.closest('dialog');
+    const hasFormFields = Boolean(form.querySelector('input:not([type=hidden]), select, textarea'));
+    if (!dialog && !hasFormFields) return;
+    const shouldWrap = !dialog;
+    const submit = form.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
+    const errors = [...form.querySelectorAll('.field-error-tooltip[role="alert"], .errorlist')]
+      .filter((error) => !error.closest('template') && !error.hidden && error.textContent.trim());
+    errors.forEach((error, errorIndex) => {
+      const container = error.parentElement;
+      const fields = container ? [...container.querySelectorAll('input:not([type=hidden]), select, textarea')] : [];
+      const field = fields.length === 1 ? fields[0] : null;
+      if (!field) return;
+      error.classList.add('field-error-tooltip');
+      error.setAttribute('role', 'alert');
+      const fieldId = field.id || `hifa-field-${index}-${errorIndex}`;
+      field.id = fieldId;
+      error.id = error.id || `${fieldId}-error`;
+      field.setAttribute('aria-invalid', 'true');
+      const describedBy = new Set((field.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
+      describedBy.add(error.id);
+      field.setAttribute('aria-describedby', [...describedBy].join(' '));
+      field.classList.add('field-invalid');
+    });
+    if (shouldWrap) {
+      dialog = document.createElement('dialog');
+      dialog.className = 'mp-form-dialog';
+      dialog.setAttribute('aria-modal', 'true');
+      form.classList.add('mp-form-dialog__body');
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'mp-form-dialog__close';
+      close.setAttribute('aria-label', 'Tutup formulir');
+      close.textContent = '×';
+      close.addEventListener('click', () => dialog.close());
+      const heading = document.createElement('h2');
+      heading.className = 'mp-form-dialog__title';
+      const container = form.closest('section, article');
+      heading.textContent =
+        form.getAttribute('aria-label') ||
+        form.querySelector('h1, h2, h3')?.textContent.trim() ||
+        container?.querySelector('h2, h3')?.textContent.trim() ||
+        submit?.textContent.trim() ||
+        submit?.value ||
+        'Formulir';
+      heading.id = `hifa-form-title-${index}`;
+      dialog.setAttribute('aria-labelledby', heading.id);
+      const header = document.createElement('div');
+      header.className = 'mp-form-dialog__header';
+      header.append(heading, close);
+      form.prepend(header);
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'btn-secondary mp-form-trigger';
+      trigger.textContent = `Buka: ${heading.textContent}`;
+      trigger.addEventListener('click', () => {
+        dialog.showModal();
+        updateToastHost();
+      });
+      const parent = form.parentNode;
+      parent.insertBefore(trigger, form);
+      parent.insertBefore(dialog, form);
+      dialog.append(form);
+    }
+    if (hasFormFields) prepareModalLayout(dialog, form);
+    if (errors.length > 0) {
+      if (!dialog.open) dialog.showModal();
+      const trigger = dialog.previousElementSibling;
+      if (trigger?.matches('.mp-form-trigger')) trigger.hidden = true;
+      window.HifaToast.show({
+        type: 'error',
+        message: 'Formulir belum tersimpan. Periksa tooltip validasi pada field yang ditandai.',
+      });
+    }
+    if (shouldWrap) {
+      dialog.addEventListener('close', () => {
+        const trigger = dialog.previousElementSibling;
+        if (trigger?.matches('.mp-form-trigger')) trigger.hidden = false;
+      });
+    }
+    form.addEventListener('submit', () => {
+      if (submit) submit.disabled = true;
+    });
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  initializeModals(document);
+  initializeToasts(document);
+  updateToastHost();
+  document.querySelectorAll('dialog.mp-form-dialog[data-open-on-load="true"]').forEach((dialog) => {
+    if (!dialog.open) dialog.showModal();
+  });
+  document.querySelectorAll('dialog[open]').forEach((dialog) => {
+    const firstInvalid = dialog.querySelector('[aria-invalid="true"]');
+    const firstControl = dialog.querySelector('input:not([type=hidden]), select, textarea, button');
+    (firstInvalid || firstControl)?.focus();
+  });
+});
+
+document.addEventListener('htmx:afterSwap', (event) => {
+  initializeModals(event.detail.target);
+  initializeToasts(event.detail.target);
+});
+
+document.addEventListener('click', (event) => {
+  const openButton = event.target.closest('[data-modal-open]');
+  if (openButton) {
+    document.getElementById(openButton.dataset.modalOpen)?.showModal();
+    updateToastHost();
+    return;
+  }
+  const closeButton = event.target.closest('[data-modal-close]');
+  if (closeButton) closeButton.closest('dialog')?.close();
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    document.querySelectorAll('dialog.mp-form-dialog[open]').forEach((dialog) => dialog.close());
+  }
+});

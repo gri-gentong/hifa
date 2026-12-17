@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Dashboard · Hifa{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+  <div>
+    <p class="text-xs text-fg-subtle">Ringkasan workspace</p>
+    <h1 class="mt-1 text-2xl font-bold tracking-tight">Dashboard</h1>
+    <p class="mt-1 text-sm text-fg-muted">Selamat datang di {{ tenant.name }}{% if membership %}, {{ membership.user.get_full_name|default:membership.user.email }}{% endif %}.</p>
+  </div>
+  <span class="w-fit rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">{{ tenant.get_status_display }}</span>
+</div>
+<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+  {% include 'tenancy/partials/metric.html' with label='Anggota aktif' value=active_member_count detail='Pengguna dengan akses aktif' icon='users' %}
+  {% include 'tenancy/partials/metric.html' with label='Fitur paket' value=plan_feature_count detail='Fitur yang termasuk langganan' icon='sparkles' %}
+  {% include 'tenancy/partials/metric.html' with label='Catatan audit' value=audit_total detail='Perubahan data tercatat' icon='receipt' %}
+  {% if subscription %}
+    {% include 'tenancy/partials/metric.html' with label='Paket aktif' value=subscription.plan.name detail=subscription.get_status_display icon='layers' %}
+  {% else %}
+    {% include 'tenancy/partials/metric.html' with label='Paket aktif' value='—' detail='Belum ada langganan aktif' icon='layers' %}
+  {% endif %}
+</section>
+
+<section class="mt-6 grid gap-4 lg:grid-cols-2">
+  <article class="rounded-2xl border border-line bg-surface-raised p-5">
+    <h2 class="text-base font-bold">Identitas usaha</h2>
+    <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+      <div><dt class="text-xs text-fg-subtle">Alamat tenant</dt><dd class="mt-0.5 font-mono font-semibold">{{ tenant.slug }}</dd></div>
+      <div><dt class="text-xs text-fg-subtle">Email usaha</dt><dd class="mt-0.5">{{ tenant.email|default:'—' }}</dd></div>
+      <div><dt class="text-xs text-fg-subtle">Telepon</dt><dd class="mt-0.5">{{ tenant.phone|default:'—' }}</dd></div>
+      <div><dt class="text-xs text-fg-subtle">Status</dt><dd class="mt-0.5">{{ tenant.get_status_display }}</dd></div>
+      <div class="sm:col-span-2"><dt class="text-xs text-fg-subtle">Alamat</dt><dd class="mt-0.5 text-fg-muted">{{ tenant.address|default:'—'|linebreaksbr }}</dd></div>
+    </dl>
+  </article>
+  <article class="rounded-2xl border border-line bg-surface-raised p-5">
+    <h2 class="text-base font-bold">Langganan</h2>
+    {% if subscription %}
+      <div class="mt-4 flex flex-wrap items-baseline gap-2">
+        <span class="text-2xl font-bold tracking-tight">{{ subscription.plan.name }}</span>
+        <span class="rounded-full bg-primary-soft px-2.5 py-1 text-[11px] font-semibold text-primary">{{ subscription.get_status_display }}</span>
+      </div>
+      <p class="mt-2 text-sm text-fg-muted">{{ subscription.plan.description|default:'Paket langganan aktif tenant.' }}</p>
+      <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+        <div><dt class="text-xs text-fg-subtle">Mulai</dt><dd class="mt-0.5">{{ subscription.started_at|date:'d M Y' }}</dd></div>
+        <div><dt class="text-xs text-fg-subtle">Kedaluwarsa</dt><dd class="mt-0.5">{{ subscription.expires_at|date:'d M Y'|default:'Tanpa batas' }}</dd></div>
+        <div><dt class="text-xs text-fg-subtle">Batas pengguna</dt><dd class="mt-0.5">{% if subscription.plan.max_users %}{{ subscription.plan.max_users|angka_ringkas }} pengguna{% else %}Tanpa batas{% endif %}</dd></div>
+        <div><dt class="text-xs text-fg-subtle">Harga bulanan</dt><dd class="mt-0.5">{{ subscription.plan.monthly_price|rupiah }}</dd></div>
+      </dl>
+    {% else %}
+      <p class="mt-3 text-sm text-fg-muted">Tenant ini belum memiliki langganan aktif. Hubungi Admin Platform untuk mengatur paket.</p>
+    {% endif %}
+  </article>
+</section>
+
+<section class="mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
+  <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+    <div>
+      <h2 class="text-sm font-semibold">Aksi cepat</h2>
+      <p class="mt-1 text-xs text-fg-muted">Kelola anggota, keamanan akun, dan riwayat perubahan workspace.</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a class="btn-primary" href="{% url 'member-list' %}">{% include 'tenancy/partials/icon.html' with name='users' size='h-4 w-4' %} Pengguna tenant</a>
+      {% if audit_trail_available %}<a class="btn-secondary" href="{% url 'audit-trail' %}">{% include 'tenancy/partials/icon.html' with name='receipt' size='h-4 w-4' %} Riwayat perubahan</a>{% endif %}
+      <a class="btn-secondary" href="{% url 'password-change' %}">{% include 'tenancy/partials/icon.html' with name='settings' size='h-4 w-4' %} Ubah kata sandi</a>
+    </div>
+  </div>
+</section>
+<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-[11px] text-fg-subtle sm:flex-row">
+  <span>© {% now 'Y' %} Hifa · Manajemen budidaya jamur</span><span>Workspace {{ tenant.slug }}</span>
+</footer>
+{% endblock %}

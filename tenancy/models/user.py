@@ -1,6 +1,8 @@
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 
+from ..validators import validate_email_address
+
 
 class UserManager(BaseUserManager):
     """Manager pengguna dengan email sebagai identitas login tunggal."""
@@ -35,7 +37,9 @@ class User(AbstractUser):
     """Pengguna Hifa; login memakai email, bukan username."""
 
     username = None
-    email = models.EmailField("email", unique=True)
+    email = models.CharField(
+        "email", max_length=254, unique=True, validators=[validate_email_address]
+    )
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []

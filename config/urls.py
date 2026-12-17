@@ -2,12 +2,16 @@ from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
 
-from .views import health, home
+from tenancy import views as tenancy_views
+
+from .views import health
 
 urlpatterns = [
-    path("", home, name="home"),
+    path("", tenancy_views.landing, name="home"),
+    path("accounts/", include("tenancy.accounts_urls")),
     path("health/", health, name="health"),
     path("api/v1/", include("api.urls")),
+    path("", include("tenancy.urls")),
 ]
 
 if settings.DJANGO_ADMIN_ENABLED:
