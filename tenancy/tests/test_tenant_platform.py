@@ -412,12 +412,16 @@ def test_seed_catalog_idempoten_dan_semua_halaman_platform_merender(client, staf
     for name in ("tenant-admin", "feature-list", "plan-list"):
         response = client.get(reverse(name))
         assert response.status_code == 200, name
+        html = response.content.decode()
+        assert 'class="filter-form"' in html, name
     tenant = Tenant.objects.create(
         name="Untuk Addon", slug="untuk-addon", status=Tenant.Status.ACTIVE
     )
     response = client.get(reverse("tenant-features", args=[tenant.pk]))
     assert response.status_code == 200
-    assert "Monitor IoT" in response.content.decode()
+    html = response.content.decode()
+    assert "Monitor IoT" in html
+    assert 'class="filter-form"' in html
 
 
 def test_halaman_ui_workspace_dan_auth_shell_merender(client, tenant, user, plan):

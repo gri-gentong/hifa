@@ -206,6 +206,42 @@ input[type="checkbox"] {
   accent-color: var(--primary);
 }
 
+/* ===== FILTER FORM (panel aksi halaman) =====
+ * Input filter tidak boleh mewarisi width:100% di desktop; di mobile semua
+ * kontrol menumpuk penuh agar mudah disentuh. */
+.filter-form {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.filter-form .form-field {
+  width: 100%;
+}
+.filter-form .btn-secondary {
+  width: 100%;
+}
+@media (min-width: 640px) {
+  .filter-form {
+    width: auto;
+    flex-wrap: nowrap;
+  }
+  .filter-form .form-field {
+    width: auto;
+  }
+  .filter-form .filter-form__search {
+    width: 14rem;
+  }
+  .filter-form .filter-form__select {
+    min-width: 9.5rem;
+  }
+  .filter-form .btn-secondary {
+    width: auto;
+  }
+}
+
 /* ===== MODAL FORMULIR GLOBAL (900px di desktop) ===== */
 .mp-form-dialog {
   position: fixed;

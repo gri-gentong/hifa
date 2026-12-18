@@ -10,11 +10,11 @@
   {% include 'tenancy/partials/metric.html' with label='Add-on terpisah' value='Fleksibel' detail='Dikelola per tenant melalui hak fitur' icon='sparkles' %}
 </section>
 <section class="mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
-  <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-    <div><h2 class="text-sm font-semibold">Kelola paket</h2><p class="mt-1 text-xs text-fg-muted">Perubahan fitur paket memengaruhi hak akses langganan yang masih aktif. Fitur diatur per modul lewat modal.</p></div>
-    <div class="flex flex-wrap gap-2">
-      <form method="get" class="flex gap-2"><input name="q" value="{{ search_query }}" placeholder="Cari paket..." class="form-field min-w-40 py-2"><button class="btn-secondary" type="submit">Filter</button></form>
-      <button type="button" class="btn-primary" data-modal-open="plan-create-modal">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah paket</button>
+  <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+    <div class="min-w-0"><h2 class="text-sm font-semibold">Kelola paket</h2><p class="mt-1 text-xs text-fg-muted">Perubahan fitur paket memengaruhi hak akses langganan yang masih aktif. Fitur diatur per modul lewat modal.</p></div>
+    <div class="flex flex-wrap items-center gap-2 xl:flex-none xl:flex-nowrap">
+      <form method="get" class="filter-form"><input name="q" value="{{ search_query }}" placeholder="Cari paket..." class="form-field filter-form__search" aria-label="Cari paket"><button class="btn-secondary" type="submit">Filter</button></form>
+      <button type="button" class="btn-primary w-full sm:w-auto" data-modal-open="plan-create-modal">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah paket</button>
     </div>
   </div>
 </section>
