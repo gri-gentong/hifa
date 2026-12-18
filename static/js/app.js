@@ -3,15 +3,26 @@ function appShell() {
   return {
     dark: document.documentElement.classList.contains('dark'),
     sidebarCollapsed: document.documentElement.classList.contains('sidebar-mini'),
+    mobileNavOpen: false,
     init() {
       this.$watch('sidebarCollapsed', (value) => {
         document.documentElement.classList.toggle('sidebar-mini', value);
         localStorage.setItem('hifa-sidebar', value ? 'mini' : 'full');
       });
+      window.matchMedia('(min-width: 1024px)').addEventListener('change', (event) => {
+        if (event.matches) this.mobileNavOpen = false;
+      });
       if (window.HifaTheme) {
         this.syncTheme(window.HifaTheme.getTheme());
         window.HifaTheme.subscribe(({ theme }) => this.syncTheme(theme));
       }
+    },
+    toggleNav() {
+      if (window.matchMedia('(min-width: 1024px)').matches) {
+        this.sidebarCollapsed = !this.sidebarCollapsed;
+        return;
+      }
+      this.mobileNavOpen = !this.mobileNavOpen;
     },
     syncTheme(theme) {
       this.dark = theme.resolvedScheme === 'dark';

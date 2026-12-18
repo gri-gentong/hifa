@@ -457,6 +457,8 @@ def test_theme_studio_hanya_workspace_dan_merender_kontrol(client, tenant, user,
     assert "js/theme/controller.js" in html
     assert "js/theme/studio.js" in html
     assert "hifa-theme:v1" in html
+    assert "Guest/auth" not in html
+    assert "#}" not in html
     assert reverse("theme-studio") in html
     dashboard = client.get(reverse("dashboard"))
     assert "js/theme/controller.js" in dashboard.content.decode()

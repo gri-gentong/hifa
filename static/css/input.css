@@ -8,7 +8,15 @@
 @import "./theme/components.css";
 
 @source "../../templates";
-@source "../../*/templates";
+@source "../../tenancy/templates";
+@source "../../inventory/templates";
+@source "../../production/templates";
+@source "../../sales/templates";
+@source "../../finance/templates";
+@source "../../portal/templates";
+@source "../../hr/templates";
+@source "../../iot/templates";
+@source "../../reporting/templates";
 @source "../js";
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -114,21 +122,53 @@
   display: none !important;
 }
 
-/* ===== SHELL LAYOUT (plain CSS; tetap benar tanpa JavaScript) ===== */
+/* ===== SHELL LAYOUT (plain CSS; tetap benar tanpa JavaScript) =====
+ * Mobile: sidebar off-canvas, konten penuh.
+ * Desktop (>=1024px): sidebar tetap + mode mini, dikendalikan Alpine. */
 .app-sidebar {
   width: 16rem;
+  transition: width 200ms ease, transform 200ms ease;
+}
+.app-sidebar.mobile-open {
+  transform: translateX(0);
 }
 .app-content {
-  margin-left: 16rem;
+  margin-left: 0;
 }
-.sidebar-mini .app-sidebar {
-  width: 76px;
+.app-sidebar-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  background: rgb(0 0 0 / 0.45);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
 }
-.sidebar-mini .app-content {
-  margin-left: 76px;
+.sidebar-transition {
+  transition-property: width, margin-left, transform;
+  transition-timing-function: ease;
+  transition-duration: calc(200ms * var(--hifa-motion-scale));
 }
-.sidebar-mini .sidebar-label {
-  display: none;
+@media (max-width: 1023px) {
+  .app-sidebar {
+    transform: translateX(-100%);
+  }
+}
+@media (min-width: 1024px) {
+  .app-sidebar {
+    transform: none;
+  }
+  .app-content {
+    margin-left: 16rem;
+  }
+  .sidebar-mini .app-sidebar {
+    width: 76px;
+  }
+  .sidebar-mini .app-content {
+    margin-left: 76px;
+  }
+  .sidebar-mini .sidebar-label {
+    display: none;
+  }
 }
 
 /* ===== FORM FIELD ===== */

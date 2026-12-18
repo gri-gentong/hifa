@@ -18,8 +18,9 @@
 <body class="bg-surface text-fg antialiased">
 {% include 'tenancy/partials/icon_sprite.html' %}
 {% if request.user.is_authenticated %}
-<div class="min-h-screen" data-authenticated-app>
-  <aside class="app-sidebar sidebar-transition fixed inset-y-0 left-0 z-30 flex flex-col border-r border-line bg-surface-raised">
+<div class="min-h-screen" data-authenticated-app @keydown.escape.window="mobileNavOpen = false">
+  <div x-show="mobileNavOpen" x-cloak class="app-sidebar-overlay lg:hidden" @click="mobileNavOpen = false" aria-hidden="true"></div>
+  <aside id="app-sidebar" class="app-sidebar sidebar-transition fixed inset-y-0 left-0 z-30 flex flex-col border-r border-line bg-surface-raised" :class="mobileNavOpen ? 'mobile-open' : ''">
     <a href="{% url 'dashboard' %}" class="flex h-[72px] items-center gap-3 border-b border-line px-5">
       <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary text-on-primary">
         {% include 'tenancy/partials/brand_mark.html' with size='h-6 w-6' %}
@@ -96,7 +97,7 @@
   </aside>
   <div class="app-content sidebar-transition min-h-screen">
     <header class="app-header sticky top-0 z-20 flex h-[72px] items-center gap-4 border-b border-line px-5">
-      <button type="button" @click="sidebarCollapsed=!sidebarCollapsed" aria-label="Ciutkan sidebar" class="icon-button">
+      <button type="button" @click="toggleNav()" aria-label="Menu navigasi" :aria-expanded="mobileNavOpen ? 'true' : 'false'" class="icon-button">
         {% include 'tenancy/partials/icon.html' with name='menu' %}
       </button>
       <div class="hidden min-w-[140px] items-center gap-2 text-sm md:flex">
