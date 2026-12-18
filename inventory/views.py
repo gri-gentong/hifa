@@ -9,7 +9,7 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import F, Q
-from django.http import HttpResponseForbidden
+from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -25,15 +25,29 @@ from tenancy.services import feature_enabled
 from .forms import (
     MAX_PURCHASE_LINES,
     MaterialForm,
+    MaterialImportForm,
     MaterialPurchaseForm,
     MaterialPurchaseLineForm,
     MaterialPurchasePaymentForm,
     StockMovementForm,
     SupplierForm,
 )
+from .material_excel import (
+    MAX_ROWS,
+    MODE_CREATE,
+    confirm_import,
+    load_preview,
+    make_error_report,
+    make_export_workbook,
+    make_template,
+    preview_workbook,
+    sign_preview,
+    summarize_preview,
+)
 from .models import (
     Material,
     MaterialBalance,
+    MaterialImportBatch,
     MaterialMovement,
     MaterialPurchase,
     Supplier,
@@ -49,6 +63,10 @@ from .services import (
     purchase_remaining,
     purchase_total,
     receive_purchase,
+)
+
+XLSX_CONTENT_TYPE = (
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 )
 
 
@@ -84,11 +102,9 @@ def _paginate(queryset, request, *, page_size=12, parameter="page"):
     return Paginator(queryset, page_size).get_page(request.GET.get(parameter))
 
 
-@inventory_required
-def material_list(request):
-    tenant = request.tenant
+def _filtered_materials(request):
     items = (
-        Material.objects.filter(tenant=tenant)
+        Material.objects.filter(tenant=request.tenant)
         .select_related("unit", "balance")
         .order_by("name", "id")
     )
@@ -100,6 +116,21 @@ def material_list(request):
         items = items.filter(
             Q(balance__on_hand__lte=F("minimum_stock")) | Q(balance__isnull=True)
         )
+    elif stock_filter != "":
+        stock_filter = ""
+    return items, search, stock_filter
+
+
+def _xlsx_response(content, filename):
+    response = HttpResponse(content, content_type=XLSX_CONTENT_TYPE)
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
+
+
+@inventory_required
+def material_list(request):
+    tenant = request.tenant
+    items, search, stock_filter = _filtered_materials(request)
     page_obj = _paginate(items, request)
 
     movements = (
@@ -249,6 +280,112 @@ def material_movement(request):
             "submit_label": "Catat mutasi",
             "cancel_url": "material-list",
         },
+    )
+
+
+@inventory_required
+def material_export(request):
+    items, _search, _stock = _filtered_materials(request)
+    filename = f"persediaan-bahan-{timezone.localdate():%Y%m%d}.xlsx"
+    return _xlsx_response(make_export_workbook(items), filename)
+
+
+@inventory_required
+def material_import_template(request):
+    return _xlsx_response(
+        make_template(request.tenant), "template-impor-bahan-hifa.xlsx"
+    )
+
+
+@inventory_manager_required
+def material_import(request):
+    tenant = request.tenant
+    preview_rows = None
+    preview_summary = None
+    preview_mode = ""
+    preview_file_name = ""
+    if request.method == "POST":
+        request.session.pop("material_import_token", None)
+        form = MaterialImportForm(request.POST, request.FILES)
+        if form.is_valid():
+            upload = form.cleaned_data["file"]
+            mode = form.cleaned_data["mode"]
+            try:
+                rows = preview_workbook(
+                    upload, tenant, mode=mode, user=request.user
+                )
+            except ValueError as error:
+                form.add_error("file", str(error))
+                request.session.pop("material_import_token", None)
+            else:
+                preview_rows = rows
+                preview_summary = summarize_preview(rows)
+                preview_mode = mode
+                preview_file_name = upload.name[:255]
+                request.session["material_import_token"] = sign_preview(
+                    rows, tenant, request.user, mode, preview_file_name
+                )
+    else:
+        form = MaterialImportForm(initial={"mode": MODE_CREATE})
+    history = (
+        MaterialImportBatch.objects.filter(tenant=tenant)
+        .select_related("imported_by")
+        .order_by("-created_at", "-id")[:10]
+    )
+    return render(
+        request,
+        "inventory/material_import.html",
+        {
+            "page_title": "Impor Bahan dari Excel",
+            "form": form,
+            "preview_rows": preview_rows,
+            "preview_summary": preview_summary,
+            "preview_mode": preview_mode,
+            "preview_mode_label": dict(
+                MaterialImportBatch.Mode.choices
+            ).get(preview_mode, ""),
+            "preview_file_name": preview_file_name,
+            "can_confirm": bool(
+                preview_summary and not preview_summary["has_errors"]
+            ),
+            "import_history": history,
+            "max_rows": MAX_ROWS,
+        },
+    )
+
+
+@inventory_manager_required
+@require_POST
+def material_import_confirm(request):
+    token = request.session.get("material_import_token", "")
+    try:
+        result = confirm_import(token, request.tenant, request.user)
+    except ValueError as error:
+        messages.error(request, str(error))
+        request.session.pop("material_import_token", None)
+        return redirect("material-import")
+    request.session.pop("material_import_token", None)
+    parts = []
+    if result["created"]:
+        parts.append(f"{result['created']} bahan baru")
+    if result["updated"]:
+        parts.append(f"{result['updated']} bahan diperbarui")
+    messages.success(
+        request, f"Impor selesai: {', '.join(parts) or 'tidak ada perubahan'}."
+    )
+    return redirect("material-list")
+
+
+@inventory_manager_required
+def material_import_error(request):
+    token = request.session.get("material_import_token", "")
+    try:
+        payload = load_preview(token, request.tenant, request.user)
+    except ValueError as error:
+        messages.error(request, str(error))
+        return redirect("material-import")
+    return _xlsx_response(
+        make_error_report(payload["rows"]), "laporan-error-impor-bahan.xlsx"
     )
 
 

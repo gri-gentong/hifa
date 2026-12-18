@@ -8,8 +8,10 @@ from django.utils import timezone
 from tenancy.form_fields import AngkaDecimalField, AngkaInput
 from tenancy.forms import style_fields
 
+from .material_excel import MAX_FILE_SIZE
 from .models import (
     Material,
+    MaterialImportBatch,
     MaterialMovement,
     MaterialPurchase,
     Supplier,
@@ -17,6 +19,38 @@ from .models import (
 )
 
 MAX_PURCHASE_LINES = 20
+
+
+class MaterialImportForm(forms.Form):
+    file = forms.FileField(
+        label="File Excel (.xlsx)",
+        widget=forms.ClearableFileInput(
+            attrs={
+                "accept": ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            }
+        ),
+        help_text="Gunakan template Hifa; ukuran maksimal 5 MB dan 1.000 baris.",
+    )
+    mode = forms.ChoiceField(
+        label="Mode impor",
+        choices=MaterialImportBatch.Mode.choices,
+        initial=MaterialImportBatch.Mode.CREATE,
+        help_text=(
+            "Mode perbarui memperbarui bahan lama berdasarkan nama dan menambah bahan baru."
+        ),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        style_fields(self)
+
+    def clean_file(self):
+        upload = self.cleaned_data["file"]
+        if upload.size > MAX_FILE_SIZE:
+            raise forms.ValidationError("Ukuran file maksimal 5 MB.")
+        if not upload.name.lower().endswith(".xlsx"):
+            raise forms.ValidationError("Format file harus .xlsx.")
+        return upload
 
 
 class SupplierForm(forms.ModelForm):

@@ -453,3 +453,45 @@ class MaterialPurchasePayment(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValidationError("Pembayaran pembelian tidak dapat dihapus.")
+
+
+class MaterialImportBatch(models.Model):
+    """Ringkasan satu kali impor bahan dari Excel yang berhasil dikonfirmasi."""
+
+    class Mode(models.TextChoices):
+        CREATE = "create", "Tambah bahan baru"
+        UPSERT = "upsert", "Perbarui yang sudah ada & tambah baru"
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant",
+        on_delete=models.CASCADE,
+        related_name="material_import_batches",
+    )
+    imported_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="material_import_batches",
+    )
+    file_name = models.CharField("nama file", max_length=255)
+    mode = models.CharField(
+        "mode impor", max_length=10, choices=Mode.choices, default=Mode.CREATE
+    )
+    total_rows = models.PositiveIntegerField("total baris", default=0)
+    created_count = models.PositiveIntegerField("bahan baru", default=0)
+    updated_count = models.PositiveIntegerField("bahan diperbarui", default=0)
+    created_at = models.DateTimeField("waktu impor", default=timezone.now)
+
+    class Meta:
+        verbose_name = "Riwayat impor bahan"
+        verbose_name_plural = "Riwayat impor bahan"
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(
+                fields=["tenant", "created_at"], name="inv_import_tenant_time"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.file_name} · {self.created_at:%d-%m-%Y %H:%M}"

@@ -7,6 +7,7 @@ Diperbarui: 2026-12-18.
 **Tahap 1 — UI modul identitas & tenant (selesai).**
 **Tambahan — Theme engine UI (selesai).**
 **Tahap 2 — UI inventori & keuangan inti (selesai).**
+**Tambahan — Impor dan ekspor Excel persediaan bahan (selesai).**
 
 Fondasi Tahap 0 tetap tersedia:
 
@@ -21,7 +22,7 @@ Fondasi Tahap 0 tetap tersedia:
 - Endpoint fondasi: `/health/`, `/api/v1/health/`, `/api/v1/auth/token/`
   (obtain/refresh/verify/revoke), `/api/v1/schema/`, `/api/v1/docs/`.
 - Tailwind CSS v4 via npm + vendor HTMX/Alpine/cleave-zen.
-- pytest-django + ruff; 105 tes Python + 13 tes Node engine tema; CI workflow; compose PostgreSQL + Redis.
+- pytest-django + ruff; 118 tes Python + 13 tes Node engine tema; CI workflow; compose PostgreSQL + Redis.
 
 Yang ditambahkan pada Tahap 1:
 
@@ -113,6 +114,31 @@ Yang ditambahkan pada Tahap 2:
   berupa kartu netral. Audit Playwright 390px untuk 26 halaman workspace/platform
   lolos tanpa overflow horizontal (tab modules tetap dalam viewport, primary
   selebar kontainer).
+
+Yang ditambahkan pada fitur impor dan ekspor Excel persediaan bahan
+(lihat `docs/IMPOR-EXCEL.md`):
+
+- Utilitas bersama `core/excel.py` (sanitasi formula injection, header berwarna,
+  freeze panes, lebar kolom, autofilter) dan domain `inventory/material_excel.py`.
+- Template `.xlsx` dengan sheet `Bahan`, `Referensi` (dropdown kategori/satuan
+  aktif/status aktif), dan `Petunjuk`, memakai defined name openpyxl 3.1.
+- Pratinjau dua tahap berbasis token session bertanda tangan (tenant + pengguna +
+  mode, 30 menit) tanpa menulis data bisnis; validasi header, nama unik
+  tenant/file, kategori, satuan, angka format Indonesia, batas digit model, dan
+  status aktif.
+- Mode `Tambah bahan baru` dan `Perbarui yang sudah ada & tambah baru` (upsert)
+  dengan konfirmasi atomik; stok awal melalui mutasi `OPENING` dan preflight
+  buku besar tanpa efek samping; aturan perubahan satuan dan stok awal bahan
+  lama.
+- Ekspor `persediaan-bahan-YYYYMMDD.xlsx` yang menghormati filter `q`/`stock`,
+  laporan error `.xlsx` dengan kolom `Error`, dan riwayat 10 impor terakhir
+  (`MaterialImportBatch`, migrasi `inventory/0002_materialimportbatch.py`).
+- Halaman `/inventory/material/impor/` mengikuti konvensi CTA Hifa: ringkasan
+  metrik, badge status baris, filter baris error, dialog konfirmasi, tombol
+  ekspor/impor di halaman bahan; ikon `upload`/`download`/`file-spreadsheet`
+  ditambahkan; `STATIC_VERSION` dinaikkan ke `0.1.6`.
+- Audit Playwright 390px untuk halaman bahan dan impor (kosong, error, valid,
+  dialog konfirmasi, hasil impor, riwayat) lolos tanpa overflow horizontal.
 
 ## Tahap berikutnya
 

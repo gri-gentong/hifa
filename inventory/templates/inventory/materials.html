@@ -12,13 +12,15 @@
 
 {% include 'tenancy/partials/module_tabs.html' with module='inventory' %}
 
-{% if can_manage %}
 <div class="page-actions">
   <div class="page-actions__group page-actions__group--end">
-    <a href="{% url 'material-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah material</a>
+    <a href="{% url 'material-export' %}{% if search_query or stock_filter %}?{% if search_query %}q={{ search_query|urlencode }}{% if stock_filter %}&amp;{% endif %}{% endif %}{% if stock_filter %}stock={{ stock_filter|urlencode }}{% endif %}{% endif %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='download' size='h-4 w-4' %} Ekspor Excel</a>
+    {% if can_manage %}
+      <a href="{% url 'material-import' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='upload' size='h-4 w-4' %} Impor Excel</a>
+      <a href="{% url 'material-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah material</a>
+    {% endif %}
   </div>
 </div>
-{% endif %}
 
 <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
   {% include 'tenancy/partials/metric.html' with label='Material aktif' value=metrics.material_count detail='Item persediaan aktif' icon='boxes' %}
@@ -94,7 +96,7 @@
         {% empty %}
           <tr>
             <td colspan="7" class="p-0">
-              {% include 'tenancy/partials/empty_state.html' with title='Belum ada material' description='Tambahkan material pertama untuk mulai mencatat persediaan.' %}
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada material' description='Tambahkan material pertama atau impor data bahan dari Excel untuk mulai mencatat persediaan.' %}
             </td>
           </tr>
         {% endfor %}

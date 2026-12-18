@@ -1,6 +1,6 @@
 {% if module == 'inventory' %}
 <nav class="module-tabs" aria-label="Navigasi modul persediaan">
-  <a href="{% url 'material-list' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'material-list' or request.resolver_match.url_name == 'material-create' or request.resolver_match.url_name == 'material-edit' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'material-list' or request.resolver_match.url_name == 'material-create' or request.resolver_match.url_name == 'material-edit' %} aria-current="page"{% endif %}>Persediaan</a>
+  <a href="{% url 'material-list' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'material-list' or request.resolver_match.url_name == 'material-create' or request.resolver_match.url_name == 'material-edit' or request.resolver_match.url_name == 'material-import' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'material-list' or request.resolver_match.url_name == 'material-create' or request.resolver_match.url_name == 'material-edit' or request.resolver_match.url_name == 'material-import' %} aria-current="page"{% endif %}>Persediaan</a>
   {% if can_manage %}
     <a href="{% url 'material-movement' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'material-movement' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'material-movement' %} aria-current="page"{% endif %}>Mutasi</a>
   {% endif %}

@@ -5,6 +5,23 @@ from . import views
 urlpatterns = [
     path("", views.material_list, name="material-list"),
     path("material/baru/", views.material_create, name="material-create"),
+    path("material/ekspor/", views.material_export, name="material-export"),
+    path("material/impor/", views.material_import, name="material-import"),
+    path(
+        "material/impor/template/",
+        views.material_import_template,
+        name="material-import-template",
+    ),
+    path(
+        "material/impor/konfirmasi/",
+        views.material_import_confirm,
+        name="material-import-confirm",
+    ),
+    path(
+        "material/impor/laporan-error/",
+        views.material_import_error,
+        name="material-import-error",
+    ),
     path("material/<int:material_id>/ubah/", views.material_edit, name="material-edit"),
     path("mutasi/", views.material_movement, name="material-movement"),
     path("pemasok/", views.supplier_list, name="supplier-list"),

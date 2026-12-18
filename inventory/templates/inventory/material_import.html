@@ -1,0 +1,189 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Impor Bahan dari Excel · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Persediaan & kebutuhan produksi' title='Impor Bahan dari Excel' description='Unduh template, unggah data bahan, tinjau pratinjau, lalu konfirmasi impor.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='inventory' can_manage=True %}
+
+<section class="mt-6 rounded-2xl border border-line bg-surface-raised p-5">
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div>
+      <h2 class="text-base font-bold">1. Unduh template</h2>
+      <p class="mt-1 max-w-2xl text-xs text-fg-muted">Template memuat kategori, satuan aktif tenant, dan dropdown validasi. Stok awal dicatat sebagai mutasi saldo awal dan otomatis membuat jurnal bila modul keuangan aktif.</p>
+    </div>
+    <a href="{% url 'material-import-template' %}" class="btn-secondary self-start sm:self-auto">{% include 'tenancy/partials/icon.html' with name='download' size='h-4 w-4' %} Unduh template .xlsx</a>
+  </div>
+</section>
+
+<section class="mt-4 rounded-2xl border border-line bg-surface-raised p-5">
+  <h2 class="text-base font-bold">2. Unggah file Excel</h2>
+  <p class="mt-1 text-xs text-fg-muted">Pilih file .xlsx hasil template (maksimal 5 MB, {{ max_rows|angka_ringkas }} baris data). Pratinjau ditampilkan lebih dulu; belum ada data yang disimpan.</p>
+  <form method="post" enctype="multipart/form-data" class="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,16rem)_auto] sm:items-end" data-no-modal novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="field-error-tooltip sm:col-span-3" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+    <div class="min-w-0">
+      <label for="{{ form.file.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ form.file.label }}</label>
+      {{ form.file }}
+      {% if form.file.help_text %}<p class="mt-1 text-[11px] text-fg-subtle">{{ form.file.help_text }}</p>{% endif %}
+      {% for error in form.file.errors %}<p class="mt-1 text-xs text-danger" role="alert">{{ error }}</p>{% endfor %}
+    </div>
+    <div class="min-w-0">
+      <label for="{{ form.mode.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ form.mode.label }}</label>
+      {{ form.mode }}
+      {% if form.mode.help_text %}<p class="mt-1 text-[11px] text-fg-subtle">{{ form.mode.help_text }}</p>{% endif %}
+      {% for error in form.mode.errors %}<p class="mt-1 text-xs text-danger" role="alert">{{ error }}</p>{% endfor %}
+    </div>
+    <div>
+      <button type="submit" class="{% if can_confirm %}btn-secondary{% else %}btn-primary{% endif %}">{% include 'tenancy/partials/icon.html' with name='upload' size='h-4 w-4' %} {% if preview_rows %}Unggah ulang{% else %}Tampilkan pratinjau{% endif %}</button>
+    </div>
+  </form>
+</section>
+
+{% if preview_rows %}
+<section class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+  {% include 'tenancy/partials/metric.html' with label='Total baris' value=preview_summary.total detail='Baris data pada file' icon='receipt' %}
+  {% include 'tenancy/partials/metric.html' with label='Bahan baru' value=preview_summary.new_count detail='Siap ditambahkan' icon='boxes' %}
+  {% include 'tenancy/partials/metric.html' with label='Bahan diperbarui' value=preview_summary.update_count detail='Bahan lama yang diubah' icon='check' %}
+  {% include 'tenancy/partials/metric.html' with label='Baris error' value=preview_summary.error_count detail='Perlu diperbaiki sebelum impor' icon='alert' %}
+</section>
+
+<section class="mt-4 rounded-2xl border border-line bg-surface-raised p-5">
+  <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+    <div>
+      <h2 class="text-base font-bold">3. Pratinjau impor</h2>
+      <p class="mt-1 text-xs text-fg-muted">{{ preview_file_name }} · {{ preview_mode_label }} · {{ preview_summary.valid_count|angka_ringkas }} baris siap diimpor, {{ preview_summary.error_count|angka_ringkas }} baris perlu diperbaiki. Pratinjau berlaku 30 menit.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      {% if preview_summary.has_errors %}
+        <a href="{% url 'material-import-error' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='download' size='h-4 w-4' %} Unduh laporan error</a>
+      {% else %}
+        <button type="button" class="btn-primary" data-modal-open="import-confirm-modal">{% include 'tenancy/partials/icon.html' with name='check' size='h-4 w-4' %} Impor {{ preview_summary.total|angka_ringkas }} bahan</button>
+      {% endif %}
+    </div>
+  </div>
+  {% if preview_summary.has_errors %}
+    <div class="mt-4 rounded-xl border border-warning bg-warning-soft p-3 text-xs">
+      Perbaiki baris yang ditandai error pada file Excel, lalu unggah ulang file. Tidak ada data yang disimpan sebelum konfirmasi.
+    </div>
+  {% endif %}
+  {% if preview_summary.has_errors and preview_summary.valid_count %}
+    <label class="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-fg-muted">
+      <input type="checkbox" class="h-4 w-4 accent-brand-600" data-preview-toggle-errors data-preview-table="import-preview-table">
+      Hanya tampilkan baris bermasalah
+    </label>
+  {% endif %}
+  <div class="table-wrap mt-4">
+    <table class="data-table" id="import-preview-table">
+      <thead>
+        <tr>
+          <th>Baris</th>
+          <th>Nama material</th>
+          <th>Kategori</th>
+          <th>Satuan</th>
+          <th>Stok minimum</th>
+          <th>Harga/unit</th>
+          <th>Stok awal</th>
+          <th>Aktif</th>
+          <th>Status</th>
+          <th>Keterangan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in preview_rows %}
+          <tr data-preview-row data-preview-valid="{% if row.errors %}false{% else %}true{% endif %}">
+            <td>{{ row.row_number }}</td>
+            <td class="font-semibold">{{ row.name|default:'—' }}</td>
+            <td>{{ row.kind_label|default:'—' }}</td>
+            <td>{{ row.unit_label|default:'—' }}</td>
+            <td>{{ row.minimum_stock|angka_ringkas }}</td>
+            <td>{{ row.unit_price|rupiah }}</td>
+            <td>{{ row.opening_qty|angka_ringkas }}</td>
+            <td>{% if row.is_active %}Ya{% else %}Tidak{% endif %}</td>
+            <td>
+              {% if row.errors %}
+                <span class="rounded-full bg-danger-soft px-2.5 py-1 text-[10px] font-semibold text-danger">Error</span>
+              {% elif row.action == 'update' %}
+                <span class="rounded-full bg-warning-soft px-2.5 py-1 text-[10px] font-semibold text-warning">Diperbarui</span>
+              {% else %}
+                <span class="rounded-full bg-success-soft px-2.5 py-1 text-[10px] font-semibold text-success">Baru</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if row.errors %}
+                <ul class="list-inside list-disc text-xs text-danger">{% for error in row.errors %}<li>{{ error }}</li>{% endfor %}</ul>
+              {% else %}
+                <span class="text-xs text-fg-subtle">Siap diimpor</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if can_confirm %}
+<dialog id="import-confirm-modal" class="mp-form-dialog" aria-labelledby="import-confirm-title">
+  <form method="post" action="{% url 'material-import-confirm' %}" class="mp-form-dialog__body">{% csrf_token %}
+    <div class="mp-form-dialog__header" data-modal-header>
+      <div>
+        <h2 id="import-confirm-title" class="text-lg font-bold">Konfirmasi impor bahan</h2>
+        <p class="mt-1 text-sm text-fg-muted">Periksa ringkasan sebelum menyimpan ke persediaan.</p>
+      </div>
+      <button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup konfirmasi impor">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+    </div>
+    <div class="mp-form-dialog__scroll-body">
+      <p class="text-sm">Impor <strong>{{ preview_summary.total|angka_ringkas }} bahan</strong> dari <strong>{{ preview_file_name }}</strong>: {{ preview_summary.new_count|angka_ringkas }} bahan baru dan {{ preview_summary.update_count|angka_ringkas }} bahan diperbarui.</p>
+      <p class="mt-2 text-xs text-fg-muted">Stok awal bahan baru dicatat sebagai mutasi saldo awal. Tindakan ini tidak dapat dibatalkan.</p>
+    </div>
+    <div class="mp-form-dialog__footer" data-modal-footer>
+      <button type="button" class="btn-secondary" data-modal-close>Batal</button>
+      <button type="submit" class="btn-primary">Konfirmasi dan impor</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% endif %}
+
+<section class="mt-6">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Riwayat impor</h2>
+    <p class="mt-1 text-xs text-fg-muted">Sepuluh impor terakhir yang berhasil dikonfirmasi di tenant ini.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Waktu</th>
+          <th>File</th>
+          <th>Mode</th>
+          <th>Pengguna</th>
+          <th>Bahan baru</th>
+          <th>Diperbarui</th>
+          <th>Total baris</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for batch in import_history %}
+          <tr>
+            <td>{{ batch.created_at|date:'d M Y, H:i' }}</td>
+            <td class="font-semibold">{{ batch.file_name }}</td>
+            <td>{{ batch.get_mode_display }}</td>
+            <td>{{ batch.imported_by.email|default:'—' }}</td>
+            <td>{{ batch.created_count|angka_ringkas }}</td>
+            <td>{{ batch.updated_count|angka_ringkas }}</td>
+            <td>{{ batch.total_rows|angka_ringkas }}</td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="7" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada riwayat impor' description='Riwayat akan tampil setelah Anda mengonfirmasi impor dari file Excel.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

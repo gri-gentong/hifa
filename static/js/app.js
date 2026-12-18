@@ -381,6 +381,23 @@ function initializeRepeaters(root) {
   });
 }
 
+/* ===== Filter baris pratinjau impor ===== */
+function initializePreviewFilters(root = document) {
+  (root || document).querySelectorAll('[data-preview-toggle-errors]').forEach((toggle) => {
+    if (toggle.dataset.previewToggleReady === 'true') return;
+    toggle.dataset.previewToggleReady = 'true';
+    const table = document.getElementById(toggle.dataset.previewTable || 'import-preview-table');
+    if (!table) return;
+    const apply = () => {
+      table.querySelectorAll('tr[data-preview-row]').forEach((row) => {
+        row.hidden = toggle.checked && row.dataset.previewValid === 'true';
+      });
+    };
+    toggle.addEventListener('change', apply);
+    apply();
+  });
+}
+
 /* ===== Modal otomatis =====
    Form POST di area aplikasi yang belum dibungkus <dialog> akan dibungkus
    modal seragam; form dengan data-no-modal atau aksi logout/tenant select
@@ -505,6 +522,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initializeModals(document);
   initializeToasts(document);
   initializeRepeaters(document);
+  initializePreviewFilters(document);
   updateToastHost();
   document.querySelectorAll('dialog.mp-form-dialog[data-open-on-load="true"]').forEach((dialog) => {
     if (!dialog.open) dialog.showModal();
@@ -520,6 +538,7 @@ document.addEventListener('htmx:afterSwap', (event) => {
   initializeModals(event.detail.target);
   initializeToasts(event.detail.target);
   initializeRepeaters(event.detail.target);
+  initializePreviewFilters(event.detail.target);
 });
 
 document.addEventListener('click', (event) => {
