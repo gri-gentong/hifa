@@ -42,15 +42,34 @@ function appShell() {
   };
 }
 
-/* ===== Toast runtime global (tanpa alert/confirm bawaan browser) ===== */
-const TOAST_BASE =
-  'flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg';
+/* ===== Toast runtime global (tanpa alert/confirm bawaan browser) =====
+ * Warna, radius, border, bayangan, kepadatan, dan blur diatur lewat kelas
+ * `.hifa-toast` berbasis token theme engine sehingga ikut berubah saat tema
+ * diganti (termasuk saat toast sedang tampil). */
 const TOAST_TONES = {
-  error: 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-200',
-  warning: 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200',
-  info: 'border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200',
-  success: 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
+  success: { tone: 'success', icon: 'check' },
+  error: { tone: 'danger', icon: 'alert' },
+  danger: { tone: 'danger', icon: 'alert' },
+  warning: { tone: 'warning', icon: 'alert' },
+  info: { tone: 'info', icon: 'bell' },
 };
+
+function createToastIcon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'ui-icon');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.8');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#icon-${name}`);
+  svg.append(use);
+  return svg;
+}
 
 function ensureToastHost() {
   let host = document.getElementById('toast-host');
@@ -96,17 +115,24 @@ window.HifaToast = {
     updateToastHost();
     const tone = TOAST_TONES[type] || TOAST_TONES.success;
     const toast = document.createElement('div');
-    toast.className = `${TOAST_BASE} ${tone}`;
-    toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    toast.className = 'hifa-toast';
+    toast.dataset.toastTone = tone.tone;
+    toast.setAttribute('role', type === 'error' || type === 'danger' ? 'alert' : 'status');
+    const icon = document.createElement('span');
+    icon.className = 'hifa-toast__icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.append(createToastIcon(tone.icon));
     const text = document.createElement('span');
+    text.className = 'hifa-toast__text';
     text.textContent = message;
     const close = document.createElement('button');
     close.type = 'button';
-    close.className = 'shrink-0 font-bold opacity-70 hover:opacity-100';
+    close.className = 'hifa-toast__close';
+    close.setAttribute('data-toast-close', '');
     close.setAttribute('aria-label', 'Tutup notifikasi');
-    close.textContent = '×';
+    close.append(createToastIcon('close'));
     close.addEventListener('click', () => toast.remove());
-    toast.append(text, close);
+    toast.append(icon, text, close);
     host.append(toast);
     window.setTimeout(() => {
       toast.classList.add('toast-leaving');

@@ -1,9 +1,19 @@
-{% comment %}Host toast global. Pesan Django dirender di sini, toast runtime ditambahkan app.js.{% endcomment %}
-<div id="toast-host" popover="manual" class="mp-toast-host pointer-events-none fixed right-4 top-20 z-[2147483000] flex w-[min(92vw,26rem)] flex-col gap-2" aria-live="polite">
+{% comment %}Host toast global. Pesan Django dirender di sini, toast runtime ditambahkan app.js.
+Tone memakai token semantik theme engine (`hifa-toast` + data-toast-tone) agar ikut tema.{% endcomment %}
+<div id="toast-host" popover="manual" class="mp-toast-host" aria-live="polite">
   {% if messages %}{% for message in messages %}
-    <div class="pointer-events-auto flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg {% if 'error' in message.tags %}border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-200{% elif 'warning' in message.tags %}border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200{% else %}border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">
-      <span>{{ message }}</span>
-      <button type="button" data-toast-close class="shrink-0 font-bold opacity-70 hover:opacity-100" aria-label="Tutup notifikasi">
+    <div class="hifa-toast" data-toast-tone="{% if 'error' in message.tags %}danger{% elif 'warning' in message.tags %}warning{% elif 'info' in message.tags or 'debug' in message.tags %}info{% else %}success{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">
+      <span class="hifa-toast__icon" aria-hidden="true">
+        {% if 'error' in message.tags or 'warning' in message.tags %}
+          {% include 'tenancy/partials/icon.html' with name='alert' size='h-4 w-4' %}
+        {% elif 'info' in message.tags or 'debug' in message.tags %}
+          {% include 'tenancy/partials/icon.html' with name='bell' size='h-4 w-4' %}
+        {% else %}
+          {% include 'tenancy/partials/icon.html' with name='check' size='h-4 w-4' %}
+        {% endif %}
+      </span>
+      <span class="hifa-toast__text">{{ message }}</span>
+      <button type="button" data-toast-close class="hifa-toast__close" aria-label="Tutup notifikasi">
         {% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}
       </button>
     </div>

@@ -312,13 +312,94 @@ input[type="checkbox"] {
 .mp-toast-host > * {
   pointer-events: auto !important;
 }
+/* Toast mengikuti token theme engine: warna status, radius, border, bayangan,
+ * kepadatan padding, dan durasi gerak. Teks memakai --fg di atas campuran
+ * --toast-soft + --surface-raised; ikon memakai pasangan solid/on-* yang
+ * dijaga kontrasnya oleh engine. */
+.hifa-toast {
+  --toast-tone: var(--success);
+  --toast-soft: var(--success-soft);
+  --toast-on: var(--on-success);
+  display: flex;
+  align-items: flex-start;
+  gap: calc(0.625rem * var(--hifa-density));
+  border-radius: calc(0.75rem * var(--hifa-radius-scale));
+  border: var(--hifa-border-width) solid color-mix(in oklab, var(--toast-tone) 42%, var(--line));
+  background-color: color-mix(in oklab, var(--toast-soft) 78%, var(--surface-raised));
+  color: var(--fg);
+  padding: calc(0.75rem * var(--hifa-density)) calc(0.75rem * var(--hifa-density)) calc(0.75rem * var(--hifa-density)) calc(0.875rem * var(--hifa-density));
+  font-size: 0.875rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  box-shadow:
+    0 16px 36px -20px color-mix(in oklab, var(--toast-tone) calc(45% * var(--hifa-shadow-intensity)), transparent),
+    0 4px 12px -6px color-mix(in oklab, black calc(20% * var(--hifa-shadow-intensity)), transparent);
+}
+.hifa-toast[data-toast-tone="danger"] {
+  --toast-tone: var(--danger);
+  --toast-soft: var(--danger-soft);
+  --toast-on: var(--on-danger);
+}
+.hifa-toast[data-toast-tone="warning"] {
+  --toast-tone: var(--warning);
+  --toast-soft: var(--warning-soft);
+  --toast-on: var(--on-warning);
+}
+.hifa-toast[data-toast-tone="info"] {
+  --toast-tone: var(--info);
+  --toast-soft: var(--info-soft);
+  --toast-on: var(--on-info);
+}
+.hifa-toast__icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: calc(1.375rem * var(--hifa-density));
+  height: calc(1.375rem * var(--hifa-density));
+  border-radius: calc(0.45rem * var(--hifa-radius-scale));
+  background-color: var(--toast-tone);
+  color: var(--toast-on);
+}
+.hifa-toast__icon .ui-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.hifa-toast__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-top: 0.05rem;
+}
+.hifa-toast__close {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: -0.125rem -0.125rem -0.125rem 0;
+  border-radius: calc(0.5rem * var(--hifa-radius-scale));
+  color: var(--fg-muted);
+  opacity: 0.8;
+  transition:
+    background-color calc(150ms * var(--hifa-motion-scale)) ease,
+    color calc(150ms * var(--hifa-motion-scale)) ease,
+    opacity calc(150ms * var(--hifa-motion-scale)) ease;
+}
+.hifa-toast__close:hover {
+  background-color: color-mix(in oklab, var(--toast-tone) 16%, transparent);
+  color: var(--fg);
+  opacity: 1;
+}
+.hifa-toast__close .ui-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
 #toast-host [role="status"],
 #toast-host [role="alert"] {
-  animation: toast-enter 0.2s ease-out;
+  animation: toast-enter calc(200ms * var(--hifa-motion-scale)) ease-out;
 }
 #toast-host .toast-leaving {
   opacity: 0;
-  transition: opacity 0.3s ease;
+  transition: opacity calc(300ms * var(--hifa-motion-scale)) ease;
 }
 @keyframes toast-enter {
   from { opacity: 0; transform: translateX(100%); }

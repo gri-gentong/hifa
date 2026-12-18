@@ -472,3 +472,25 @@ def test_theme_studio_hanya_workspace_dan_merender_kontrol(client, tenant, user,
         "static/js/theme/studio.js",
     ):
         assert (Path(django_settings.BASE_DIR) / asset).exists(), asset
+
+
+def test_partial_toast_memakai_token_tema_bukan_kelas_warna_hardcoded():
+    from django.contrib import messages
+    from django.contrib.messages.storage.fallback import FallbackStorage
+    from django.template.loader import render_to_string
+    from django.test import RequestFactory
+
+    request = RequestFactory().get("/")
+    request.session = {}
+    request._messages = FallbackStorage(request)
+    messages.add_message(request, messages.ERROR, "Gagal menyimpan data.")
+    messages.add_message(request, messages.SUCCESS, "Data tersimpan.")
+
+    html = render_to_string("tenancy/partials/toast_host.html", request=request)
+
+    assert 'class="hifa-toast" data-toast-tone="danger" role="alert"' in html
+    assert 'class="hifa-toast" data-toast-tone="success" role="status"' in html
+    assert 'hifa-toast__icon' in html
+    assert 'hifa-toast__close' in html
+    assert "border-rose-200" not in html
+    assert "bg-emerald-50" not in html
