@@ -663,3 +663,72 @@ def test_isolasi_tenant_lewat_view_keuangan(client, tenant, owner, make_member, 
     # Pastikan data tenant pertama tidak berubah dari aksi tenant kedua.
     batch.refresh_from_db()
     assert batch.status == OpeningBalanceBatch.Status.DRAFT
+
+
+def test_konvensi_tab_aksi_filter_dan_danger_zone_keuangan(client, tenant, owner):
+    client.force_login(owner)
+    finance_tabs = ("Ringkasan", "Jurnal", "Bagan Akun", "Saldo Awal", "Laporan")
+
+    dashboard = client.get(reverse("finance-dashboard"))
+    assert dashboard.status_code == 200
+    dashboard_html = dashboard.content.decode()
+    assert 'class="page-header"' in dashboard_html
+    assert "module-tabs" in dashboard_html
+    for label in finance_tabs:
+        assert label in dashboard_html
+    assert 'class="filter-panel mt-6"' in dashboard_html
+    assert ">Terapkan</button>" in dashboard_html
+    assert 'href="' + reverse("finance-report-income") in dashboard_html
+    assert "Laporan utama" in dashboard_html
+
+    journals = client.get(reverse("finance-journals"))
+    assert journals.status_code == 200
+    journals_html = journals.content.decode()
+    assert "module-tabs" in journals_html
+    assert 'class="page-actions"' in journals_html
+    assert "Jurnal baru" in journals_html
+    assert ">Terapkan</button>" in journals_html
+    assert "empty-state" in journals_html
+
+    accounts = client.get(reverse("finance-accounts"))
+    assert accounts.status_code == 200
+    accounts_html = accounts.content.decode()
+    assert "module-tabs" in accounts_html
+    assert 'class="filter-panel"' in accounts_html
+    assert ">Terapkan</button>" in accounts_html
+
+    for name, marker in (
+        ("finance-report-trial", "Neraca Saldo"),
+        ("finance-report-income", "Laba Rugi"),
+        ("finance-report-balance", "Neraca"),
+        ("finance-report-ledger", "Buku Besar"),
+    ):
+        response = client.get(reverse(name))
+        assert response.status_code == 200, name
+        html = response.content.decode()
+        assert marker in html
+        assert "module-tabs--sub" in html
+        for label in ("Neraca Saldo", "Laba Rugi", "Neraca", "Buku Besar"):
+            assert label in html
+        assert 'class="filter-panel"' in html
+        assert ">Terapkan</button>" in html
+        assert "Kembali" not in html
+
+    ensure_ledger(tenant, user=owner)
+    batch = create_opening_batch(
+        tenant,
+        cutover_date=_month_end(),
+        lines=_opening_lines(),
+        user=owner,
+    )
+    opening = client.get(reverse("finance-opening"))
+    assert opening.status_code == 200
+    opening_html = opening.content.decode()
+    assert "danger-zone" in opening_html
+    assert "Hapus draft" in opening_html
+    assert "Setujui saldo awal" in opening_html
+    assert opening_html.index("Setujui saldo awal") < opening_html.index("danger-zone")
+    # detail batch hanya memiliki satu aksi primer halaman di luar modal
+    before_dialogs = opening_html.split("<dialog", 1)[0]
+    assert before_dialogs.count('class="btn-primary"') == 1
+    assert batch.status == "draft"

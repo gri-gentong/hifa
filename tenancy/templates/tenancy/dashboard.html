@@ -2,14 +2,14 @@
 {% load number_format %}
 {% block title %}Dashboard · Hifa{% endblock %}
 {% block content %}
-<div class="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-  <div>
-    <p class="text-xs text-fg-subtle">Ringkasan workspace</p>
-    <h1 class="mt-1 text-2xl font-bold tracking-tight">Dashboard</h1>
-    <p class="mt-1 text-sm text-fg-muted">Selamat datang di {{ tenant.name }}{% if membership %}, {{ membership.user.get_full_name|default:membership.user.email }}{% endif %}.</p>
+<header class="page-header">
+  <div class="page-header__intro">
+    <p class="page-header__eyebrow">Ringkasan workspace</p>
+    <h1 class="page-header__title">Dashboard</h1>
+    <p class="page-header__description">Selamat datang di {{ tenant.name }}{% if membership %}, {{ membership.user.get_full_name|default:membership.user.email }}{% endif %}.</p>
   </div>
-  <span class="w-fit rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">{{ tenant.get_status_display }}</span>
-</div>
+  <span class="page-header__status">{{ tenant.get_status_display }}</span>
+</header>
 <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
   {% include 'tenancy/partials/metric.html' with label='Anggota aktif' value=active_member_count detail='Pengguna dengan akses aktif' icon='users' %}
   {% include 'tenancy/partials/metric.html' with label='Fitur paket' value=plan_feature_count detail='Fitur yang termasuk langganan' icon='sparkles' %}
@@ -52,19 +52,43 @@
   </article>
 </section>
 
-<section class="mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
-  <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-    <div>
-      <h2 class="text-sm font-semibold">Aksi cepat</h2>
-      <p class="mt-1 text-xs text-fg-muted">Kelola anggota, keamanan akun, dan riwayat perubahan workspace.</p>
-    </div>
-    <div class="flex flex-wrap gap-2">
-      {% if inventory_available %}<a class="btn-primary" href="{% url 'material-list' %}">{% include 'tenancy/partials/icon.html' with name='boxes' size='h-4 w-4' %} Persediaan bahan</a>{% endif %}
-      {% if finance_available %}<a class="btn-primary" href="{% url 'finance-dashboard' %}">{% include 'tenancy/partials/icon.html' with name='coins' size='h-4 w-4' %} Keuangan</a>{% endif %}
-      <a class="btn-secondary" href="{% url 'member-list' %}">{% include 'tenancy/partials/icon.html' with name='users' size='h-4 w-4' %} Pengguna tenant</a>
-      {% if audit_trail_available %}<a class="btn-secondary" href="{% url 'audit-trail' %}">{% include 'tenancy/partials/icon.html' with name='receipt' size='h-4 w-4' %} Riwayat perubahan</a>{% endif %}
-      <a class="btn-secondary" href="{% url 'password-change' %}">{% include 'tenancy/partials/icon.html' with name='settings' size='h-4 w-4' %} Ubah kata sandi</a>
-    </div>
+<section class="mt-6">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Pintasan modul</h2>
+    <p class="mt-1 text-xs text-fg-muted">Buka modul workspace, pengaturan anggota, dan keamanan akun.</p>
+  </div>
+  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    {% if inventory_available %}
+      <a href="{% url 'material-list' %}" class="rounded-2xl border border-line bg-surface-raised p-4 transition hover:-translate-y-0.5 hover:shadow-md">
+        <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='boxes' size='h-4 w-4' %}</span>
+        <h3 class="mt-3 font-semibold">Persediaan bahan</h3>
+        <p class="mt-1 text-xs text-fg-muted">Stok material, mutasi, pemasok, dan pembelian.</p>
+      </a>
+    {% endif %}
+    {% if finance_available %}
+      <a href="{% url 'finance-dashboard' %}" class="rounded-2xl border border-line bg-surface-raised p-4 transition hover:-translate-y-0.5 hover:shadow-md">
+        <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='coins' size='h-4 w-4' %}</span>
+        <h3 class="mt-3 font-semibold">Keuangan</h3>
+        <p class="mt-1 text-xs text-fg-muted">Buku besar, jurnal, saldo awal, dan laporan.</p>
+      </a>
+    {% endif %}
+    <a href="{% url 'member-list' %}" class="rounded-2xl border border-line bg-surface-raised p-4 transition hover:-translate-y-0.5 hover:shadow-md">
+      <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='users' size='h-4 w-4' %}</span>
+      <h3 class="mt-3 font-semibold">Pengguna tenant</h3>
+      <p class="mt-1 text-xs text-fg-muted">Kelola anggota dan hak akses workspace.</p>
+    </a>
+    {% if audit_trail_available %}
+      <a href="{% url 'audit-trail' %}" class="rounded-2xl border border-line bg-surface-raised p-4 transition hover:-translate-y-0.5 hover:shadow-md">
+        <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='receipt' size='h-4 w-4' %}</span>
+        <h3 class="mt-3 font-semibold">Riwayat perubahan</h3>
+        <p class="mt-1 text-xs text-fg-muted">Telusuri catatan audit perubahan data.</p>
+      </a>
+    {% endif %}
+    <a href="{% url 'password-change' %}" class="rounded-2xl border border-line bg-surface-raised p-4 transition hover:-translate-y-0.5 hover:shadow-md">
+      <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='settings' size='h-4 w-4' %}</span>
+      <h3 class="mt-3 font-semibold">Ubah kata sandi</h3>
+      <p class="mt-1 text-xs text-fg-muted">Perbarui kredensial akun Anda.</p>
+    </a>
   </div>
 </section>
 <footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-[11px] text-fg-subtle sm:flex-row">

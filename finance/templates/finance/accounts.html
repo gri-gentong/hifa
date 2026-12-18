@@ -1,29 +1,20 @@
 {% extends 'base.html' %}
 {% block title %}Bagan Akun (COA) · Hifa{% endblock %}
 {% block content %}
-<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
-  <div>
-    <p class="text-xs text-fg-subtle">Keuangan · Buku besar</p>
-    <h1 class="mt-1 text-2xl font-bold tracking-tight">Bagan Akun (COA)</h1>
-    <p class="mt-1 text-sm text-fg-muted">Akun header tidak dapat dipakai untuk jurnal. Hanya owner yang dapat mengubah nama, grup laporan, atau status akun posting.</p>
-  </div>
-  <div class="flex flex-wrap items-center gap-2">
-    <a href="{% url 'finance-dashboard' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='chevron-left' size='h-4 w-4' %} Kembali</a>
-    <a href="{% url 'finance-journals' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='receipt' size='h-4 w-4' %} Jurnal</a>
-  </div>
-</div>
+{% include 'tenancy/partials/page_header.html' with eyebrow='Keuangan · Buku besar' title='Bagan Akun (COA)' description='Akun header tidak dapat dipakai untuk jurnal. Hanya owner yang dapat mengubah nama, grup laporan, atau status akun posting.' %}
 
-<section class="rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
-  <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-    <div class="min-w-0">
-      <h2 class="text-sm font-semibold">Cari akun</h2>
-      <p class="mt-1 text-xs text-fg-muted">Telusuri berdasarkan kode atau nama akun.</p>
-    </div>
-    <form method="get" class="filter-form">
-      <input name="q" value="{{ query }}" placeholder="Cari kode atau nama..." class="form-field filter-form__search" aria-label="Cari akun">
-      <button type="submit" class="btn-secondary">Cari</button>
-    </form>
+{% include 'tenancy/partials/module_tabs.html' with module='finance' %}
+
+<section class="filter-panel">
+  <div class="filter-panel__intro">
+    <h2 class="filter-panel__title">Cari akun</h2>
+    <p class="filter-panel__description">Telusuri berdasarkan kode atau nama akun.</p>
   </div>
+  <form method="get" class="filter-form">
+    <input name="q" value="{{ query }}" placeholder="Cari kode atau nama..." class="form-field filter-form__search" aria-label="Cari akun">
+    <button type="submit" class="btn-secondary">Terapkan</button>
+    {% if query %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+  </form>
 </section>
 
 <section class="mt-7">
@@ -78,7 +69,11 @@
             </td>
           </tr>
         {% empty %}
-          <tr><td colspan="7" class="py-12 text-center text-fg-subtle">Tidak ada akun yang cocok dengan pencarian.</td></tr>
+          <tr>
+            <td colspan="7" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Tidak ada akun yang cocok' description='Tidak ada akun yang cocok dengan pencarian.' %}
+            </td>
+          </tr>
         {% endfor %}
       </tbody>
     </table>

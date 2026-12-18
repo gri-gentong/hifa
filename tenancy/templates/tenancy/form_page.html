@@ -1,7 +1,20 @@
 {% extends 'base.html' %}
 {% block title %}{{ page_title }} · Hifa{% endblock %}
 {% block content %}
-<div class="mb-6"><p class="text-xs text-fg-subtle">Workspace {{ tenant.name|default:'Hifa' }}</p><h1 class="mt-1 text-2xl font-bold tracking-tight">{{ page_title }}</h1><p class="mt-1 text-sm text-fg-muted">Formulir dibuka dalam modal agar konteks halaman tetap jelas.</p></div>
+<header class="page-header">
+  <div class="page-header__intro">
+    <p class="page-header__eyebrow">Workspace {{ tenant.name|default:'Hifa' }}</p>
+    <h1 class="page-header__title">{{ page_title }}</h1>
+    <p class="page-header__description">Formulir dibuka dalam modal agar konteks halaman tetap jelas.</p>
+  </div>
+</header>
+{% if cancel_url == 'material-list' or cancel_url == 'supplier-list' %}
+  {% include 'tenancy/partials/module_tabs.html' with module='inventory' can_manage=True %}
+{% elif cancel_url == 'finance-accounts' %}
+  {% include 'tenancy/partials/module_tabs.html' with module='finance' %}
+{% elif cancel_url == 'member-list' %}
+  {% include 'tenancy/partials/module_tabs.html' with module='settings' %}
+{% endif %}
 <dialog id="operational-form-modal" class="mp-form-dialog" aria-labelledby="operational-form-title" data-open-on-load="true">
   <form method="post" class="mp-form-dialog__body" novalidate>{% csrf_token %}
     <div class="mp-form-dialog__header" data-modal-header><div><h2 id="operational-form-title" class="text-lg font-bold">{{ page_title }}</h2><p class="mt-1 text-sm text-fg-muted">Lengkapi informasi berikut untuk melanjutkan.</p></div><button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup formulir">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>

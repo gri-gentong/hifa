@@ -2,21 +2,29 @@
 {% load number_format %}
 {% block title %}{{ purchase.reference|default:'Pembelian' }} · Hifa{% endblock %}
 {% block content %}
-<div class="mb-6 flex flex-wrap items-start justify-between gap-3">
-  <div>
-    <p class="text-xs text-fg-subtle">Persediaan bahan · Pembelian</p>
-    <h1 class="mt-1 font-mono text-2xl font-bold tracking-tight">{% if purchase.reference %}{{ purchase.reference }}{% else %}Pembelian #{{ purchase.pk }}{% endif %}</h1>
-    <p class="mt-1 text-sm text-fg-muted">Dibuat {{ purchase.created_at|date:'d M Y, H:i' }} oleh {{ purchase.created_by.email|default:'—' }}.</p>
+<header class="page-header">
+  <div class="page-header__intro">
+    <p class="page-header__eyebrow">Persediaan bahan · Pembelian</p>
+    <h1 class="page-header__title font-mono">{% if purchase.reference %}{{ purchase.reference }}{% else %}Pembelian #{{ purchase.pk }}{% endif %}</h1>
+    <p class="page-header__description">Dibuat {{ purchase.created_at|date:'d M Y, H:i' }} oleh {{ purchase.created_by.email|default:'—' }}.</p>
   </div>
-  <div class="flex flex-wrap items-center gap-2">
+</header>
+
+{% include 'tenancy/partials/module_tabs.html' with module='inventory' %}
+
+<div class="page-actions">
+  <div class="page-actions__group">
     <a href="{% url 'material-purchases' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='chevron-left' size='h-4 w-4' %} Kembali</a>
-    {% if can_manage and purchase.status == 'draft' %}
-      <button type="button" class="btn-primary" data-modal-open="receive-modal">Terima barang</button>
-      <button type="button" class="btn-danger" data-modal-open="delete-modal">Hapus draft</button>
-    {% elif can_manage and purchase.status == 'received' and purchase.payment_type == 'credit' and purchase.remaining > 0 %}
-      <button type="button" class="btn-primary" data-modal-open="payment-modal" data-pay-purchase="{{ purchase.pk }}">Bayar utang</button>
-    {% endif %}
   </div>
+  {% if can_manage and purchase.status == 'draft' %}
+    <div class="page-actions__group page-actions__group--end">
+      <button type="button" class="btn-primary" data-modal-open="receive-modal">Terima barang</button>
+    </div>
+  {% elif can_manage and purchase.status == 'received' and purchase.payment_type == 'credit' and purchase.remaining > 0 %}
+    <div class="page-actions__group page-actions__group--end">
+      <button type="button" class="btn-primary" data-modal-open="payment-modal" data-pay-purchase="{{ purchase.pk }}">Bayar utang</button>
+    </div>
+  {% endif %}
 </div>
 
 <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -99,7 +107,11 @@
             <td class="text-right font-semibold">{{ line.line_subtotal|rupiah }}</td>
           </tr>
         {% empty %}
-          <tr><td colspan="6" class="py-12 text-center text-fg-subtle">Pembelian ini tidak memiliki baris bahan.</td></tr>
+          <tr>
+            <td colspan="6" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Tidak ada baris bahan' description='Pembelian ini tidak memiliki baris bahan.' %}
+            </td>
+          </tr>
         {% endfor %}
       </tbody>
       <tfoot>
@@ -140,7 +152,11 @@
             <td class="max-w-56 truncate text-fg-muted">{{ payment.note|default:'—' }}</td>
           </tr>
         {% empty %}
-          <tr><td colspan="6" class="py-10 text-center text-fg-subtle">Belum ada pembayaran untuk pembelian ini.</td></tr>
+          <tr>
+            <td colspan="6" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada pembayaran' description='Belum ada pembayaran untuk pembelian ini.' %}
+            </td>
+          </tr>
         {% endfor %}
       </tbody>
     </table>
@@ -148,6 +164,8 @@
 </section>
 
 {% if can_manage and purchase.status == 'draft' %}
+  {% include 'tenancy/partials/danger_zone.html' with title='Hapus draft pembelian' description='Draft yang dihapus tidak dapat dikembalikan. Stok belum terpengaruh karena pembelian belum diterima.' button_label='Hapus draft' modal_id='delete-modal' %}
+
   <dialog id="receive-modal" class="mp-form-dialog" aria-labelledby="receive-title">
     <form method="post" action="{% url 'material-purchase-receive' purchase.pk %}" class="mp-form-dialog__body">{% csrf_token %}
       <div class="mp-form-dialog__header" data-modal-header>

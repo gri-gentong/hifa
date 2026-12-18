@@ -1,0 +1,137 @@
+import re
+from decimal import Decimal
+
+import pytest
+from django.urls import reverse
+from django.utils import timezone
+
+from inventory.models import Material, MaterialPurchase
+from inventory.services import ensure_default_units
+
+pytestmark = pytest.mark.django_db
+
+
+def _page_actions(html):
+    match = re.search(
+        r'<div class="page-actions">(.*?)</div>\s*(?=<section|<div class="danger-zone|$)',
+        html,
+        re.S,
+    )
+    return match.group(1) if match else ""
+
+
+def _assert_module_tabs(html, labels):
+    assert "module-tabs" in html
+    for label in labels:
+        assert label in html
+
+
+def test_header_aksi_tab_dan_filter_pada_inventori(client, tenant, user):
+    client.force_login(user)
+    unit = ensure_default_units(tenant)["kg"]
+    material = Material.objects.create(
+        tenant=tenant,
+        name="Serbuk Kayu",
+        unit=unit,
+        minimum_stock=Decimal("2"),
+        unit_price=Decimal("5000"),
+    )
+
+    materials = client.get(reverse("material-list"))
+    assert materials.status_code == 200
+    html = materials.content.decode()
+    assert 'class="page-header"' in html
+    _assert_module_tabs(html, ("Persediaan", "Mutasi", "Pemasok", "Pembelian"))
+    assert 'class="page-actions"' in html
+    assert 'class="filter-panel mt-6"' in html
+    assert ">Terapkan</button>" in html
+    assert ">Filter</button>" not in html
+    assert html.count('class="btn-primary"') == 1
+
+    suppliers = client.get(reverse("supplier-list"))
+    assert suppliers.status_code == 200
+    supplier_html = suppliers.content.decode()
+    _assert_module_tabs(supplier_html, ("Persediaan", "Pemasok", "Pembelian"))
+    assert "empty-state" in supplier_html
+    assert "Tambah pemasok" in supplier_html
+    assert supplier_html.count('class="btn-primary"') == 1
+
+    purchases = client.get(reverse("material-purchases"))
+    assert purchases.status_code == 200
+    purchase_html = purchases.content.decode()
+    _assert_module_tabs(purchase_html, ("Persediaan", "Mutasi", "Pemasok", "Pembelian"))
+    assert 'class="filter-panel mt-6"' in purchase_html
+    assert ">Terapkan</button>" in purchase_html
+    assert "Catat pembelian" in purchase_html
+    assert "empty-state" in purchase_html
+    assert _page_actions(purchase_html).count('class="btn-primary"') == 1
+
+    purchase = MaterialPurchase.objects.create(
+        tenant=tenant,
+        payment_type=MaterialPurchase.PaymentType.CASH,
+        purchase_date=timezone.localdate(),
+    )
+    detail = client.get(reverse("material-purchase-detail", args=[purchase.pk]))
+    assert detail.status_code == 200
+    detail_html = detail.content.decode()
+    assert "danger-zone" in detail_html
+    assert "Hapus draft" in detail_html
+    assert "Hapus draft" not in _page_actions(detail_html)
+    assert "Terima barang" in _page_actions(detail_html)
+    # baris kosong pembelian dan pembayaran memakai partial empty state
+    assert detail_html.count("empty-state") >= 2
+    assert material.name  # material fixture tetap valid
+
+
+def test_header_aksi_tab_dan_filter_pada_workspace_dan_platform(client, tenant, user, staff_user):
+    client.force_login(user)
+    dashboard = client.get(reverse("dashboard"))
+    assert dashboard.status_code == 200
+    dashboard_html = dashboard.content.decode()
+    assert 'class="page-header"' in dashboard_html
+    assert "Pintasan modul" in dashboard_html
+    assert "Aksi cepat" not in dashboard_html
+    assert 'class="page-actions"' not in dashboard_html
+    assert "btn-primary" not in dashboard_html
+
+    members = client.get(reverse("member-list"))
+    assert members.status_code == 200
+    members_html = members.content.decode()
+    _assert_module_tabs(members_html, ("Pengguna", "Riwayat Perubahan", "Tema Tampilan"))
+    assert 'class="page-actions"' in members_html
+    assert "Tambah pengguna" in members_html
+    assert members_html.count('class="btn-primary"') == 2  # aksi halaman + modal ubah
+
+    audit = client.get(reverse("audit-trail"))
+    assert audit.status_code == 200
+    audit_html = audit.content.decode()
+    _assert_module_tabs(audit_html, ("Pengguna", "Riwayat Perubahan", "Tema Tampilan"))
+    assert 'class="filter-panel mt-6"' in audit_html
+    assert ">Terapkan</button>" in audit_html
+
+    audit_empty = client.get(reverse("audit-trail"), {"q": "tidak-ada-yang-cocok"})
+    assert audit_empty.status_code == 200
+    assert "empty-state" in audit_empty.content.decode()
+
+    theme = client.get(reverse("theme-studio"))
+    assert theme.status_code == 200
+    theme_html = theme.content.decode()
+    _assert_module_tabs(theme_html, ("Pengguna", "Riwayat Perubahan", "Tema Tampilan"))
+    assert 'class="page-actions"' in theme_html
+    assert "Reset ke default Hifa" in theme_html
+
+    client.logout()
+    client.force_login(staff_user)
+    for name, marker in (
+        ("tenant-admin", "Admin Tenant"),
+        ("plan-list", "Paket Langganan"),
+        ("feature-list", "Katalog Fitur"),
+    ):
+        response = client.get(reverse(name))
+        assert response.status_code == 200, name
+        html = response.content.decode()
+        assert marker in html
+        assert 'class="page-header"' in html
+        _assert_module_tabs(html, ("Admin Tenant", "Paket Langganan", "Katalog Fitur"))
+        assert 'class="filter-panel mt-6"' in html
+        assert ">Terapkan</button>" in html

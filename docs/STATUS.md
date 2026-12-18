@@ -21,7 +21,7 @@ Fondasi Tahap 0 tetap tersedia:
 - Endpoint fondasi: `/health/`, `/api/v1/health/`, `/api/v1/auth/token/`
   (obtain/refresh/verify/revoke), `/api/v1/schema/`, `/api/v1/docs/`.
 - Tailwind CSS v4 via npm + vendor HTMX/Alpine/cleave-zen.
-- pytest-django + ruff; 102 tes Python + 13 tes Node engine tema; CI workflow; compose PostgreSQL + Redis.
+- pytest-django + ruff; 105 tes Python + 13 tes Node engine tema; CI workflow; compose PostgreSQL + Redis.
 
 Yang ditambahkan pada Tahap 1:
 
@@ -102,6 +102,17 @@ Yang ditambahkan pada Tahap 2:
   toast token-based, modal `mp-form-dialog`, input angka `data-angka` +
   `window.Angka`, repeater baris pembelian di `static/js/app.js`; halaman
   inventori/keuangan lolos audit Playwright 390px tanpa overflow horizontal.
+- Penyederhanaan CTA dan komponen UI bersama (lihat `docs/KOMPONEN-UI.md`):
+  partial `page_header.html`, `module_tabs.html`, `report_tabs.html`,
+  `empty_state.html`, `danger_zone.html`; CSS `.page-header`, `.page-actions`,
+  `.module-tabs`, `.filter-panel`, `.danger-zone`, `.empty-state`, `.btn-sm`;
+  maksimal satu `.btn-primary` per halaman, tombol primary mobile lebar penuh,
+  module tabs scroll horizontal internal, panel filter hanya berisi filter dengan
+  tombol `Terapkan` (opsional `Reset`), aksi destruktif (`Hapus draft`) dipindah
+  ke danger zone di bawah detail, empty state seragam, dan pintasan dashboard
+  berupa kartu netral. Audit Playwright 390px untuk 26 halaman workspace/platform
+  lolos tanpa overflow horizontal (tab modules tetap dalam viewport, primary
+  selebar kontainer).
 
 ## Tahap berikutnya
 

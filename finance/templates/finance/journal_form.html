@@ -1,11 +1,9 @@
 {% extends 'base.html' %}
 {% block title %}Jurnal Baru · Hifa{% endblock %}
 {% block content %}
-<div class="mb-6">
-  <p class="text-xs text-fg-subtle">Keuangan · Jurnal umum</p>
-  <h1 class="mt-1 text-2xl font-bold tracking-tight">Jurnal Baru</h1>
-  <p class="mt-1 text-sm text-fg-muted">Simpan sebagai draft, lalu owner memposting setelah rekonsiliasi. Debit dan kredit harus seimbang.</p>
-</div>
+{% include 'tenancy/partials/page_header.html' with eyebrow='Keuangan · Jurnal umum' title='Jurnal Baru' description='Simpan sebagai draft, lalu owner memposting setelah rekonsiliasi. Debit dan kredit harus seimbang.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='finance' %}
 
 {% if not setup_ready %}
   <section class="rounded-2xl border border-primary-line bg-primary-soft/70 p-6 dark:bg-primary-soft/10">
@@ -14,13 +12,11 @@
     {% if setup_missing %}
       <ul class="mt-3 list-disc space-y-1 pl-5 text-xs text-fg-muted">{% for item in setup_missing %}<li>{{ item }}</li>{% endfor %}</ul>
     {% endif %}
-    <a href="{% url 'finance-dashboard' %}" class="btn-primary mt-4">Buka dashboard keuangan</a>
+    {% include 'tenancy/partials/empty_state.html' with title='Lengkapi buku besar' description='Periksa komponen yang belum siap sebelum membuat jurnal.' action_label='Buka dashboard keuangan' action_url_name='finance-dashboard' action_class='btn-secondary' %}
   </section>
 {% elif not has_accounts %}
   <section class="rounded-2xl border border-line bg-surface-raised p-6">
-    <h2 class="text-lg font-bold">Belum ada akun posting</h2>
-    <p class="mt-2 max-w-2xl text-sm text-fg-muted">Tambahkan akun posting yang aktif pada bagan akun sebelum membuat jurnal.</p>
-    <a href="{% url 'finance-accounts' %}" class="btn-primary mt-4">Buka bagan akun</a>
+    {% include 'tenancy/partials/empty_state.html' with title='Belum ada akun posting' description='Tambahkan akun posting yang aktif pada bagan akun sebelum membuat jurnal.' action_label='Buka bagan akun' action_url_name='finance-accounts' %}
   </section>
 {% else %}
 <dialog id="journal-modal" class="mp-form-dialog" data-open-on-load="true" aria-labelledby="journal-title">

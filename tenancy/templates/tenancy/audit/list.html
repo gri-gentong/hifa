@@ -2,29 +2,36 @@
 {% load number_format %}
 {% block title %}Riwayat Perubahan · Hifa{% endblock %}
 {% block content %}
-<div class="mb-6">
-  <p class="text-xs text-fg-subtle">Workspace {{ tenant.name }}</p>
-  <h1 class="mt-1 text-2xl font-bold tracking-tight">Riwayat Perubahan</h1>
-  <p class="mt-1 text-sm text-fg-muted">Catatan perubahan data tenant: pelaku, waktu, jenis aksi, serta nilai sebelum dan sesudah.</p>
-</div>
+<header class="page-header">
+  <div class="page-header__intro">
+    <p class="page-header__eyebrow">Workspace {{ tenant.name }}</p>
+    <h1 class="page-header__title">Riwayat Perubahan</h1>
+    <p class="page-header__description">Catatan perubahan data tenant: pelaku, waktu, jenis aksi, serta nilai sebelum dan sesudah.</p>
+  </div>
+</header>
+
+{% include 'tenancy/partials/module_tabs.html' with module='settings' %}
+
 <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
   {% include 'tenancy/partials/metric.html' with label='Total catatan' value=total_count detail='Semua catatan pada tenant ini' icon='receipt' %}
   {% include 'tenancy/partials/metric.html' with label='Akses' value='Baca saja' detail='Riwayat tidak dapat diubah dari halaman ini' icon='check' %}
   {% include 'tenancy/partials/metric.html' with label='Cakupan' value='Data bisnis' detail='Model tenancy dan keuangan' icon='layers' %}
   {% include 'tenancy/partials/metric.html' with label='Pelaku' value='Web, API, sistem' detail='Sumber perubahan yang tercatat' icon='users' %}
 </section>
-<section class="mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
-  <div class="flex flex-col gap-3">
-    <div><h2 class="text-sm font-semibold">Cari catatan</h2><p class="mt-1 text-xs text-fg-muted">Filter jenis aksi atau cari objek dan pelaku.</p></div>
-    <form method="get" class="flex flex-wrap items-center gap-2">
-      <input name="q" value="{{ search_query }}" placeholder="Cari objek atau pelaku..." class="form-field min-w-48 flex-1 py-2">
-      <select name="action" class="form-field w-auto min-w-36 py-2">
-        <option value="">Semua aksi</option>
-        {% for value,label in action_choices %}<option value="{{ value }}" {% if action_filter == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
-      </select>
-      <button class="btn-secondary" type="submit">Filter</button>
-    </form>
+<section class="filter-panel mt-6">
+  <div class="filter-panel__intro">
+    <h2 class="filter-panel__title">Saring catatan</h2>
+    <p class="filter-panel__description">Filter jenis aksi atau cari objek dan pelaku.</p>
   </div>
+  <form method="get" class="filter-form">
+    <input name="q" value="{{ search_query }}" placeholder="Cari objek atau pelaku..." class="form-field filter-form__search" aria-label="Cari catatan audit">
+    <select name="action" class="form-field filter-form__select" aria-label="Saring jenis aksi">
+      <option value="">Semua aksi</option>
+      {% for value,label in action_choices %}<option value="{{ value }}" {% if action_filter == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <button class="btn-secondary" type="submit">Terapkan</button>
+    {% if search_query or action_filter %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+  </form>
 </section>
 <section class="mt-7">
   <div class="mb-3"><h2 class="text-base font-bold">Catatan audit</h2><p class="mt-1 text-xs text-fg-muted">Waktu mengikuti zona waktu aplikasi. Nilai sensitif seperti kata sandi dan token tidak disimpan.</p></div>
@@ -54,7 +61,15 @@
             </td>
           </tr>
         {% empty %}
-          <tr><td colspan="6" class="py-12 text-center text-fg-subtle">{% if search_query or action_filter %}Tidak ada catatan yang cocok dengan filter.{% else %}Belum ada perubahan yang tercatat.{% endif %}</td></tr>
+          <tr>
+            <td colspan="6" class="p-0">
+              {% if search_query or action_filter %}
+                {% include 'tenancy/partials/empty_state.html' with title='Tidak ada catatan yang cocok' description='Tidak ada catatan yang cocok dengan filter.' %}
+              {% else %}
+                {% include 'tenancy/partials/empty_state.html' with title='Belum ada perubahan' description='Belum ada perubahan yang tercatat.' %}
+              {% endif %}
+            </td>
+          </tr>
         {% endfor %}
       </tbody>
     </table>

@@ -1,0 +1,6 @@
+<nav class="module-tabs module-tabs--sub" aria-label="Jenis laporan keuangan">
+  <a href="{% url 'finance-report-trial' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'finance-report-trial' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'finance-report-trial' %} aria-current="page"{% endif %}>Neraca Saldo</a>
+  <a href="{% url 'finance-report-income' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'finance-report-income' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'finance-report-income' %} aria-current="page"{% endif %}>Laba Rugi</a>
+  <a href="{% url 'finance-report-balance' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'finance-report-balance' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'finance-report-balance' %} aria-current="page"{% endif %}>Neraca</a>
+  <a href="{% url 'finance-report-ledger' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'finance-report-ledger' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'finance-report-ledger' %} aria-current="page"{% endif %}>Buku Besar</a>
+</nav>

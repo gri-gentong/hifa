@@ -2,28 +2,30 @@
 {% load number_format %}
 {% block title %}Pengguna Tenant · Hifa{% endblock %}
 {% block content %}
-<div class="mb-6">
-  <p class="text-xs text-fg-subtle">Workspace {{ tenant.name }}</p>
-  <h1 class="mt-1 text-2xl font-bold tracking-tight">Pengguna Tenant</h1>
-  <p class="mt-1 text-sm text-fg-muted">Kelola akun dan tingkat hak akses anggota tenant.</p>
+<header class="page-header">
+  <div class="page-header__intro">
+    <p class="page-header__eyebrow">Workspace {{ tenant.name }}</p>
+    <h1 class="page-header__title">Pengguna Tenant</h1>
+    <p class="page-header__description">Kelola akun dan tingkat hak akses anggota tenant.</p>
+  </div>
+</header>
+
+{% include 'tenancy/partials/module_tabs.html' with module='settings' %}
+
+{% if can_manage %}
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    <a href="{% url 'member-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah pengguna</a>
+  </div>
 </div>
+{% endif %}
+
 <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
   {% include 'tenancy/partials/metric.html' with label='Total anggota' value=metrics.total detail='Akun yang terdaftar pada tenant' icon='users' %}
   {% include 'tenancy/partials/metric.html' with label='Anggota aktif' value=metrics.active detail='Dapat mengakses workspace' icon='check' %}
   {% include 'tenancy/partials/metric.html' with label='Peran tersedia' value=role_choices|length detail='Pemilik, admin, manajer, operator, pembaca' icon='layers' %}
   {% include 'tenancy/partials/metric.html' with label='Paket aktif' value=tenant.current_subscription.plan.name|default:'—' detail='Batas pengguna mengikuti paket tenant' icon='sparkles' %}
 </section>
-{% if can_manage %}
-<section class="mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
-  <div class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-    <div>
-      <h2 class="text-sm font-semibold">Akses anggota</h2>
-      <p class="mt-1 text-xs text-fg-muted">Tambahkan pengguna baru atau perbarui peran dan status akses.</p>
-    </div>
-    <a href="{% url 'member-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah pengguna</a>
-  </div>
-</section>
-{% endif %}
 <section class="mt-7">
   <div class="mb-3">
     <h2 class="text-base font-bold">Daftar anggota</h2>
@@ -69,10 +71,14 @@
               {% else %}<span class="rounded-full bg-surface-muted px-2 py-1 text-[10px] font-semibold text-fg-muted">Nonaktif</span>{% endif %}
             </td>
             <td>{{ membership.joined_at|date:'d M Y' }}</td>
-            <td>{% if can_manage %}<button type="button" class="btn-secondary py-1.5 text-xs" data-modal-open="member-modal-{{ membership.id }}">Ubah</button>{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
+            <td>{% if can_manage %}<button type="button" class="btn-secondary btn-sm" data-modal-open="member-modal-{{ membership.id }}">Ubah</button>{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
           </tr>
         {% empty %}
-          <tr><td colspan="6" class="py-12 text-center text-fg-subtle">Belum ada pengguna dalam tenant ini.</td></tr>
+          <tr>
+            <td colspan="6" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada pengguna' description='Belum ada pengguna dalam tenant ini.' %}
+            </td>
+          </tr>
         {% endfor %}
       </tbody>
     </table>

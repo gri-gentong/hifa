@@ -2,21 +2,33 @@
 {% load number_format %}
 {% block title %}Paket Langganan · Hifa{% endblock %}
 {% block content %}
-<div class="mb-6"><p class="text-xs text-fg-subtle">Pusat kendali platform</p><h1 class="mt-1 text-2xl font-bold tracking-tight">Paket Langganan</h1><p class="mt-1 text-sm text-fg-muted">Atur harga, batas pengguna, dan fitur setiap paket.</p></div>
+{% include 'tenancy/partials/page_header.html' with eyebrow='Pusat kendali platform' title='Paket Langganan' description='Atur harga, batas pengguna, dan fitur setiap paket.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='platform' %}
+
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    <button type="button" class="btn-primary" data-modal-open="plan-create-modal">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah paket</button>
+  </div>
+</div>
+
 <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
   {% include 'tenancy/partials/metric.html' with label='Paket terdaftar' value=metrics.total detail='Semua level langganan' icon='layers' %}
   {% include 'tenancy/partials/metric.html' with label='Paket aktif' value=metrics.active detail='Dapat diberikan kepada tenant' icon='check' %}
   {% include 'tenancy/partials/metric.html' with label='Katalog fitur' value=metrics.features detail='Modul dan subfitur tersedia' icon='warehouse' %}
   {% include 'tenancy/partials/metric.html' with label='Add-on terpisah' value='Fleksibel' detail='Dikelola per tenant melalui hak fitur' icon='sparkles' %}
 </section>
-<section class="mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
-  <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-    <div class="min-w-0"><h2 class="text-sm font-semibold">Kelola paket</h2><p class="mt-1 text-xs text-fg-muted">Perubahan fitur paket memengaruhi hak akses langganan yang masih aktif. Fitur diatur per modul lewat modal.</p></div>
-    <div class="flex flex-wrap items-center gap-2 xl:flex-none xl:flex-nowrap">
-      <form method="get" class="filter-form"><input name="q" value="{{ search_query }}" placeholder="Cari paket..." class="form-field filter-form__search" aria-label="Cari paket"><button class="btn-secondary" type="submit">Filter</button></form>
-      <button type="button" class="btn-primary w-full sm:w-auto" data-modal-open="plan-create-modal">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah paket</button>
-    </div>
+
+<section class="filter-panel mt-6">
+  <div class="filter-panel__intro">
+    <h2 class="filter-panel__title">Saring paket</h2>
+    <p class="filter-panel__description">Perubahan fitur paket memengaruhi hak akses langganan yang masih aktif. Fitur diatur per modul lewat modal.</p>
   </div>
+  <form method="get" class="filter-form">
+    <input name="q" value="{{ search_query }}" placeholder="Cari paket..." class="form-field filter-form__search" aria-label="Cari paket">
+    <button class="btn-secondary" type="submit">Terapkan</button>
+    {% if search_query %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+  </form>
 </section>
 <section class="mt-7">
   <div class="mb-3"><h2 class="text-base font-bold">Daftar paket</h2><p class="mt-1 text-xs text-fg-muted">Fitur inti Dashboard, Persediaan Bahan, dan Pengaturan tetap wajib aktif.</p></div>
@@ -35,7 +47,11 @@
             <td><button type="button" class="font-semibold text-primary hover:underline" data-modal-open="plan-edit-modal-{{ plan.pk }}">Edit</button></td>
           </tr>
         {% empty %}
-          <tr><td colspan="7" class="py-12 text-center text-fg-subtle">Paket belum ditemukan.</td></tr>
+          <tr>
+            <td colspan="7" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Paket belum ditemukan' description='Belum ada paket yang cocok dengan pencarian.' %}
+            </td>
+          </tr>
         {% endfor %}
       </tbody>
     </table>

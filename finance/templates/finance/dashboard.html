@@ -2,18 +2,15 @@
 {% load number_format %}
 {% block title %}Keuangan · Hifa{% endblock %}
 {% block content %}
-<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
-  <div>
-    <p class="text-xs text-fg-subtle">Modul keuangan</p>
-    <h1 class="mt-1 text-2xl font-bold tracking-tight">Keuangan</h1>
-    <p class="mt-1 text-sm text-fg-muted">Ringkasan buku besar {{ tenant.name }} dari jurnal yang sudah diposting.</p>
+<header class="page-header">
+  <div class="page-header__intro">
+    <p class="page-header__eyebrow">Modul keuangan</p>
+    <h1 class="page-header__title">Keuangan</h1>
+    <p class="page-header__description">Ringkasan buku besar {{ tenant.name }} dari jurnal yang sudah diposting.</p>
   </div>
-  <div class="flex flex-wrap items-center gap-2">
-    <a href="{% url 'finance-journals' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='receipt' size='h-4 w-4' %} Jurnal</a>
-    <a href="{% url 'finance-accounts' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='layers' size='h-4 w-4' %} Bagan akun</a>
-    {% if can_setup and setup_ready %}<a href="{% url 'finance-opening' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='clock' size='h-4 w-4' %} Saldo awal</a>{% endif %}
-  </div>
-</div>
+</header>
+
+{% include 'tenancy/partials/module_tabs.html' with module='finance' %}
 
 {% if not setup_ready %}
 <section class="rounded-2xl border border-primary-line bg-primary-soft/70 p-5 dark:bg-primary-soft/10">
@@ -60,20 +57,16 @@
   </article>
 </section>
 
-<section class="mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
-  <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-    <div class="min-w-0">
-      <h2 class="text-sm font-semibold">Posisi laporan</h2>
-      <p class="mt-1 text-xs text-fg-muted">Pilih tanggal untuk menghitung saldo dan laba berjalan.</p>
-    </div>
-    <div class="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center">
-      <form method="get" class="filter-form">
-        <input id="as_of" type="date" name="as_of" value="{{ as_of|date:'Y-m-d' }}" class="form-field" aria-label="Posisi per tanggal">
-        <button type="submit" class="btn-secondary">Tampilkan</button>
-      </form>
-      <a href="{% url 'finance-report-ledger' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='search' size='h-4 w-4' %} Buku besar</a>
-    </div>
+<section class="filter-panel mt-6">
+  <div class="filter-panel__intro">
+    <h2 class="filter-panel__title">Posisi laporan</h2>
+    <p class="filter-panel__description">Pilih tanggal untuk menghitung saldo dan laba berjalan.</p>
   </div>
+  <form method="get" class="filter-form">
+    <input id="as_of" type="date" name="as_of" value="{{ as_of|date:'Y-m-d' }}" class="form-field" aria-label="Posisi per tanggal">
+    <button type="submit" class="btn-secondary">Terapkan</button>
+    {% if request.GET.as_of %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+  </form>
 </section>
 
 <div class="mt-4 rounded-xl border border-warning bg-warning-soft p-4 text-sm">

@@ -1,0 +1,7 @@
+<section class="danger-zone mt-6">
+  <div>
+    <h2 class="danger-zone__title">{{ title }}</h2>
+    {% if description %}<p class="danger-zone__description">{{ description }}</p>{% endif %}
+  </div>
+  <button type="button" class="btn-danger" data-modal-open="{{ modal_id }}">{{ button_label }}</button>
+</section>

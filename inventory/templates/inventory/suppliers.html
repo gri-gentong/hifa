@@ -2,11 +2,23 @@
 {% load number_format %}
 {% block title %}Pemasok · Hifa{% endblock %}
 {% block content %}
-<div class="mb-6">
-  <p class="text-xs text-fg-subtle">Persediaan &amp; pembelian bahan</p>
-  <h1 class="mt-1 text-2xl font-bold tracking-tight">Pemasok</h1>
-  <p class="mt-1 text-sm text-fg-muted">Kelola daftar pemasok bahan untuk {{ tenant.name }}. Pemasok bersifat opsional saat mencatat pembelian.</p>
+<header class="page-header">
+  <div class="page-header__intro">
+    <p class="page-header__eyebrow">Persediaan &amp; pembelian bahan</p>
+    <h1 class="page-header__title">Pemasok</h1>
+    <p class="page-header__description">Kelola daftar pemasok bahan untuk {{ tenant.name }}. Pemasok bersifat opsional saat mencatat pembelian.</p>
+  </div>
+</header>
+
+{% include 'tenancy/partials/module_tabs.html' with module='inventory' %}
+
+{% if can_manage %}
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    <a href="{% url 'supplier-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah pemasok</a>
+  </div>
 </div>
+{% endif %}
 
 <section class="grid gap-4 sm:grid-cols-3">
   {% include 'tenancy/partials/metric.html' with label='Total pemasok' value=metrics.total detail='Terdaftar pada tenant ini' icon='users' %}
@@ -14,28 +26,21 @@
   {% include 'tenancy/partials/metric.html' with label='Pemasok nonaktif' value=metrics.inactive detail='Tetap tersimpan untuk riwayat pembelian' icon='alert' %}
 </section>
 
-<section class="mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
-  <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-    <div class="min-w-0">
-      <h2 class="text-sm font-semibold">Aksi pemasok</h2>
-      <p class="mt-1 text-xs text-fg-muted">Cari nama, telepon, atau email pemasok.</p>
-    </div>
-    <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <form method="get" class="filter-form">
-        <input name="q" value="{{ search_query }}" placeholder="Cari pemasok..." class="form-field filter-form__search" aria-label="Cari pemasok">
-        <select name="status" class="form-field filter-form__select" aria-label="Saring status pemasok">
-          <option value="">Semua status</option>
-          <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Aktif</option>
-          <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Nonaktif</option>
-        </select>
-        <button class="btn-secondary" type="submit">Filter</button>
-      </form>
-      <div class="flex flex-wrap items-center gap-2">
-        <a href="{% url 'material-list' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='boxes' size='h-4 w-4' %} Persediaan</a>
-        {% if can_manage %}<a href="{% url 'supplier-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah pemasok</a>{% endif %}
-      </div>
-    </div>
+<section class="filter-panel mt-6">
+  <div class="filter-panel__intro">
+    <h2 class="filter-panel__title">Saring pemasok</h2>
+    <p class="filter-panel__description">Cari nama, telepon, atau email pemasok.</p>
   </div>
+  <form method="get" class="filter-form">
+    <input name="q" value="{{ search_query }}" placeholder="Cari pemasok..." class="form-field filter-form__search" aria-label="Cari pemasok">
+    <select name="status" class="form-field filter-form__select" aria-label="Saring status pemasok">
+      <option value="">Semua status</option>
+      <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Aktif</option>
+      <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Nonaktif</option>
+    </select>
+    <button class="btn-secondary" type="submit">Terapkan</button>
+    {% if search_query or status_filter %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+  </form>
 </section>
 
 <section class="mt-7">
@@ -78,7 +83,11 @@
             </td>
           </tr>
         {% empty %}
-          <tr><td colspan="6" class="py-12 text-center text-fg-subtle">Belum ada pemasok. Tambahkan pemasok untuk merapikan data pembelian bahan.</td></tr>
+          <tr>
+            <td colspan="6" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada pemasok' description='Tambahkan pemasok untuk merapikan data pembelian bahan.' %}
+            </td>
+          </tr>
         {% endfor %}
       </tbody>
     </table>

@@ -2,13 +2,23 @@
 {% load number_format %}
 {% block title %}Persediaan Bahan · Hifa{% endblock %}
 {% block content %}
-<div class="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-  <div>
-    <p class="text-xs text-fg-subtle">Persediaan &amp; kebutuhan produksi</p>
-    <h1 class="mt-1 text-2xl font-bold tracking-tight">Persediaan Bahan</h1>
-    <p class="mt-1 text-sm text-fg-muted">Pantau stok bahan, batas minimum, dan nilai persediaan {{ tenant.name }}.</p>
+<header class="page-header">
+  <div class="page-header__intro">
+    <p class="page-header__eyebrow">Persediaan &amp; kebutuhan produksi</p>
+    <h1 class="page-header__title">Persediaan Bahan</h1>
+    <p class="page-header__description">Pantau stok bahan, batas minimum, dan nilai persediaan {{ tenant.name }}.</p>
+  </div>
+</header>
+
+{% include 'tenancy/partials/module_tabs.html' with module='inventory' %}
+
+{% if can_manage %}
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    <a href="{% url 'material-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah material</a>
   </div>
 </div>
+{% endif %}
 
 <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
   {% include 'tenancy/partials/metric.html' with label='Material aktif' value=metrics.material_count detail='Item persediaan aktif' icon='boxes' %}
@@ -24,31 +34,20 @@
   {% include 'tenancy/partials/metric.html' with label='Mutasi tercatat' value=metrics.movement_count detail='Saldo awal, pembelian, dan pemakaian' icon='receipt' %}
 </section>
 
-<section class="mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
-  <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-    <div class="min-w-0 shrink-0">
-      <h2 class="text-sm font-semibold">Aksi material</h2>
-      <p class="mt-1 text-xs text-fg-muted">Cari, saring, dan kelola bahan baku.</p>
-    </div>
-    <div class="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between xl:flex-1 xl:pl-8">
-      <form method="get" class="filter-form">
-        <input name="q" value="{{ search_query }}" placeholder="Cari material..." class="form-field filter-form__search" aria-label="Cari material">
-        <select name="stock" class="form-field filter-form__select" aria-label="Saring kondisi stok">
-          <option value="">Semua stok</option>
-          <option value="low" {% if stock_filter == 'low' %}selected{% endif %}>Perlu restock</option>
-        </select>
-        <button class="btn-secondary" type="submit">Filter</button>
-      </form>
-      <div class="flex flex-wrap items-center gap-2">
-        <a href="{% url 'material-purchases' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='receipt' size='h-4 w-4' %} Pembelian</a>
-        <a href="{% url 'supplier-list' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='users' size='h-4 w-4' %} Pemasok</a>
-        {% if can_manage %}
-          <a href="{% url 'material-movement' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='layers' size='h-4 w-4' %} Mutasi</a>
-          <a href="{% url 'material-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah material</a>
-        {% endif %}
-      </div>
-    </div>
+<section class="filter-panel mt-6">
+  <div class="filter-panel__intro">
+    <h2 class="filter-panel__title">Saring material</h2>
+    <p class="filter-panel__description">Cari nama material atau saring kondisi stok.</p>
   </div>
+  <form method="get" class="filter-form">
+    <input name="q" value="{{ search_query }}" placeholder="Cari material..." class="form-field filter-form__search" aria-label="Cari material">
+    <select name="stock" class="form-field filter-form__select" aria-label="Saring kondisi stok">
+      <option value="">Semua stok</option>
+      <option value="low" {% if stock_filter == 'low' %}selected{% endif %}>Perlu restock</option>
+    </select>
+    <button class="btn-secondary" type="submit">Terapkan</button>
+    {% if search_query or stock_filter %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+  </form>
 </section>
 
 <section class="mt-7">
@@ -93,7 +92,11 @@
             </td>
           </tr>
         {% empty %}
-          <tr><td colspan="7" class="py-12 text-center text-fg-subtle">Belum ada material. Tambahkan material pertama untuk mulai mencatat persediaan.</td></tr>
+          <tr>
+            <td colspan="7" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada material' description='Tambahkan material pertama untuk mulai mencatat persediaan.' %}
+            </td>
+          </tr>
         {% endfor %}
       </tbody>
     </table>
@@ -109,13 +112,15 @@
     </div>
     <form method="get" class="filter-form">
       {% if search_query %}<input type="hidden" name="q" value="{{ search_query }}">{% endif %}
+      {% if stock_filter %}<input type="hidden" name="stock" value="{{ stock_filter }}">{% endif %}
       <select name="movement_kind" class="form-field filter-form__select" aria-label="Saring jenis mutasi">
         <option value="">Semua mutasi</option>
         {% for value, label in movement_kind_choices %}
           <option value="{{ value }}" {% if movement_kind == value %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
-      <button class="btn-secondary" type="submit">Filter mutasi</button>
+      <button class="btn-secondary" type="submit">Terapkan</button>
+      {% if movement_kind %}<a href="{{ request.path }}{% if search_query or stock_filter %}?q={{ search_query|urlencode }}{% if stock_filter %}&amp;stock={{ stock_filter }}{% endif %}{% endif %}" class="btn-ghost">Reset</a>{% endif %}
     </form>
   </div>
   <div class="table-wrap">
@@ -153,7 +158,11 @@
             <td class="max-w-48 truncate text-fg-muted">{{ movement.note|default:'—' }}</td>
           </tr>
         {% empty %}
-          <tr><td colspan="8" class="py-12 text-center text-fg-subtle">Belum ada pergerakan stok tercatat.</td></tr>
+          <tr>
+            <td colspan="8" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada mutasi stok' description='Pergerakan stok dari saldo awal, pembelian, dan pemakaian akan tampil di sini.' %}
+            </td>
+          </tr>
         {% endfor %}
       </tbody>
     </table>

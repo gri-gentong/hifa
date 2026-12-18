@@ -1,22 +1,32 @@
 {% extends 'base.html' %}
 {% block title %}Add-on {{ tenant_item.name }} · Hifa{% endblock %}
 {% block content %}
-<div class="mb-6">
-  <p class="text-xs text-fg-subtle">Admin Tenant / {{ tenant_item.name }}</p>
-  <h1 class="mt-1 text-2xl font-bold tracking-tight">Add-on Tenant</h1>
-  <p class="mt-1 text-sm text-fg-muted">Aktifkan atau nonaktifkan modul dan subfitur add-on untuk tenant ini.</p>
-</div>
+<header class="page-header">
+  <div class="page-header__intro">
+    <p class="page-header__eyebrow">Admin Tenant / {{ tenant_item.name }}</p>
+    <h1 class="page-header__title">Add-on Tenant</h1>
+    <p class="page-header__description">Aktifkan atau nonaktifkan modul dan subfitur add-on untuk tenant ini.</p>
+  </div>
+</header>
+
+{% include 'tenancy/partials/module_tabs.html' with module='platform' %}
+
 <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
   {% include 'tenancy/partials/metric.html' with label='Katalog add-on' value=metrics.total detail='Modul/subfitur yang dapat dijual terpisah' icon='sparkles' %}
   {% include 'tenancy/partials/metric.html' with label='Add-on tenant aktif' value=metrics.active detail='Hak akses ekstra aktif' icon='check' %}
   {% include 'tenancy/partials/metric.html' with label='Paket aktif' value=tenant_item.current_subscription.plan.name|default:'—' detail='Entitlement yang berasal dari paket' icon='layers' %}
   {% include 'tenancy/partials/metric.html' with label='Status tenant' value=tenant_item.get_status_display detail=tenant_item.slug icon='warehouse' %}
 </section>
-<section class="mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
-  <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-    <div class="min-w-0"><h2 class="text-sm font-semibold">Kelola hak fitur</h2><p class="mt-1 text-xs text-fg-muted">Fitur paket tetap tersedia; add-on di bawah dapat diberikan secara independen.</p></div>
-    <form method="get" class="filter-form"><input name="q" value="{{ search_query }}" placeholder="Cari modul/subfitur..." class="form-field filter-form__search" aria-label="Cari modul atau subfitur"><button class="btn-secondary" type="submit">Filter</button></form>
+<section class="filter-panel mt-6">
+  <div class="filter-panel__intro">
+    <h2 class="filter-panel__title">Saring hak fitur</h2>
+    <p class="filter-panel__description">Fitur paket tetap tersedia; add-on di bawah dapat diberikan secara independen.</p>
   </div>
+  <form method="get" class="filter-form">
+    <input name="q" value="{{ search_query }}" placeholder="Cari modul/subfitur..." class="form-field filter-form__search" aria-label="Cari modul atau subfitur">
+    <button class="btn-secondary" type="submit">Terapkan</button>
+    {% if search_query %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+  </form>
 </section>
 <section class="mt-7">
   <div class="mb-3"><h2 class="text-base font-bold">Katalog modul &amp; subfitur</h2><p class="mt-1 text-xs text-fg-muted">Penambahan katalog dilakukan melalui pengelolaan Fitur; level fitur dapat memiliki induk dan hak akses sendiri.</p></div>
@@ -44,10 +54,14 @@
             <td>{% if row.included %}<span class="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Paket tenant</span>{% else %}<span class="text-fg-subtle">Add-on saja</span>{% endif %}</td>
             <td>{% if row.grant and row.grant.is_enabled %}<span class="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Aktif</span>{% else %}<span class="rounded-full bg-surface-muted px-2 py-1 text-[10px] font-semibold text-fg-muted">Nonaktif</span>{% endif %}</td>
             <td>{{ row.grant.starts_at|date:'d M Y'|default:'—' }}</td>
-            <td><button type="button" class="btn-secondary py-1.5 text-xs" data-modal-open="addon-modal-{{ row.feature.id }}">{% if row.grant and row.grant.is_enabled %}Nonaktifkan{% else %}Aktifkan{% endif %}</button></td>
+            <td><button type="button" class="btn-secondary btn-sm" data-modal-open="addon-modal-{{ row.feature.id }}">{% if row.grant and row.grant.is_enabled %}Nonaktifkan{% else %}Aktifkan{% endif %}</button></td>
           </tr>
         {% empty %}
-          <tr><td colspan="6" class="py-12 text-center text-fg-subtle">Belum ada fitur add-on yang cocok. Tandai add-on pada Katalog Fitur.</td></tr>
+          <tr>
+            <td colspan="6" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada fitur add-on yang cocok' description='Belum ada fitur add-on yang cocok. Tandai add-on pada Katalog Fitur.' %}
+            </td>
+          </tr>
         {% endfor %}
       </tbody>
     </table>
@@ -55,7 +69,7 @@
   </div>
 </section>
 <footer class="mt-8 flex justify-between border-t border-line pt-4 text-[11px] text-fg-subtle">
-  <a href="{% url 'tenant-admin' %}" class="inline-flex items-center gap-1 hover:text-primary">{% include 'tenancy/partials/icon.html' with name='chevron-left' size='h-4 w-4' %} Kembali ke Admin Tenant</a>
-  <span>© {% now 'Y' %} Hifa</span>
+  <span>© {% now 'Y' %} Hifa · Add-on tenant</span>
+  <span>{{ tenant_item.name }}</span>
 </footer>
 {% endblock %}

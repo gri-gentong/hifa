@@ -1,21 +1,33 @@
 {% extends 'base.html' %}
 {% block title %}Katalog Fitur · Hifa{% endblock %}
 {% block content %}
-<div class="mb-6"><p class="text-xs text-fg-subtle">Pusat kendali platform</p><h1 class="mt-1 text-2xl font-bold tracking-tight">Katalog Fitur</h1><p class="mt-1 text-sm text-fg-muted">Atur modul, subfitur, dan add-on yang tersedia bagi tenant.</p></div>
+{% include 'tenancy/partials/page_header.html' with eyebrow='Pusat kendali platform' title='Katalog Fitur' description='Atur modul, subfitur, dan add-on yang tersedia bagi tenant.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='platform' %}
+
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    <button type="button" class="btn-primary" data-modal-open="feature-create-modal">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah fitur</button>
+  </div>
+</div>
+
 <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
   {% include 'tenancy/partials/metric.html' with label='Total fitur' value=metrics.total detail='Modul dan subfitur' icon='sparkles' %}
   {% include 'tenancy/partials/metric.html' with label='Modul' value=metrics.modules detail='Fitur induk di katalog' icon='warehouse' %}
   {% include 'tenancy/partials/metric.html' with label='Subfitur' value=metrics.subfeatures detail='Dapat dikontrol terpisah' icon='layers' %}
   {% include 'tenancy/partials/metric.html' with label='Add-on' value=metrics.addons detail='Dapat dijual terpisah' icon='plus' %}
 </section>
-<section class="mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
-  <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-    <div class="min-w-0"><h2 class="text-sm font-semibold">Kelola katalog fitur</h2><p class="mt-1 text-xs text-fg-muted">Fitur inti selalu aktif. Tambah atau ubah fitur lewat modal.</p></div>
-    <div class="flex flex-wrap items-center gap-2 xl:flex-none xl:flex-nowrap">
-      <form method="get" class="filter-form"><input name="q" value="{{ search_query }}" placeholder="Cari fitur..." class="form-field filter-form__search" aria-label="Cari fitur"><button class="btn-secondary" type="submit">Filter</button></form>
-      <button type="button" class="btn-primary w-full sm:w-auto" data-modal-open="feature-create-modal">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah fitur</button>
-    </div>
+
+<section class="filter-panel mt-6">
+  <div class="filter-panel__intro">
+    <h2 class="filter-panel__title">Saring katalog fitur</h2>
+    <p class="filter-panel__description">Fitur inti selalu aktif. Tambah atau ubah fitur lewat modal.</p>
   </div>
+  <form method="get" class="filter-form">
+    <input name="q" value="{{ search_query }}" placeholder="Cari fitur..." class="form-field filter-form__search" aria-label="Cari fitur">
+    <button class="btn-secondary" type="submit">Terapkan</button>
+    {% if search_query %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+  </form>
 </section>
 <section class="mt-7">
   <div class="mb-3"><h2 class="text-base font-bold">Modul dan subfitur</h2><p class="mt-1 text-xs text-fg-muted">Hak subfitur tidak otomatis diwarisi dari induknya: atur sendiri di paket atau add-on tenant.</p></div>
@@ -33,7 +45,11 @@
             <td><button type="button" class="font-semibold text-primary hover:underline" data-modal-open="feature-edit-modal-{{ feature.pk }}">Edit</button></td>
           </tr>
         {% empty %}
-          <tr><td colspan="6" class="py-12 text-center text-fg-subtle">Belum ada fitur.</td></tr>
+          <tr>
+            <td colspan="6" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada fitur' description='Belum ada fitur pada katalog.' %}
+            </td>
+          </tr>
         {% endfor %}
       </tbody>
     </table>

@@ -1,17 +1,13 @@
 {% extends 'base.html' %}
 {% block title %}Saldo Awal · Hifa{% endblock %}
 {% block content %}
-<div class="mb-6">
-  <p class="text-xs text-fg-subtle">Keuangan · Saldo awal</p>
-  <h1 class="mt-1 text-2xl font-bold tracking-tight">Saldo Awal</h1>
-  <p class="mt-1 text-sm text-fg-muted">Cutover dilakukan sekali di akhir bulan. Hanya akun neraca yang boleh dipakai dan setiap baris memerlukan referensi pendukung.</p>
-</div>
+{% include 'tenancy/partials/page_header.html' with eyebrow='Keuangan · Saldo awal' title='Saldo Awal' description='Cutover dilakukan sekali di akhir bulan. Hanya akun neraca yang boleh dipakai dan setiap baris memerlukan referensi pendukung.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='finance' %}
 
 {% if not can_manage %}
   <section class="rounded-2xl border border-line bg-surface-raised p-6">
-    <h2 class="text-lg font-bold">Khusus owner tenant</h2>
-    <p class="mt-2 max-w-2xl text-sm text-fg-muted">Hanya owner yang dapat menyiapkan, menyetujui, memposting, dan mengunci saldo awal. Hubungi owner tenant untuk melanjutkan.</p>
-    <a href="{% url 'finance-dashboard' %}" class="btn-secondary mt-4 inline-flex">Kembali ke dashboard</a>
+    {% include 'tenancy/partials/empty_state.html' with title='Khusus owner tenant' description='Hanya owner yang dapat menyiapkan, menyetujui, memposting, dan mengunci saldo awal. Hubungi owner tenant untuk melanjutkan.' action_label='Kembali ke dashboard' action_url_name='finance-dashboard' action_class='btn-secondary' %}
   </section>
 {% elif not setup_ready %}
   <section class="rounded-2xl border border-primary-line bg-primary-soft/70 p-6 dark:bg-primary-soft/10">
@@ -20,13 +16,11 @@
     {% if setup_missing %}
       <ul class="mt-3 list-disc space-y-1 pl-5 text-xs text-fg-muted">{% for item in setup_missing %}<li>{{ item }}</li>{% endfor %}</ul>
     {% endif %}
-    <a href="{% url 'finance-dashboard' %}" class="btn-primary mt-4">Buka dashboard keuangan</a>
+    {% include 'tenancy/partials/empty_state.html' with title='Lengkapi buku besar' description='Periksa komponen yang belum siap sebelum membuat saldo awal.' action_label='Buka dashboard keuangan' action_url_name='finance-dashboard' %}
   </section>
 {% elif not has_accounts %}
   <section class="rounded-2xl border border-line bg-surface-raised p-6">
-    <h2 class="text-lg font-bold">Belum ada akun neraca</h2>
-    <p class="mt-2 max-w-2xl text-sm text-fg-muted">Tambahkan akun aset, liabilitas, atau ekuitas yang dapat diposting sebelum membuat saldo awal.</p>
-    <a href="{% url 'finance-accounts' %}" class="btn-primary mt-4">Buka bagan akun</a>
+    {% include 'tenancy/partials/empty_state.html' with title='Belum ada akun neraca' description='Tambahkan akun aset, liabilitas, atau ekuitas yang dapat diposting sebelum membuat saldo awal.' action_label='Buka bagan akun' action_url_name='finance-accounts' %}
   </section>
 {% else %}
 <dialog id="opening-modal" class="mp-form-dialog" data-open-on-load="true" aria-labelledby="opening-title">

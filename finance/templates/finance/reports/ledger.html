@@ -2,35 +2,33 @@
 {% load number_format %}
 {% block title %}Buku Besar · Hifa{% endblock %}
 {% block content %}
-<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
-  <div>
-    <p class="text-xs text-fg-subtle">Keuangan · Laporan</p>
-    <h1 class="mt-1 text-2xl font-bold tracking-tight">Buku Besar</h1>
-    <p class="mt-1 text-sm text-fg-muted">Mutasi per akun beserta saldo berjalan untuk periode {{ start|date:'d M Y' }} – {{ end|date:'d M Y' }}.</p>
+<header class="page-header">
+  <div class="page-header__intro">
+    <p class="page-header__eyebrow">Keuangan · Laporan</p>
+    <h1 class="page-header__title">Buku Besar</h1>
+    <p class="page-header__description">Mutasi per akun beserta saldo berjalan untuk periode {{ start|date:'d M Y' }} – {{ end|date:'d M Y' }}.</p>
   </div>
-  <div class="flex flex-wrap items-center gap-2">
-    <a href="{% url 'finance-dashboard' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='chevron-left' size='h-4 w-4' %} Dashboard</a>
-    <a href="{% url 'finance-report-trial' %}" class="btn-secondary">Neraca saldo</a>
-  </div>
-</div>
+</header>
 
-<section class="rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
-  <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-    <div class="min-w-0">
-      <h2 class="text-sm font-semibold">Pilih akun dan periode</h2>
-      <p class="mt-1 text-xs text-fg-muted">Saldo berjalan ditampilkan dengan saldo debit positif.</p>
-    </div>
-    <form method="get" class="filter-form">
-      <select name="account" class="form-field filter-form__select" aria-label="Pilih akun">
-        {% for account in accounts %}
-          <option value="{{ account.pk }}"{% if selected_account and selected_account.pk == account.pk %} selected{% endif %}>{{ account.code }} · {{ account.name }}</option>
-        {% endfor %}
-      </select>
-      <input type="date" name="start" value="{{ start|date:'Y-m-d' }}" class="form-field" aria-label="Tanggal mulai">
-      <input type="date" name="end" value="{{ end|date:'Y-m-d' }}" class="form-field" aria-label="Tanggal akhir">
-      <button type="submit" class="btn-secondary">Tampilkan</button>
-    </form>
+{% include 'tenancy/partials/module_tabs.html' with module='finance' %}
+{% include 'tenancy/partials/report_tabs.html' %}
+
+<section class="filter-panel">
+  <div class="filter-panel__intro">
+    <h2 class="filter-panel__title">Pilih akun dan periode</h2>
+    <p class="filter-panel__description">Saldo berjalan ditampilkan dengan saldo debit positif.</p>
   </div>
+  <form method="get" class="filter-form">
+    <select name="account" class="form-field filter-form__select" aria-label="Pilih akun">
+      {% for account in accounts %}
+        <option value="{{ account.pk }}"{% if selected_account and selected_account.pk == account.pk %} selected{% endif %}>{{ account.code }} · {{ account.name }}</option>
+      {% endfor %}
+    </select>
+    <input type="date" name="start" value="{{ start|date:'Y-m-d' }}" class="form-field" aria-label="Tanggal mulai">
+    <input type="date" name="end" value="{{ end|date:'Y-m-d' }}" class="form-field" aria-label="Tanggal akhir">
+    <button type="submit" class="btn-secondary">Terapkan</button>
+    {% if request.GET.account or request.GET.start or request.GET.end %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+  </form>
 </section>
 
 {% if report %}
@@ -93,7 +91,11 @@
               <td class="text-right font-semibold">{{ row.balance|rupiah }}</td>
             </tr>
           {% empty %}
-            <tr><td colspan="6" class="py-10 text-center text-fg-subtle">Tidak ada mutasi pada periode ini.</td></tr>
+            <tr>
+              <td colspan="6" class="p-0">
+                {% include 'tenancy/partials/empty_state.html' with title='Tidak ada mutasi' description='Tidak ada mutasi pada periode ini.' %}
+              </td>
+            </tr>
           {% endfor %}
         </tbody>
         <tfoot>
@@ -106,8 +108,8 @@
     </div>
   </section>
 {% else %}
-  <section class="mt-6 rounded-2xl border border-line bg-surface-raised p-10 text-center">
-    <p class="text-sm text-fg-muted">Pilih akun posting untuk menampilkan buku besar.</p>
+  <section class="mt-6 rounded-2xl border border-line bg-surface-raised">
+    {% include 'tenancy/partials/empty_state.html' with title='Pilih akun posting' description='Pilih akun posting untuk menampilkan buku besar.' %}
   </section>
 {% endif %}
 

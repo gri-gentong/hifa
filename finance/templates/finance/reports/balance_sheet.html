@@ -2,29 +2,27 @@
 {% load number_format %}
 {% block title %}Neraca · Hifa{% endblock %}
 {% block content %}
-<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
-  <div>
-    <p class="text-xs text-fg-subtle">Keuangan · Laporan</p>
-    <h1 class="mt-1 text-2xl font-bold tracking-tight">Neraca</h1>
-    <p class="mt-1 text-sm text-fg-muted">Aset, liabilitas, dan ekuitas per {{ as_of|date:'d M Y' }}.</p>
+<header class="page-header">
+  <div class="page-header__intro">
+    <p class="page-header__eyebrow">Keuangan · Laporan</p>
+    <h1 class="page-header__title">Neraca</h1>
+    <p class="page-header__description">Aset, liabilitas, dan ekuitas per {{ as_of|date:'d M Y' }}.</p>
   </div>
-  <div class="flex flex-wrap items-center gap-2">
-    <a href="{% url 'finance-dashboard' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='chevron-left' size='h-4 w-4' %} Dashboard</a>
-    <a href="{% url 'finance-report-income' %}" class="btn-secondary">Laba rugi</a>
-  </div>
-</div>
+</header>
 
-<section class="rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
-  <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-    <div class="min-w-0">
-      <h2 class="text-sm font-semibold">Posisi laporan</h2>
-      <p class="mt-1 text-xs text-fg-muted">Pilih tanggal neraca.</p>
-    </div>
-    <form method="get" class="filter-form">
-      <input type="date" name="as_of" value="{{ as_of|date:'Y-m-d' }}" class="form-field" aria-label="Posisi per tanggal">
-      <button type="submit" class="btn-secondary">Tampilkan</button>
-    </form>
+{% include 'tenancy/partials/module_tabs.html' with module='finance' %}
+{% include 'tenancy/partials/report_tabs.html' %}
+
+<section class="filter-panel">
+  <div class="filter-panel__intro">
+    <h2 class="filter-panel__title">Posisi laporan</h2>
+    <p class="filter-panel__description">Pilih tanggal neraca.</p>
   </div>
+  <form method="get" class="filter-form">
+    <input type="date" name="as_of" value="{{ as_of|date:'Y-m-d' }}" class="form-field" aria-label="Posisi per tanggal">
+    <button type="submit" class="btn-secondary">Terapkan</button>
+    {% if request.GET.as_of %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+  </form>
 </section>
 
 <section class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -73,7 +71,11 @@
               <td class="text-right font-semibold">{{ row.amount|rupiah }}</td>
             </tr>
           {% empty %}
-            <tr><td colspan="3" class="py-8 text-center text-fg-subtle">Belum ada saldo aset.</td></tr>
+            <tr>
+              <td colspan="3" class="p-0">
+                {% include 'tenancy/partials/empty_state.html' with title='Belum ada saldo aset' description='Belum ada saldo aset pada tanggal ini.' %}
+              </td>
+            </tr>
           {% endfor %}
         </tbody>
       </table>
@@ -97,7 +99,11 @@
                 <td class="text-right font-semibold">{{ row.amount|rupiah }}</td>
               </tr>
             {% empty %}
-              <tr><td colspan="3" class="py-8 text-center text-fg-subtle">Belum ada saldo liabilitas.</td></tr>
+              <tr>
+                <td colspan="3" class="p-0">
+                  {% include 'tenancy/partials/empty_state.html' with title='Belum ada saldo liabilitas' description='Belum ada saldo liabilitas pada tanggal ini.' %}
+                </td>
+              </tr>
             {% endfor %}
           </tbody>
         </table>

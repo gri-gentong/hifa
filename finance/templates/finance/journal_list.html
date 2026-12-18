@@ -2,36 +2,35 @@
 {% load number_format %}
 {% block title %}Jurnal Umum · Hifa{% endblock %}
 {% block content %}
-<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
-  <div>
-    <p class="text-xs text-fg-subtle">Keuangan · Buku besar</p>
-    <h1 class="mt-1 text-2xl font-bold tracking-tight">Jurnal Umum</h1>
-    <p class="mt-1 text-sm text-fg-muted">Semua jurnal manual dan otomatis dari modul lain. Owner memposting draft setelah rekonsiliasi.</p>
-  </div>
-  <div class="flex flex-wrap items-center gap-2">
-    <a href="{% url 'finance-dashboard' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='chevron-left' size='h-4 w-4' %} Dashboard</a>
-    {% if can_manage %}<a href="{% url 'finance-journal-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Jurnal baru</a>{% endif %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Keuangan · Buku besar' title='Jurnal Umum' description='Semua jurnal manual dan otomatis dari modul lain. Owner memposting draft setelah rekonsiliasi.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='finance' %}
+
+{% if can_manage %}
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    <a href="{% url 'finance-journal-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Jurnal baru</a>
   </div>
 </div>
+{% endif %}
 
-<section class="rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
-  <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-    <div class="min-w-0">
-      <h2 class="text-sm font-semibold">Saring jurnal</h2>
-      <p class="mt-1 text-xs text-fg-muted">Gunakan status dan rentang tanggal untuk mempersempit daftar.</p>
-    </div>
-    <form method="get" class="filter-form">
-      <select name="status" class="form-field filter-form__select" aria-label="Saring status jurnal">
-        <option value="">Semua status</option>
-        {% for value, label in statuses %}
-          <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
-      <input type="date" name="start" value="{{ start }}" class="form-field" aria-label="Tanggal mulai">
-      <input type="date" name="end" value="{{ end }}" class="form-field" aria-label="Tanggal akhir">
-      <button type="submit" class="btn-secondary">Filter</button>
-    </form>
+<section class="filter-panel">
+  <div class="filter-panel__intro">
+    <h2 class="filter-panel__title">Saring jurnal</h2>
+    <p class="filter-panel__description">Gunakan status dan rentang tanggal untuk mempersempit daftar.</p>
   </div>
+  <form method="get" class="filter-form">
+    <select name="status" class="form-field filter-form__select" aria-label="Saring status jurnal">
+      <option value="">Semua status</option>
+      {% for value, label in statuses %}
+        <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <input type="date" name="start" value="{{ start }}" class="form-field" aria-label="Tanggal mulai">
+    <input type="date" name="end" value="{{ end }}" class="form-field" aria-label="Tanggal akhir">
+    <button type="submit" class="btn-secondary">Terapkan</button>
+    {% if status_filter or start or end %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+  </form>
 </section>
 
 <section class="mt-7">
@@ -76,7 +75,11 @@
             </td>
           </tr>
         {% empty %}
-          <tr><td colspan="7" class="py-12 text-center text-fg-subtle">Belum ada jurnal yang cocok dengan filter.</td></tr>
+          <tr>
+            <td colspan="7" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada jurnal yang cocok' description='Belum ada jurnal yang cocok dengan filter.' %}
+            </td>
+          </tr>
         {% endfor %}
       </tbody>
     </table>

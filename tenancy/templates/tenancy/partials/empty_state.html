@@ -1,0 +1,10 @@
+<div class="empty-state">
+  <p class="empty-state__title">{{ title }}</p>
+  {% if description %}<p class="empty-state__description">{{ description }}</p>{% endif %}
+  {% if action_label and action_url_name %}
+    <a href="{% url action_url_name %}" class="{{ action_class|default:'btn-primary' }} empty-state__action">
+      {% if action_icon %}{% include 'tenancy/partials/icon.html' with name=action_icon size='h-4 w-4' %}{% endif %}
+      {{ action_label }}
+    </a>
+  {% endif %}
+</div>
