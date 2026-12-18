@@ -11,6 +11,8 @@ urlpatterns = [
     path("accounts/", include("tenancy.accounts_urls")),
     path("health/", health, name="health"),
     path("api/v1/", include("api.urls")),
+    path("inventory/", include("inventory.urls")),
+    path("finance/", include("finance.urls")),
     path("", include("tenancy.urls")),
 ]
 

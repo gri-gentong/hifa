@@ -141,6 +141,246 @@ window.HifaToast = {
   },
 };
 
+/* ===== Angka Indonesia =====
+ * Input dengan atribut data-angka diformat memakai pemisah ribuan titik dan
+ * desimal koma. Nilai dikirim apa adanya ke server lalu diparse ketat oleh
+ * tenancy.form_fields.AngkaDecimalField / core.angka.parse_angka. */
+window.Angka = {
+  scales: { rupiah: 0, uang: 2, qty: 4, takaran: 6, tarif: 4, int: 0, selisih: 0 },
+  // Saat pengguna mengetik, titik selalu pemisah ribuan yang disisipkan
+  // formatter. Buang titik itu sebelum diformat ulang agar digit baru pada
+  // grup terakhir tidak dibaca sebagai desimal lalu terpotong.
+  sanitizeInput(value, preset = 'rupiah') {
+    let text = String(value ?? '').replace(/[^0-9,.-]/g, '');
+    const negative = preset === 'selisih' && text.startsWith('-');
+    text = text.replace(/-/g, '');
+    const comma = text.indexOf(',');
+    const integer = (comma >= 0 ? text.slice(0, comma) : text).replace(/\./g, '').replace(/^0+(?=\d)/, '');
+    const fraction = comma >= 0 ? text.slice(comma + 1).replace(/\./g, '') : '';
+    const hasDecimal = preset !== 'int' && comma >= 0;
+    if (!integer && !hasDecimal) return negative ? '-' : '';
+    return `${negative ? '-' : ''}${integer || '0'}${hasDecimal ? ',' + fraction : ''}`;
+  },
+  parse(value) {
+    const text = String(value ?? '').trim();
+    if (!text) return null;
+    if (!/^-?[0-9.,]+$/.test(text)) return null;
+    let canonical = text;
+    if (text.includes(',')) {
+      if (!/^-?(?:(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)(?:,[0-9]+)?|,[0-9]+)$/.test(text)) return null;
+      canonical = text.replace(/\./g, '').replace(',', '.');
+    } else {
+      const unsigned = text.replace(/^-/, '');
+      const dotCount = (text.match(/\./g) || []).length;
+      if (dotCount > 1) {
+        if (!/^-?[0-9]{1,3}(?:\.[0-9]{3})+$/.test(text)) return null;
+        const [integer, ...groups] = unsigned.split('.');
+        const isThousands = integer !== '0' && groups.every((group) => group.length === 3);
+        if (isThousands) canonical = text.replace(/\./g, '');
+      } else if (dotCount === 1) {
+        const [integer, fraction] = unsigned.split('.');
+        const isThousands = integer !== '' && integer !== '0' && integer.length <= 3 && fraction.length === 3;
+        if (isThousands) canonical = text.replace(/\./g, '');
+      }
+    }
+    return /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(canonical) ? canonical : null;
+  },
+  multiplyRounded(left, right) {
+    const parseParts = (value) => {
+      const canonical = this.parse(value);
+      if (canonical === null) return null;
+      const negative = canonical.startsWith('-');
+      const unsigned = negative ? canonical.slice(1) : canonical;
+      const [integer, fraction = ''] = unsigned.split('.');
+      return { negative, coefficient: BigInt((integer || '0') + fraction), scale: fraction.length };
+    };
+    const a = parseParts(left);
+    const b = parseParts(right);
+    if (!a || !b) return 0n;
+    const product = a.coefficient * b.coefficient;
+    const denominator = 10n ** BigInt(a.scale + b.scale);
+    const rounded = (product + denominator / 2n) / denominator;
+    return a.negative !== b.negative ? -rounded : rounded;
+  },
+  sum(values) {
+    return values.reduce((total, value) => total + BigInt(value || 0), 0n);
+  },
+  roundScaled(value, scale) {
+    let amount = BigInt(value || 0);
+    const precision = BigInt(scale);
+    if (precision <= 0n) return amount;
+    const negative = amount < 0n;
+    if (negative) amount = -amount;
+    const divisor = 10n ** precision;
+    amount = (amount + divisor / 2n) / divisor;
+    return negative ? -amount : amount;
+  },
+  format(value, maxDecimals = null) {
+    let text = String(value ?? '').trim();
+    if (!/^-?\d+(?:\.\d+)?$/.test(text)) return text;
+    const negative = text.startsWith('-') && !/^-0(?:\.0*)?$/.test(text);
+    if (text.startsWith('-')) text = text.slice(1);
+    let [integer, fraction = ''] = text.split('.');
+    if (maxDecimals !== null) {
+      fraction = (fraction + '0'.repeat(maxDecimals + 1)).slice(0, maxDecimals + 1);
+      const roundUp = fraction.charAt(maxDecimals) >= '5';
+      fraction = fraction.slice(0, maxDecimals);
+      if (roundUp) {
+        const digits = (integer + fraction).split('');
+        let index = digits.length - 1;
+        while (index >= 0 && digits[index] === '9') { digits[index] = '0'; index--; }
+        if (index >= 0) digits[index] = String(Number(digits[index]) + 1);
+        else digits.unshift('1');
+        const joined = digits.join('');
+        const splitAt = joined.length - maxDecimals;
+        integer = joined.slice(0, splitAt) || '0';
+        fraction = maxDecimals > 0 ? joined.slice(splitAt) : '';
+      }
+    }
+    fraction = fraction.replace(/0+$/, '');
+    integer = integer.replace(/^0+(?=\d)/, '');
+    integer = integer.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return `${negative ? '-' : ''}${integer}${fraction ? ',' + fraction : ''}`;
+  },
+  formatInteger(value) {
+    return this.format(String(value ?? '').replace(/\.\d+$/, ''), 0);
+  },
+  formatRupiah(value) {
+    return new Intl.NumberFormat('id-ID', {
+      style: 'currency', currency: 'IDR', minimumFractionDigits: 0, maximumFractionDigits: 0,
+    }).format(BigInt(value || 0));
+  },
+};
+
+(() => {
+  let formatNumeral = null;
+  const scriptSrc = (document.currentScript || {}).src || '';
+  const cleaveUrl = scriptSrc ? new URL('./vendor/cleave-zen-0.0.17.module.js', scriptSrc).href : '';
+  (cleaveUrl ? import(cleaveUrl) : Promise.reject(new Error('vendor cleave-zen tidak ditemukan')))
+    .then((module) => { formatNumeral = module.formatNumeral; })
+    .catch((error) => console.warn('Cleave-Zen vendor tidak dapat dimuat; memakai formatter angka lokal.', error));
+  const scales = window.Angka.scales;
+  const fromCanonical = (value) => {
+    const text = String(value ?? '').trim();
+    const dots = (text.match(/\./g) || []).length;
+    if (text.includes(',') || dots !== 1 || !/^-?\.?\d+\.\d+$/.test(text)) return text;
+    const dot = text.lastIndexOf('.');
+    const integer = text.slice(0, dot).replace(/^-/, '');
+    const fraction = text.slice(dot + 1);
+    const isThousands = integer !== '' && integer !== '0' && integer.length <= 3 && fraction.length === 3;
+    return isThousands ? text : text.slice(0, dot) + ',' + fraction;
+  };
+  const formatLocal = (value, preset) => {
+    let text = String(value ?? '').replace(/[^0-9,.-]/g, '');
+    const negative = text.startsWith('-');
+    text = text.replace(/-/g, '');
+    const comma = text.indexOf(',');
+    const hasDecimal = preset !== 'int' && comma >= 0;
+    let integer = (hasDecimal ? text.slice(0, comma) : text).replace(/[.,]/g, '');
+    const fraction = hasDecimal ? text.slice(comma + 1).replace(/[.,]/g, '').slice(0, scales[preset] ?? 4) : '';
+    integer = integer.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return `${negative ? '-' : ''}${integer}${hasDecimal ? ',' + fraction : ''}`;
+  };
+  const formatValue = (value, preset, options) => (formatNumeral ? formatNumeral(value, options) : formatLocal(value, preset));
+  const trimDecimalZeros = (value) => {
+    const text = String(value ?? '');
+    const comma = text.indexOf(',');
+    if (comma < 0) return text;
+    const fraction = text.slice(comma + 1).replace(/0+$/, '');
+    return fraction ? `${text.slice(0, comma)},${fraction}` : text.slice(0, comma);
+  };
+  const caretFromEnd = (text, digits) => {
+    let index = text.length;
+    while (digits > 0 && index > 0) {
+      index--;
+      if (/[0-9]/.test(text[index])) digits--;
+    }
+    return index;
+  };
+  const initialize = (input) => {
+    if (input.dataset.angkaReady === 'true') return;
+    input.dataset.angkaReady = 'true';
+    const preset = input.dataset.angka || 'rupiah';
+    const options = {
+      numeral: true,
+      numeralThousandsGroupStyle: 'thousand',
+      numeralDecimalMark: ',',
+      delimiter: '.',
+      numeralDecimalScale: scales[preset] ?? 4,
+      numeralPositiveOnly: !['selisih'].includes(preset),
+    };
+    input.addEventListener('input', () => {
+      const raw = input.value;
+      const tail = Math.max(0, raw.length - (input.selectionEnd ?? raw.length));
+      const endsWithDecimal = preset !== 'int' && /[.,]$/.test(raw);
+      let formatted = formatValue(window.Angka.sanitizeInput(raw, preset), preset, options);
+      if (endsWithDecimal && !/[,.]$/.test(formatted)) formatted += ',';
+      input.value = formatted;
+      if (document.activeElement === input) {
+        const position = tail > 0 ? caretFromEnd(formatted, tail) : formatted.length;
+        input.setSelectionRange(position, position);
+      }
+      input.dispatchEvent(new CustomEvent('angka:input', { bubbles: true }));
+    });
+    input.addEventListener('blur', () => { input.value = trimDecimalZeros(input.value); });
+    if (input.value) {
+      input.value = trimDecimalZeros(
+        formatValue(window.Angka.sanitizeInput(fromCanonical(input.value), preset), preset, options),
+      );
+    }
+  };
+  const scan = (root) => {
+    if (root.matches?.('[data-angka]')) initialize(root);
+    root.querySelectorAll?.('[data-angka]').forEach(initialize);
+  };
+  scan(document);
+  new MutationObserver((records) => records.forEach((record) => record.addedNodes.forEach((node) => {
+    if (node.nodeType === 1) scan(node);
+  }))).observe(document.documentElement, { childList: true, subtree: true });
+})();
+
+/* ===== Repeater baris formulir (mis. baris pembelian) ===== */
+function initializeRepeaters(root) {
+  (root || document).querySelectorAll('[data-line-repeater]').forEach((repeater) => {
+    if (repeater.dataset.repeaterReady === 'true') return;
+    const template = repeater.querySelector('template[data-line-template]');
+    const list = repeater.querySelector('[data-repeater-rows]');
+    const addButton = repeater.querySelector('[data-add-line]');
+    if (!template || !list || !addButton) return;
+    repeater.dataset.repeaterReady = 'true';
+    const maxLines = Number(repeater.dataset.maxLines || 20);
+    let nextIndex = Number(repeater.dataset.nextIndex || list.querySelectorAll('[data-repeater-row]').length);
+    const updateControls = () => {
+      const rows = list.querySelectorAll('[data-repeater-row]');
+      rows.forEach((row) => {
+        const remove = row.querySelector('[data-remove-line]');
+        if (remove) {
+          remove.disabled = rows.length <= 1;
+          remove.classList.toggle('opacity-50', remove.disabled);
+        }
+      });
+      addButton.disabled = rows.length >= maxLines;
+      addButton.classList.toggle('opacity-50', addButton.disabled);
+    };
+    addButton.addEventListener('click', () => {
+      if (list.querySelectorAll('[data-repeater-row]').length >= maxLines) return;
+      const html = template.innerHTML.replaceAll('__prefix__', String(nextIndex++));
+      const holder = document.createElement('div');
+      holder.innerHTML = html.trim();
+      const row = holder.firstElementChild;
+      if (row) list.append(row);
+      updateControls();
+    });
+    list.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-remove-line]');
+      if (!button || list.querySelectorAll('[data-repeater-row]').length <= 1) return;
+      button.closest('[data-repeater-row]')?.remove();
+      updateControls();
+    });
+    updateControls();
+  });
+}
+
 /* ===== Modal otomatis =====
    Form POST di area aplikasi yang belum dibungkus <dialog> akan dibungkus
    modal seragam; form dengan data-no-modal atau aksi logout/tenant select
@@ -264,6 +504,7 @@ function initializeModals(root) {
 document.addEventListener('DOMContentLoaded', () => {
   initializeModals(document);
   initializeToasts(document);
+  initializeRepeaters(document);
   updateToastHost();
   document.querySelectorAll('dialog.mp-form-dialog[data-open-on-load="true"]').forEach((dialog) => {
     if (!dialog.open) dialog.showModal();
@@ -278,17 +519,32 @@ document.addEventListener('DOMContentLoaded', () => {
 document.addEventListener('htmx:afterSwap', (event) => {
   initializeModals(event.detail.target);
   initializeToasts(event.detail.target);
+  initializeRepeaters(event.detail.target);
 });
 
 document.addEventListener('click', (event) => {
+  const payButton = event.target.closest('[data-pay-purchase]');
+  const applyPaySelection = () => {
+    if (!payButton) return;
+    const modal = document.getElementById(payButton.dataset.payModal || 'payment-modal');
+    const select = modal?.querySelector('select[name="purchase"]');
+    if (!select) return;
+    select.value = payButton.dataset.payPurchase || '';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const closeButton = event.target.closest('[data-modal-close]');
+  if (closeButton) {
+    closeButton.closest('dialog')?.close();
+    return;
+  }
   const openButton = event.target.closest('[data-modal-open]');
   if (openButton) {
     document.getElementById(openButton.dataset.modalOpen)?.showModal();
     updateToastHost();
+    applyPaySelection();
     return;
   }
-  const closeButton = event.target.closest('[data-modal-close]');
-  if (closeButton) closeButton.closest('dialog')?.close();
+  applyPaySelection();
 });
 
 document.addEventListener('keydown', (event) => {

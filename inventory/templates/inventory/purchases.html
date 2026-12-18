@@ -1,0 +1,295 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Pembelian Bahan · Hifa{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <p class="text-xs text-fg-subtle">Persediaan bahan</p>
+    <h1 class="mt-1 text-2xl font-bold tracking-tight">Pembelian Bahan</h1>
+    <p class="mt-1 text-sm text-fg-muted">Buat draft, lalu terima barang untuk memperbarui stok dan biaya rata-rata.</p>
+  </div>
+  <a href="{% url 'material-list' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='chevron-left' size='h-4 w-4' %} Kembali ke stok material</a>
+</div>
+
+<section class="grid gap-4 sm:grid-cols-3">
+  {% include 'tenancy/partials/metric.html' with label='Draft menunggu penerimaan' value=draft_count detail='Belum memengaruhi stok' icon='clock' %}
+  {% include 'tenancy/partials/metric.html' with label='Pembelian diterima' value=received_count detail='Stok dan nilai persediaan sudah diperbarui' icon='check' %}
+  <article class="metric-card motion-safe:animate-metric-enter transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:animate-none motion-reduce:transform-none">
+    <div class="flex items-start justify-between gap-3">
+      <p class="text-xs font-medium text-fg-muted">Sisa utang pembelian</p>
+      <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='coins' size='h-4 w-4' %}</span>
+    </div>
+    <div class="mt-3 text-2xl font-bold tracking-tight">{{ total_payable|rupiah }}</div>
+    <div class="mt-1 text-[11px] text-fg-subtle">{{ payable_count|angka_ringkas }} pembelian kredit belum lunas</div>
+  </article>
+</section>
+
+<section class="mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+    <div class="min-w-0">
+      <h2 class="text-sm font-semibold">Aksi pembelian</h2>
+      <p class="mt-1 text-xs text-fg-muted">Biaya tambahan dialokasikan menurut subtotal. Pemasok opsional.</p>
+    </div>
+    <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <form method="get" class="filter-form">
+        <input name="q" value="{{ search_query }}" placeholder="Cari referensi atau pemasok..." class="form-field filter-form__search" aria-label="Cari pembelian">
+        <select name="status" class="form-field filter-form__select" aria-label="Saring status pembelian">
+          <option value="">Semua status</option>
+          {% for value, label in status_choices %}
+            <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <button class="btn-secondary" type="submit">Filter</button>
+      </form>
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="{% url 'supplier-list' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='users' size='h-4 w-4' %} Pemasok</a>
+        {% if can_manage %}<button type="button" class="btn-primary" data-modal-open="purchase-modal">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Catat pembelian</button>{% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="mt-7">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Riwayat pembelian</h2>
+    <p class="mt-1 text-xs text-fg-muted">Stok bertambah hanya ketika barang diterima.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Tanggal pembelian</th>
+          <th>Nomor referensi</th>
+          <th>Pemasok</th>
+          <th>Pembayaran</th>
+          <th>Baris</th>
+          <th>Total biaya</th>
+          <th>Sisa utang</th>
+          <th>Status</th>
+          <th>Tanggal diterima</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for purchase in purchases %}
+          <tr>
+            <td>{{ purchase.purchase_date|date:'d M Y' }}</td>
+            <td class="font-semibold">
+              <a href="{% url 'material-purchase-detail' purchase.id %}" class="text-primary hover:underline">
+                {% if purchase.reference %}{{ purchase.reference }}{% else %}Pembelian #{{ purchase.pk }}{% endif %}
+              </a>
+            </td>
+            <td>{{ purchase.supplier.name|default:'—' }}</td>
+            <td><span class="rounded-full bg-surface-muted px-2 py-1 text-[10px] font-semibold text-fg-muted">{{ purchase.get_payment_type_display }}</span></td>
+            <td>
+              <details>
+                <summary class="cursor-pointer text-primary">{{ purchase.lines_list|length|angka_ringkas }} bahan</summary>
+                <div class="mt-2 space-y-1 text-xs">
+                  {% for line in purchase.lines_list %}
+                    <p>{{ line.material.name }}: {{ line.quantity|angka_ringkas }} {{ line.material.unit.code }} × {% if purchase.status == 'received' %}{{ line.effective_unit_cost|rupiah }}{% else %}{{ line.unit_cost|rupiah }}{% endif %}</p>
+                  {% endfor %}
+                </div>
+              </details>
+            </td>
+            <td>{{ purchase.total|rupiah }}</td>
+            <td>
+              {% if purchase.status == 'received' and purchase.payment_type == 'credit' %}
+                {{ purchase.remaining|rupiah }}
+                {% if purchase.remaining == 0 %}<span class="ml-1 rounded-full bg-success-soft px-2 py-1 text-[10px] font-semibold text-success">Lunas</span>{% endif %}
+              {% else %}
+                <span class="text-xs text-fg-subtle">—</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if purchase.status == 'received' %}
+                <span class="rounded-full bg-success-soft px-2.5 py-1 text-[10px] font-semibold text-success">Diterima</span>
+              {% else %}
+                <span class="rounded-full bg-warning-soft px-2.5 py-1 text-[10px] font-semibold text-warning">Draft</span>
+              {% endif %}
+            </td>
+            <td>{{ purchase.received_date|date:'d M Y'|default:'—' }}</td>
+            <td>
+              <div class="flex flex-wrap items-center gap-2">
+                <a class="btn-secondary px-2.5 py-1.5 text-xs" href="{% url 'material-purchase-detail' purchase.id %}">Rincian</a>
+                {% if can_manage and purchase.status == 'draft' %}
+                  <button type="button" class="btn-primary px-2.5 py-1.5 text-xs" data-modal-open="receive-modal-{{ purchase.pk }}">Terima barang</button>
+                {% elif can_manage and purchase.status == 'received' and purchase.payment_type == 'credit' and purchase.remaining > 0 %}
+                  <button type="button" class="btn-secondary px-2.5 py-1.5 text-xs" data-modal-open="payment-modal" data-pay-purchase="{{ purchase.pk }}">Bayar utang</button>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="10" class="py-12 text-center text-fg-subtle">Belum ada transaksi pembelian.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% include 'tenancy/partials/pagination.html' with page_obj=page_obj %}
+  </div>
+</section>
+
+{% if can_manage %}
+<dialog id="purchase-modal" class="mp-form-dialog" aria-labelledby="purchase-title"{% if purchase_modal_open %} data-open-on-load="true"{% endif %}>
+  <form method="post" action="{% url 'material-purchase-create' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
+    <div class="mp-form-dialog__header" data-modal-header>
+      <div>
+        <h2 id="purchase-title" class="text-lg font-bold">Draft pembelian baru</h2>
+        <p class="mt-1 text-sm text-fg-muted">Draft belum menambah stok. Konfirmasi penerimaan dilakukan setelah barang tiba.</p>
+      </div>
+      <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+    </div>
+    <div class="mp-form-dialog__scroll-body">
+      {% if purchase_form.non_field_errors %}
+        <div class="field-error-tooltip mb-4" role="alert">{% for error in purchase_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+      {% endif %}
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {% for field in purchase_form %}
+          {% if field.name != 'note' and field.name != 'extra_cost' %}
+            <div class="relative">
+              <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-rose-500"> *</span>{% endif %}</label>
+              {{ field }}
+              {% if field.help_text %}<p class="mt-1 text-[11px] text-fg-subtle">{{ field.help_text }}</p>{% endif %}
+              {% for error in field.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+      <div class="mt-4 grid gap-4 sm:grid-cols-2">
+        {% for field in purchase_form %}
+          {% if field.name == 'extra_cost' %}
+            <div class="relative">
+              <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}</label>
+              {{ field }}
+              {% if field.help_text %}<p class="mt-1 text-[11px] text-fg-subtle">{{ field.help_text }}</p>{% endif %}
+              {% for error in field.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
+            </div>
+          {% endif %}
+        {% endfor %}
+        <div class="relative">
+          <label for="{{ purchase_form.note.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ purchase_form.note.label }}</label>
+          {{ purchase_form.note }}
+          {% for error in purchase_form.note.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
+        </div>
+      </div>
+      <div class="mt-5" data-line-repeater data-max-lines="{{ max_purchase_lines }}" data-next-index="{{ next_line_index }}">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-semibold">Bahan yang dibeli <span class="text-rose-500">*</span></h3>
+            <p class="mt-1 text-[11px] text-fg-muted">Masukkan jumlah sesuai satuan stok material. Harga aktual sebelum alokasi biaya tambahan.</p>
+          </div>
+          <button type="button" class="btn-secondary py-1.5 text-xs" data-add-line>{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah baris</button>
+        </div>
+        <div class="space-y-3" data-repeater-rows>
+          {% for line_form in purchase_line_forms %}
+            <div class="rounded-xl border border-line p-3" data-repeater-row>
+              {% if line_form.non_field_errors %}<p class="field-error-tooltip mb-2" role="alert">{{ line_form.non_field_errors|join:', ' }}</p>{% endif %}
+              <div class="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">
+                {% for field in line_form %}
+                  <div class="relative">
+                    <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-rose-500"> *</span>{% endif %}</label>
+                    {{ field }}
+                    {% for error in field.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
+                  </div>
+                {% endfor %}
+                <button type="button" class="btn-secondary py-2 text-xs" data-remove-line>Hapus</button>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+        <template data-line-template>
+          <div class="rounded-xl border border-line p-3" data-repeater-row>
+            <div class="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">
+              {% for field in purchase_line_template %}
+                <div class="relative">
+                  <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}</label>
+                  {{ field }}
+                </div>
+              {% endfor %}
+              <button type="button" class="btn-secondary py-2 text-xs" data-remove-line>Hapus</button>
+            </div>
+          </div>
+        </template>
+        <p class="mt-2 text-[11px] text-fg-muted">Maksimal {{ max_purchase_lines }} baris. Nomor referensi dibuat otomatis saat draft disimpan.</p>
+      </div>
+    </div>
+    <div class="mp-form-dialog__footer" data-modal-footer>
+      <button type="button" class="btn-secondary" data-modal-close>Batal</button>
+      <button type="submit" class="btn-primary">Simpan draft</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="payment-modal" class="mp-form-dialog" aria-labelledby="payment-title"{% if payment_modal_open %} data-open-on-load="true"{% endif %}>
+  <form method="post" action="{% url 'material-purchase-pay' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
+    <input type="hidden" name="origin" value="list">
+    <input type="hidden" name="next" value="list">
+    <div class="mp-form-dialog__header" data-modal-header>
+      <div>
+        <h2 id="payment-title" class="text-lg font-bold">Bayar utang pembelian</h2>
+        <p class="mt-1 text-sm text-fg-muted">Pembayaran sebagian diperbolehkan. Jurnal mengurangi utang usaha dan kas.</p>
+      </div>
+      <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+    </div>
+    <div class="mp-form-dialog__scroll-body">
+      {% if payment_form.non_field_errors %}
+        <div class="field-error-tooltip mb-4" role="alert">{% for error in payment_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+      {% endif %}
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div class="relative sm:col-span-2">
+          <label for="{{ payment_form.purchase.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ payment_form.purchase.label }} <span class="text-rose-500">*</span></label>
+          {{ payment_form.purchase }}
+          {% for error in payment_form.purchase.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
+        </div>
+        {% for field in payment_form %}
+          {% if field.name != 'purchase' and field.name != 'note' %}
+            <div class="relative">
+              <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-rose-500"> *</span>{% endif %}</label>
+              {{ field }}
+              {% for error in field.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+      <div class="relative mt-4">
+        <label for="{{ payment_form.note.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ payment_form.note.label }}</label>
+        {{ payment_form.note }}
+        {% for error in payment_form.note.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
+      </div>
+    </div>
+    <div class="mp-form-dialog__footer" data-modal-footer>
+      <button type="button" class="btn-secondary" data-modal-close>Batal</button>
+      <button type="submit" class="btn-primary">Simpan pembayaran</button>
+    </div>
+  </form>
+</dialog>
+
+{% for purchase in purchases %}
+  {% if purchase.status == 'draft' %}
+    <dialog id="receive-modal-{{ purchase.pk }}" class="mp-form-dialog" aria-labelledby="receive-title-{{ purchase.pk }}">
+      <form method="post" action="{% url 'material-purchase-receive' purchase.pk %}" class="mp-form-dialog__body">{% csrf_token %}
+        <input type="hidden" name="next" value="list">
+        <div class="mp-form-dialog__header" data-modal-header>
+          <div>
+            <h2 id="receive-title-{{ purchase.pk }}" class="text-lg font-bold">Konfirmasi penerimaan</h2>
+            <p class="mt-1 text-sm text-fg-muted">Pastikan semua barang pada pembelian {% if purchase.reference %}{{ purchase.reference }}{% else %}#{{ purchase.pk }}{% endif %} sudah diterima. Stok akan bertambah dan transaksi dikunci.</p>
+          </div>
+          <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+        </div>
+        <div class="mp-form-dialog__scroll-body">
+          <p class="text-sm text-fg-muted">Total biaya pembelian: <strong class="text-fg">{{ purchase.total|rupiah }}</strong>. Biaya tambahan dialokasikan ke baris bahan sebelum stok diperbarui.</p>
+        </div>
+        <div class="mp-form-dialog__footer" data-modal-footer>
+          <button type="button" class="btn-secondary" data-modal-close>Batal</button>
+          <button type="submit" class="btn-primary">Konfirmasi terima</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
+{% endfor %}
+{% endif %}
+
+<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-[11px] text-fg-subtle sm:flex-row">
+  <span>© {% now 'Y' %} Hifa · Manajemen budidaya jamur</span>
+  <span>{{ tenant.name }} · Pembelian bahan</span>
+</footer>
+{% endblock %}

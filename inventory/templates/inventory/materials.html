@@ -1,0 +1,168 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Persediaan Bahan · Hifa{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+  <div>
+    <p class="text-xs text-fg-subtle">Persediaan &amp; kebutuhan produksi</p>
+    <h1 class="mt-1 text-2xl font-bold tracking-tight">Persediaan Bahan</h1>
+    <p class="mt-1 text-sm text-fg-muted">Pantau stok bahan, batas minimum, dan nilai persediaan {{ tenant.name }}.</p>
+  </div>
+</div>
+
+<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+  {% include 'tenancy/partials/metric.html' with label='Material aktif' value=metrics.material_count detail='Item persediaan aktif' icon='boxes' %}
+  {% include 'tenancy/partials/metric.html' with label='Stok perlu ditambah' value=metrics.low_stock detail='Pada atau di bawah stok minimum' icon='!' %}
+  <article class="metric-card motion-safe:animate-metric-enter transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:animate-none motion-reduce:transform-none">
+    <div class="flex items-start justify-between gap-3">
+      <p class="text-xs font-medium text-fg-muted">Estimasi nilai stok</p>
+      <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='coins' size='h-4 w-4' %}</span>
+    </div>
+    <div class="mt-3 text-2xl font-bold tracking-tight">{{ metrics.stock_value|rupiah }}</div>
+    <div class="mt-1 text-[11px] text-fg-subtle">Harga rata-rata tertimbang</div>
+  </article>
+  {% include 'tenancy/partials/metric.html' with label='Mutasi tercatat' value=metrics.movement_count detail='Saldo awal, pembelian, dan pemakaian' icon='receipt' %}
+</section>
+
+<section class="mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
+  <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+    <div class="min-w-0 shrink-0">
+      <h2 class="text-sm font-semibold">Aksi material</h2>
+      <p class="mt-1 text-xs text-fg-muted">Cari, saring, dan kelola bahan baku.</p>
+    </div>
+    <div class="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between xl:flex-1 xl:pl-8">
+      <form method="get" class="filter-form">
+        <input name="q" value="{{ search_query }}" placeholder="Cari material..." class="form-field filter-form__search" aria-label="Cari material">
+        <select name="stock" class="form-field filter-form__select" aria-label="Saring kondisi stok">
+          <option value="">Semua stok</option>
+          <option value="low" {% if stock_filter == 'low' %}selected{% endif %}>Perlu restock</option>
+        </select>
+        <button class="btn-secondary" type="submit">Filter</button>
+      </form>
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="{% url 'material-purchases' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='receipt' size='h-4 w-4' %} Pembelian</a>
+        <a href="{% url 'supplier-list' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='users' size='h-4 w-4' %} Pemasok</a>
+        {% if can_manage %}
+          <a href="{% url 'material-movement' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='layers' size='h-4 w-4' %} Mutasi</a>
+          <a href="{% url 'material-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah material</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="mt-7">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Daftar material</h2>
+    <p class="mt-1 text-xs text-fg-muted">Nilai persediaan dihitung memakai rata-rata tertimbang per material.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Nama material</th>
+          <th>Kategori</th>
+          <th>Stok tersedia</th>
+          <th>Stok minimum</th>
+          <th>Harga/unit</th>
+          <th>Kondisi</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in materials %}
+          <tr>
+            <td class="font-semibold">{{ item.name }}</td>
+            <td>{{ item.get_kind_display }}</td>
+            <td class="font-semibold">{{ item.current_stock|angka_ringkas }} {{ item.unit.code }}</td>
+            <td>{{ item.minimum_stock|angka_ringkas }} {{ item.unit.code }}</td>
+            <td>{{ item.unit_price|rupiah }}</td>
+            <td>
+              {% if item.current_stock <= item.minimum_stock %}
+                <span class="rounded-full bg-warning-soft px-2.5 py-1 text-[10px] font-semibold text-warning">Restock</span>
+              {% else %}
+                <span class="rounded-full bg-success-soft px-2.5 py-1 text-[10px] font-semibold text-success">Tersedia</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if can_manage %}
+                <a class="font-semibold text-primary hover:underline" href="{% url 'material-edit' item.id %}">Edit</a>
+              {% else %}
+                <span class="text-xs text-fg-subtle">—</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="7" class="py-12 text-center text-fg-subtle">Belum ada material. Tambahkan material pertama untuk mulai mencatat persediaan.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% include 'tenancy/partials/pagination.html' with page_obj=page_obj %}
+  </div>
+</section>
+
+<section class="mt-7">
+  <div class="mb-3 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+    <div>
+      <h2 class="text-base font-bold">Riwayat mutasi stok</h2>
+      <p class="mt-1 text-xs text-fg-muted">Setiap perubahan stok bersifat append-only dan tidak dapat dihapus.</p>
+    </div>
+    <form method="get" class="filter-form">
+      {% if search_query %}<input type="hidden" name="q" value="{{ search_query }}">{% endif %}
+      <select name="movement_kind" class="form-field filter-form__select" aria-label="Saring jenis mutasi">
+        <option value="">Semua mutasi</option>
+        {% for value, label in movement_kind_choices %}
+          <option value="{{ value }}" {% if movement_kind == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <button class="btn-secondary" type="submit">Filter mutasi</button>
+    </form>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Waktu</th>
+          <th>Material</th>
+          <th>Jenis</th>
+          <th>Perubahan</th>
+          <th>Harga/unit</th>
+          <th>Jurnal</th>
+          <th>Dicatat oleh</th>
+          <th>Catatan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for movement in movements %}
+          <tr>
+            <td>{{ movement.recorded_at|date:'d M Y, H:i' }}</td>
+            <td class="font-semibold">{{ movement.material.name }}</td>
+            <td>{{ movement.get_kind_display }}</td>
+            <td class="font-semibold {% if movement.quantity_delta < 0 %}text-danger{% else %}text-success{% endif %}">
+              {% if movement.quantity_delta > 0 %}+{% endif %}{{ movement.quantity_delta|angka_ringkas }} {{ movement.material.unit.code }}
+            </td>
+            <td>{{ movement.unit_cost|rupiah }}</td>
+            <td>
+              {% if movement.finance_journal %}
+                <a href="{% url 'finance-journal-detail' movement.finance_journal.pk %}" class="font-mono text-xs font-semibold text-primary hover:underline">{{ movement.finance_journal.number }}</a>
+              {% else %}
+                <span class="text-xs text-fg-subtle">—</span>
+              {% endif %}
+            </td>
+            <td>{{ movement.created_by.email|default:'—' }}</td>
+            <td class="max-w-48 truncate text-fg-muted">{{ movement.note|default:'—' }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="8" class="py-12 text-center text-fg-subtle">Belum ada pergerakan stok tercatat.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% include 'tenancy/partials/pagination.html' with page_obj=movement_page_obj page_param='movement_page' %}
+  </div>
+</section>
+
+<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-[11px] text-fg-subtle sm:flex-row">
+  <span>© {% now 'Y' %} Hifa · Manajemen budidaya jamur</span>
+  <span>{{ tenant.name }} · Persediaan bahan</span>
+</footer>
+{% endblock %}

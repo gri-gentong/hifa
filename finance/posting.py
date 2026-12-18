@@ -1,0 +1,263 @@
+"""Kontrak posting dokumen sumber inventori ke buku besar keuangan.
+
+Modul inventori memanggil fungsi di sini setelah mutasi stok atau pembayaran
+berhasil. Bila fitur ``finance`` tidak aktif untuk tenant, fungsi mengembalikan
+``None`` tanpa membuat jurnal. Bila aktif, buku besar disiapkan otomatis dan
+jurnal wajib terbentuk agar transaksi sumber tidak kehilangan jejak akuntansi.
+"""
+
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.core.exceptions import ValidationError
+
+from tenancy.access import is_tenant_owner
+from tenancy.services import feature_enabled
+
+from .models import FinanceSetting, JournalEntry
+from .services import create_journal, ensure_ledger, ledger_setup_status, mapping_account
+
+MONEY = Decimal("0.01")
+
+
+def _money(value):
+    return Decimal(value or 0).quantize(MONEY, rounding=ROUND_HALF_UP)
+
+
+def _error_text(error):
+    messages = getattr(error, "messages", None)
+    return "; ".join(messages) if messages else str(error)
+
+
+def _floor_date_to_ledger(tenant, date_value):
+    setting = FinanceSetting.objects.filter(tenant=tenant).first()
+    if setting is None or setting.finance_start_date is None:
+        return date_value
+    return max(date_value, setting.finance_start_date)
+
+
+def _ledger_date_with_note(tenant, date_value):
+    floored = _floor_date_to_ledger(tenant, date_value)
+    note = "" if floored == date_value else " (diakui saat mulai buku besar)"
+    return floored, note
+
+
+def _ledger_gate(tenant, user=None):
+    if not feature_enabled(tenant, "finance"):
+        return False
+    ensure_ledger(tenant, user=user)
+    return True
+
+
+def material_opening_setup_error(tenant, date_value, user=None):
+    """Pesan validasi saldo awal bila ledger tetap belum siap setelah auto-siap."""
+    if not feature_enabled(tenant, "finance"):
+        return None
+    try:
+        status = ensure_ledger(tenant, user=user)
+    except (ValueError, ValidationError):
+        status = ledger_setup_status(tenant, on_date=date_value)
+    if status["ready"]:
+        return None
+    return (
+        "Saldo awal bahan tidak dapat dicatat karena buku besar belum siap: "
+        + "; ".join(status["missing"])
+        + "."
+    )
+
+
+def _journal_status(tenant, user):
+    return (
+        JournalEntry.Status.POSTED
+        if is_tenant_owner(user, tenant)
+        else JournalEntry.Status.DRAFT
+    )
+
+
+def _supplier_party(party):
+    if not party:
+        return "", "", ""
+    return "supplier", str(party.pk), party.name[:120]
+
+
+def post_material_receipt(
+    *,
+    tenant,
+    purchase_id,
+    reference,
+    date_value,
+    total,
+    payment_type,
+    supplier=None,
+    user=None,
+):
+    """Catat penerimaan bahan: persediaan bertambah, lawan kas atau utang usaha."""
+    try:
+        if not _ledger_gate(tenant, user):
+            return None
+        credit_key = {"cash": "CASH", "credit": "AP"}.get(str(payment_type or ""))
+        if credit_key is None:
+            raise ValueError("Jenis pembayaran pembelian harus tunai atau kredit.")
+        amount = _money(total)
+        if amount <= 0:
+            return None
+        date_value, recognized_note = _ledger_date_with_note(tenant, date_value)
+        party_type, party_id, party_name = _supplier_party(supplier)
+        inventory = mapping_account(tenant, "RAW_MATERIAL_INVENTORY", date_value)
+        credit_account = mapping_account(tenant, credit_key, date_value)
+        memo_credit = "Utang usaha" if credit_key == "AP" else "Kas"
+        return create_journal(
+            tenant=tenant,
+            date_value=date_value,
+            description=(
+                f"Pembelian bahan {reference or '#' + str(purchase_id)}{recognized_note}"
+            )[:255],
+            lines=[
+                {"account": inventory, "debit": amount, "memo": "Persediaan bahan"},
+                {"account": credit_account, "credit": amount, "memo": memo_credit},
+            ],
+            entry_type=JournalEntry.EntryType.PURCHASE,
+            source_module="inventory",
+            source_type="material_purchase",
+            source_id=str(purchase_id),
+            source_key=f"purchase:{purchase_id}",
+            party_type=party_type,
+            party_id=party_id,
+            party_name=party_name,
+            user=user,
+            status=_journal_status(tenant, user),
+        )
+    except (ValidationError, ValueError) as error:
+        raise ValueError(f"Jurnal pembelian gagal dibuat: {_error_text(error)}") from error
+
+
+def post_material_opening(
+    *,
+    tenant,
+    movement_id,
+    material_name,
+    date_value,
+    total,
+    note="",
+    user=None,
+):
+    """Catat saldo awal bahan ke persediaan dan ekuitas saldo awal."""
+    if not feature_enabled(tenant, "finance"):
+        return None
+    setup_error = material_opening_setup_error(tenant, date_value, user=user)
+    if setup_error:
+        raise ValueError(setup_error)
+    amount = _money(total)
+    if amount <= 0:
+        return None
+    date_value, recognized_note = _ledger_date_with_note(tenant, date_value)
+    try:
+        inventory = mapping_account(tenant, "RAW_MATERIAL_INVENTORY", date_value)
+        equity = mapping_account(tenant, "OPENING_BALANCE_EQUITY", date_value)
+        description = f"Saldo awal bahan {material_name}{recognized_note}"
+        if note:
+            description = f"{description} — {note}"[:255]
+        return create_journal(
+            tenant=tenant,
+            date_value=date_value,
+            description=description,
+            lines=[
+                {"account": inventory, "debit": amount, "memo": "Persediaan bahan awal"},
+                {"account": equity, "credit": amount, "memo": "Selisih saldo awal"},
+            ],
+            entry_type=JournalEntry.EntryType.OPENING,
+            source_module="inventory",
+            source_type="material_opening",
+            source_id=str(movement_id),
+            source_key=f"material_opening:{movement_id}",
+            user=user,
+            status=_journal_status(tenant, user),
+        )
+    except ValidationError as error:
+        raise ValueError(f"Jurnal saldo awal bahan gagal dibuat: {_error_text(error)}") from error
+
+
+def post_purchase_payment(
+    *,
+    tenant,
+    payment_id,
+    purchase_id,
+    reference,
+    date_value,
+    amount,
+    supplier=None,
+    user=None,
+):
+    """Catat pelunasan utang pembelian: utang usaha berkurang, kas berkurang."""
+    try:
+        if not _ledger_gate(tenant, user):
+            return None
+        amount = _money(amount)
+        if amount <= 0:
+            return None
+        date_value, recognized_note = _ledger_date_with_note(tenant, date_value)
+        party_type, party_id, party_name = _supplier_party(supplier)
+        payable = mapping_account(tenant, "AP", date_value)
+        cash = mapping_account(tenant, "CASH", date_value)
+        return create_journal(
+            tenant=tenant,
+            date_value=date_value,
+            description=(
+                f"Pembayaran pembelian {reference or '#' + str(purchase_id)}{recognized_note}"
+            )[:255],
+            lines=[
+                {"account": payable, "debit": amount, "memo": "Pelunasan utang usaha"},
+                {"account": cash, "credit": amount, "memo": "Pembayaran pembelian"},
+            ],
+            entry_type=JournalEntry.EntryType.PURCHASE_PAYMENT,
+            source_module="inventory",
+            source_type="material_purchase_payment",
+            source_id=str(payment_id),
+            source_key=f"purchase_payment:{payment_id}",
+            party_type=party_type,
+            party_id=party_id,
+            party_name=party_name,
+            user=user,
+            status=_journal_status(tenant, user),
+        )
+    except (ValidationError, ValueError) as error:
+        raise ValueError(f"Jurnal pembayaran pembelian gagal dibuat: {_error_text(error)}") from error
+
+
+def post_material_consumption(
+    *,
+    tenant,
+    movement_id,
+    date_value,
+    total,
+    note="",
+    user=None,
+):
+    """Catat pemakaian bahan ke WIP baglog dan kurangi persediaan."""
+    try:
+        if not _ledger_gate(tenant, user):
+            return None
+        amount = _money(total)
+        if amount <= 0:
+            return None
+        date_value, recognized_note = _ledger_date_with_note(tenant, date_value)
+        wip = mapping_account(tenant, "WIP_BAGLOG", date_value)
+        inventory = mapping_account(tenant, "RAW_MATERIAL_INVENTORY", date_value)
+        description = ((note or f"Pemakaian bahan #{movement_id}") + recognized_note)[:255]
+        return create_journal(
+            tenant=tenant,
+            date_value=date_value,
+            description=description,
+            lines=[
+                {"account": wip, "debit": amount, "memo": "WIP baglog"},
+                {"account": inventory, "credit": amount, "memo": "Persediaan bahan"},
+            ],
+            entry_type=JournalEntry.EntryType.MATERIAL_USAGE,
+            source_module="inventory",
+            source_type="material_consumption",
+            source_id=str(movement_id),
+            source_key=f"material_usage:{movement_id}",
+            user=user,
+            status=_journal_status(tenant, user),
+        )
+    except (ValidationError, ValueError) as error:
+        raise ValueError(f"Jurnal pemakaian bahan gagal dibuat: {_error_text(error)}") from error

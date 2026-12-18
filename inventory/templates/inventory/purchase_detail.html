@@ -1,0 +1,236 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}{{ purchase.reference|default:'Pembelian' }} · Hifa{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-start justify-between gap-3">
+  <div>
+    <p class="text-xs text-fg-subtle">Persediaan bahan · Pembelian</p>
+    <h1 class="mt-1 font-mono text-2xl font-bold tracking-tight">{% if purchase.reference %}{{ purchase.reference }}{% else %}Pembelian #{{ purchase.pk }}{% endif %}</h1>
+    <p class="mt-1 text-sm text-fg-muted">Dibuat {{ purchase.created_at|date:'d M Y, H:i' }} oleh {{ purchase.created_by.email|default:'—' }}.</p>
+  </div>
+  <div class="flex flex-wrap items-center gap-2">
+    <a href="{% url 'material-purchases' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='chevron-left' size='h-4 w-4' %} Kembali</a>
+    {% if can_manage and purchase.status == 'draft' %}
+      <button type="button" class="btn-primary" data-modal-open="receive-modal">Terima barang</button>
+      <button type="button" class="btn-danger" data-modal-open="delete-modal">Hapus draft</button>
+    {% elif can_manage and purchase.status == 'received' and purchase.payment_type == 'credit' and purchase.remaining > 0 %}
+      <button type="button" class="btn-primary" data-modal-open="payment-modal" data-pay-purchase="{{ purchase.pk }}">Bayar utang</button>
+    {% endif %}
+  </div>
+</div>
+
+<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+  <article class="metric-card">
+    <p class="text-xs font-medium text-fg-muted">Total biaya</p>
+    <p class="mt-3 text-xl font-bold tracking-tight">{{ purchase.total|rupiah }}</p>
+    <p class="mt-1 text-[11px] text-fg-subtle">Termasuk biaya tambahan {{ purchase.extra_cost|rupiah }}</p>
+  </article>
+  <article class="metric-card">
+    <p class="text-xs font-medium text-fg-muted">Sudah dibayar</p>
+    <p class="mt-3 text-xl font-bold tracking-tight">{{ purchase.paid|rupiah }}</p>
+    <p class="mt-1 text-[11px] text-fg-subtle">{{ purchase.payments_list|length }} pembayaran tercatat</p>
+  </article>
+  <article class="metric-card">
+    <p class="text-xs font-medium text-fg-muted">Sisa utang</p>
+    <p class="mt-3 text-xl font-bold tracking-tight">{{ purchase.remaining|rupiah }}</p>
+    <p class="mt-1 text-[11px] text-fg-subtle">{{ purchase.get_payment_type_display }}</p>
+  </article>
+  <article class="metric-card">
+    <p class="text-xs font-medium text-fg-muted">Status</p>
+    <p class="mt-3 flex flex-wrap items-center gap-2">
+      {% if purchase.status == 'received' %}
+        <span class="rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-success">Diterima</span>
+      {% else %}
+        <span class="rounded-full bg-warning-soft px-2.5 py-1 text-xs font-semibold text-warning">Draft</span>
+      {% endif %}
+    </p>
+    <p class="mt-2 text-[11px] text-fg-subtle">{{ purchase.get_payment_type_display }}</p>
+  </article>
+</section>
+
+<section class="mt-6 grid gap-4 lg:grid-cols-2">
+  <article class="rounded-2xl border border-line bg-surface-raised p-5">
+    <h2 class="text-base font-bold">Informasi pembelian</h2>
+    <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+      <div><dt class="text-xs text-fg-subtle">Tanggal pembelian</dt><dd class="mt-0.5 font-semibold">{{ purchase.purchase_date|date:'d M Y' }}</dd></div>
+      <div><dt class="text-xs text-fg-subtle">Tanggal diterima</dt><dd class="mt-0.5 font-semibold">{{ purchase.received_date|date:'d M Y'|default:'Belum diterima' }}</dd></div>
+      <div><dt class="text-xs text-fg-subtle">Pemasok</dt><dd class="mt-0.5">{{ purchase.supplier.name|default:'Tanpa pemasok' }}</dd></div>
+      <div><dt class="text-xs text-fg-subtle">Pembayaran</dt><dd class="mt-0.5">{{ purchase.get_payment_type_display }}</dd></div>
+      <div><dt class="text-xs text-fg-subtle">Diterima oleh</dt><dd class="mt-0.5">{{ purchase.received_by.email|default:'—' }}</dd></div>
+      <div><dt class="text-xs text-fg-subtle">Jurnal keuangan</dt><dd class="mt-0.5">{% if purchase.finance_journal %}<a href="{% url 'finance-journal-detail' purchase.finance_journal.pk %}" class="font-mono text-xs font-semibold text-primary hover:underline">{{ purchase.finance_journal.number }}</a>{% else %}<span class="text-fg-subtle">—</span>{% endif %}</dd></div>
+      <div class="sm:col-span-2"><dt class="text-xs text-fg-subtle">Catatan</dt><dd class="mt-0.5 text-fg-muted">{{ purchase.note|default:'—'|linebreaksbr }}</dd></div>
+    </dl>
+  </article>
+  <article class="rounded-2xl border border-line bg-surface-raised p-5">
+    <h2 class="text-base font-bold">Alur pembelian</h2>
+    <ol class="mt-4 space-y-3 text-sm text-fg-muted">
+      <li class="flex gap-2"><span class="font-semibold text-primary">1.</span><span>Draft mencatat rencana pembelian dan belum mengubah stok.</span></li>
+      <li class="flex gap-2"><span class="font-semibold text-primary">2.</span><span>Penerimaan menambah stok dengan rata-rata tertimbang dan membuat jurnal keuangan bila modul keuangan aktif.</span></li>
+      <li class="flex gap-2"><span class="font-semibold text-primary">3.</span><span>Pembelian kredit dapat dicicil sampai lunas. Setiap pembayaran bersifat append-only dan membuat jurnal utang/kas.</span></li>
+    </ol>
+  </article>
+</section>
+
+<section class="mt-6">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Baris bahan</h2>
+    <p class="mt-1 text-xs text-fg-muted">Biaya tambahan dialokasikan proporsional terhadap subtotal baris.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Material</th>
+          <th class="text-right">Jumlah</th>
+          <th class="text-right">Harga satuan</th>
+          <th class="text-right">Biaya tambahan</th>
+          <th class="text-right">Harga efektif</th>
+          <th class="text-right">Subtotal</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for line in lines %}
+          <tr>
+            <td class="font-semibold">{{ line.material.name }} <span class="text-xs font-normal text-fg-subtle">({{ line.material.unit.code }})</span></td>
+            <td class="text-right">{{ line.quantity|angka_ringkas }}</td>
+            <td class="text-right">{{ line.unit_cost|rupiah }}</td>
+            <td class="text-right">{% if purchase.status == 'received' %}{{ line.allocated_extra_cost|rupiah }}{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
+            <td class="text-right">{% if purchase.status == 'received' %}{{ line.effective_unit_cost|rupiah }}{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
+            <td class="text-right font-semibold">{{ line.line_subtotal|rupiah }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="py-12 text-center text-fg-subtle">Pembelian ini tidak memiliki baris bahan.</td></tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr class="font-semibold">
+          <td colspan="5">Total biaya pembelian</td>
+          <td class="text-right">{{ purchase.total|rupiah }}</td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</section>
+
+<section class="mt-6">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Riwayat pembayaran</h2>
+    <p class="mt-1 text-xs text-fg-muted">Pembayaran utang hanya untuk pembelian kredit yang sudah diterima.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Tanggal bayar</th>
+          <th class="text-right">Jumlah</th>
+          <th>Referensi</th>
+          <th>Jurnal</th>
+          <th>Dicatat oleh</th>
+          <th>Catatan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for payment in payments %}
+          <tr>
+            <td>{{ payment.payment_date|date:'d M Y' }}</td>
+            <td class="text-right font-semibold">{{ payment.amount|rupiah }}</td>
+            <td>{{ payment.reference|default:'—' }}</td>
+            <td>{% if payment.finance_journal %}<a href="{% url 'finance-journal-detail' payment.finance_journal.pk %}" class="font-mono text-xs font-semibold text-primary hover:underline">{{ payment.finance_journal.number }}</a>{% else %}<span class="text-xs text-fg-subtle">—</span>{% endif %}</td>
+            <td>{{ payment.created_by.email|default:'—' }}</td>
+            <td class="max-w-56 truncate text-fg-muted">{{ payment.note|default:'—' }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="py-10 text-center text-fg-subtle">Belum ada pembayaran untuk pembelian ini.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if can_manage and purchase.status == 'draft' %}
+  <dialog id="receive-modal" class="mp-form-dialog" aria-labelledby="receive-title">
+    <form method="post" action="{% url 'material-purchase-receive' purchase.pk %}" class="mp-form-dialog__body">{% csrf_token %}
+      <div class="mp-form-dialog__header" data-modal-header>
+        <div>
+          <h2 id="receive-title" class="text-lg font-bold">Konfirmasi penerimaan</h2>
+          <p class="mt-1 text-sm text-fg-muted">Pastikan semua barang sudah diterima. Stok akan bertambah dan transaksi dikunci.</p>
+        </div>
+        <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+      </div>
+      <div class="mp-form-dialog__scroll-body">
+        <p class="text-sm text-fg-muted">Total biaya pembelian: <strong class="text-fg">{{ purchase.total|rupiah }}</strong>.</p>
+      </div>
+      <div class="mp-form-dialog__footer" data-modal-footer>
+        <button type="button" class="btn-secondary" data-modal-close>Batal</button>
+        <button type="submit" class="btn-primary">Konfirmasi terima</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="delete-modal" class="mp-form-dialog" aria-labelledby="delete-title">
+    <form method="post" action="{% url 'material-purchase-delete' purchase.pk %}" class="mp-form-dialog__body">{% csrf_token %}
+      <div class="mp-form-dialog__header" data-modal-header>
+        <div>
+          <h2 id="delete-title" class="text-lg font-bold">Hapus draft pembelian</h2>
+          <p class="mt-1 text-sm text-fg-muted">Draft yang dihapus tidak dapat dikembalikan. Stok belum terpengaruh karena pembelian belum diterima.</p>
+        </div>
+        <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+      </div>
+      <div class="mp-form-dialog__scroll-body">
+        <p class="text-sm text-fg-muted">Hapus draft {% if purchase.reference %}<strong class="text-fg">{{ purchase.reference }}</strong>{% else %}pembelian #{{ purchase.pk }}{% endif %}?</p>
+      </div>
+      <div class="mp-form-dialog__footer" data-modal-footer>
+        <button type="button" class="btn-secondary" data-modal-close>Batal</button>
+        <button type="submit" class="btn-danger">Hapus draft</button>
+      </div>
+    </form>
+  </dialog>
+{% endif %}
+
+{% if can_manage and purchase.status == 'received' and purchase.payment_type == 'credit' and purchase.remaining > 0 %}
+  <dialog id="payment-modal" class="mp-form-dialog" aria-labelledby="payment-title"{% if payment_modal_open %} data-open-on-load="true"{% endif %}>
+    <form method="post" action="{% url 'material-purchase-pay' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
+      <input type="hidden" name="origin" value="detail">
+      {{ payment_form.purchase }}
+      <div class="mp-form-dialog__header" data-modal-header>
+        <div>
+          <h2 id="payment-title" class="text-lg font-bold">Bayar utang pembelian</h2>
+          <p class="mt-1 text-sm text-fg-muted">Sisa utang saat ini {{ purchase.remaining|rupiah }}. Pembayaran sebagian diperbolehkan.</p>
+        </div>
+        <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+      </div>
+      <div class="mp-form-dialog__scroll-body">
+        {% if payment_form.non_field_errors %}
+          <div class="field-error-tooltip mb-4" role="alert">{% for error in payment_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+        {% endif %}
+        {% for error in payment_form.purchase.errors %}<p class="field-error-tooltip mb-4" role="alert">{{ error }}</p>{% endfor %}
+        <div class="grid gap-4 sm:grid-cols-2">
+          {% for field in payment_form %}
+            {% if field.name != 'purchase' and field.name != 'note' %}
+              <div class="relative">
+                <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-rose-500"> *</span>{% endif %}</label>
+                {{ field }}
+                {% for error in field.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
+              </div>
+            {% endif %}
+          {% endfor %}
+        </div>
+        <div class="relative mt-4">
+          <label for="{{ payment_form.note.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ payment_form.note.label }}</label>
+          {{ payment_form.note }}
+          {% for error in payment_form.note.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
+        </div>
+      </div>
+      <div class="mp-form-dialog__footer" data-modal-footer>
+        <button type="button" class="btn-secondary" data-modal-close>Batal</button>
+        <button type="submit" class="btn-primary">Simpan pembayaran</button>
+      </div>
+    </form>
+  </dialog>
+{% endif %}
+
+<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-[11px] text-fg-subtle sm:flex-row">
+  <span>© {% now 'Y' %} Hifa · Manajemen budidaya jamur</span>
+  <span>{{ tenant.name }} · Pembelian bahan</span>
+</footer>
+{% endblock %}

@@ -1,0 +1,273 @@
+from decimal import Decimal
+
+import pytest
+from django.urls import reverse
+from django.utils import timezone
+
+from inventory.models import (
+    Material,
+    MaterialPurchase,
+    MaterialPurchasePayment,
+    Supplier,
+)
+from inventory.services import ensure_default_units
+from tenancy.models import Membership, Tenant
+
+pytestmark = pytest.mark.django_db
+
+
+def _unit(tenant):
+    return ensure_default_units(tenant)["kg"]
+
+
+def _material(tenant, name="Serbuk Kayu", **kwargs):
+    return Material.objects.create(
+        tenant=tenant,
+        name=name,
+        unit=_unit(tenant),
+        minimum_stock=Decimal("2"),
+        unit_price=Decimal("5000"),
+        **kwargs,
+    )
+
+
+def test_halaman_inventori_dan_modal(client, tenant, owner):
+    client.force_login(owner)
+    material = _material(tenant)
+
+    response = client.get(reverse("material-list"))
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert "Persediaan Bahan" in html
+    assert "filter-form" in html
+    assert "Riwayat mutasi stok" in html
+    assert material.name in html
+
+    response = client.get(reverse("material-create"))
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert "Tambah Material" in html
+    assert 'data-open-on-load="true"' in html
+    assert 'data-angka="qty"' in html
+    assert 'data-angka="tarif"' in html
+
+    response = client.get(reverse("supplier-list"))
+    assert response.status_code == 200
+    assert "filter-form" in response.content.decode()
+    assert "Tambah pemasok" in response.content.decode()
+
+    response = client.get(reverse("material-purchases"))
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert "Pembelian Bahan" in html
+    assert "filter-form" in html
+    assert "Catat pembelian" in html
+    assert "data-line-repeater" in html
+    assert "data-next-index" in html
+
+
+def test_buat_material_pemasok_dan_pembelian_lewat_form(client, tenant, owner):
+    client.force_login(owner)
+    unit = _unit(tenant)
+    response = client.post(
+        reverse("material-create"),
+        {
+            "name": "Serbuk Gergaji",
+            "kind": "raw",
+            "unit": unit.pk,
+            "minimum_stock": "1,5",
+            "unit_price": "10.000",
+            "opening_stock": "",
+            "is_active": "on",
+        },
+    )
+    assert response.status_code == 302
+    material = Material.objects.get(tenant=tenant, name="Serbuk Gergaji")
+    assert material.minimum_stock == Decimal("1.5")
+    assert material.unit_price == Decimal("10000")
+
+    # nama duplikat ditolak tanpa error 500
+    response = client.post(
+        reverse("material-create"),
+        {
+            "name": "serbuk gergaji",
+            "kind": "raw",
+            "unit": unit.pk,
+            "minimum_stock": "0",
+            "unit_price": "0",
+            "opening_stock": "",
+            "is_active": "on",
+        },
+    )
+    assert response.status_code == 200
+    assert "Nama material sudah dipakai" in response.content.decode()
+
+    response = client.post(
+        reverse("supplier-create"),
+        {
+            "name": "CV Pemasok",
+            "phone": "081234",
+            "email": "pemasok@contoh.id",
+            "address": "Bandung",
+            "is_active": "on",
+        },
+    )
+    assert response.status_code == 302
+    supplier = Supplier.objects.get(tenant=tenant, name="CV Pemasok")
+
+    # draft tidak valid membuka kembali modal dengan pesan kesalahan
+    response = client.post(
+        reverse("material-purchase-create"),
+        {
+            "purchase_date": timezone.localdate().isoformat(),
+            "supplier": supplier.pk,
+            "payment_type": "cash",
+            "extra_cost": "0",
+            "note": "",
+        },
+    )
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert 'data-open-on-load="true"' in html
+    assert "Tambahkan minimal satu baris" in html
+
+    response = client.post(
+        reverse("material-purchase-create"),
+        {
+            "purchase_date": timezone.localdate().isoformat(),
+            "supplier": supplier.pk,
+            "payment_type": "credit",
+            "extra_cost": "1.000",
+            "note": "Pembelian pertama",
+            "lines-0-material": material.pk,
+            "lines-0-quantity": "10",
+            "lines-0-unit_cost": "5.000",
+        },
+    )
+    assert response.status_code == 302
+    purchase = MaterialPurchase.objects.get(tenant=tenant)
+    assert purchase.status == MaterialPurchase.Status.DRAFT
+    assert purchase.extra_cost == Decimal("1000")
+
+    detail = client.get(reverse("material-purchase-detail", args=[purchase.pk]))
+    assert detail.status_code == 200
+    html = detail.content.decode()
+    assert purchase.reference in html
+    assert "Konfirmasi penerimaan" in html
+    assert "Hapus draft" in html
+
+    response = client.post(
+        reverse("material-purchase-receive", args=[purchase.pk]),
+        {"next": "list"},
+    )
+    assert response.status_code == 302
+    purchase.refresh_from_db()
+    assert purchase.status == MaterialPurchase.Status.RECEIVED
+    material.refresh_from_db()
+    assert material.current_stock == Decimal("10")
+    assert b"berhasil" not in response.content  # redirect; pesan tampil di halaman tujuan
+
+    # setelah diterima, modal pembayaran menyediakan pembelian kredit
+    response = client.get(reverse("material-purchases"))
+    html = response.content.decode()
+    assert "Bayar utang" in html
+    assert "payment-modal" in html
+
+    response = client.post(
+        reverse("material-purchase-pay"),
+        {
+            "purchase": purchase.pk,
+            "payment_date": timezone.localdate().isoformat(),
+            "amount": "10.000",
+            "reference": "TRF-01",
+            "note": "Cicilan",
+            "origin": "list",
+            "next": "list",
+        },
+    )
+    assert response.status_code == 302
+    assert MaterialPurchasePayment.objects.filter(purchase=purchase).count() == 1
+
+    detail = client.get(reverse("material-purchase-detail", args=[purchase.pk]))
+    assert detail.status_code == 200
+    assert "TRF-01" in detail.content.decode()
+
+
+def test_hak_akses_inventori_operator_dan_manajer(client, tenant, owner, make_member):
+    operator = make_member("operator@hifa", Membership.Role.OPERATOR)
+    manager = make_member("manajer@hifa", Membership.Role.MANAGER)
+    material = _material(tenant, name="Bahan Operator")
+
+    client.force_login(operator)
+    assert client.get(reverse("material-list")).status_code == 200
+    assert client.get(reverse("supplier-list")).status_code == 200
+    assert client.get(reverse("material-purchases")).status_code == 200
+    assert client.get(reverse("material-create")).status_code == 403
+    assert client.get(reverse("supplier-create")).status_code == 403
+    assert client.get(reverse("material-movement")).status_code == 403
+    assert client.post(
+        reverse("material-purchase-create"),
+        {"purchase_date": timezone.localdate().isoformat()},
+    ).status_code == 403
+    assert client.post(reverse("material-purchase-pay"), {}).status_code == 403
+
+    client.force_login(manager)
+    assert client.get(reverse("material-create")).status_code == 200
+    assert client.get(reverse("material-movement")).status_code == 200
+    response = client.post(
+        reverse("material-movement"),
+        {
+            "material": material.pk,
+            "kind": "adjustment_in",
+            "quantity": "3",
+            "unit_cost": "4.000",
+            "note": "Koreksi stok",
+        },
+    )
+    assert response.status_code == 302
+    material.refresh_from_db()
+    assert material.current_stock == Decimal("3")
+    response = client.post(
+        reverse("supplier-create"),
+        {"name": "Pemasok Manajer", "phone": "", "email": "", "address": "", "is_active": "on"},
+    )
+    assert response.status_code == 302
+
+
+def test_fitur_persediaan_nonaktif_ditolak(client, tenant, owner, features):
+    client.force_login(owner)
+    assert client.get(reverse("material-list")).status_code == 200
+    features["stock"].is_active = False
+    features["stock"].save(update_fields=["is_active"])
+    assert client.get(reverse("material-list")).status_code == 403
+    assert client.get(reverse("supplier-list")).status_code == 403
+    assert client.get(reverse("material-purchases")).status_code == 403
+
+
+def test_isolasi_tenant_lewat_view(client, tenant, owner, make_member, plan):
+    from tenancy.models import Subscription
+
+    second = Tenant.objects.create(name="Tenant Kedua", slug="tenant-kedua", status=Tenant.Status.ACTIVE)
+    second_owner = make_member("kedua@hifa", Membership.Role.OWNER, tenant=second)
+    Subscription.objects.create(tenant=second, plan=plan, status=Subscription.Status.ACTIVE)
+    material = _material(tenant, name="Material Rahasia")
+    supplier = Supplier.objects.create(tenant=tenant, name="Pemasok Rahasia")
+    purchase = MaterialPurchase.objects.create(
+        tenant=tenant,
+        supplier=supplier,
+        payment_type=MaterialPurchase.PaymentType.CASH,
+        purchase_date=timezone.localdate(),
+        reference="PB-RAHASIA",
+    )
+    client.force_login(second_owner)
+    response = client.get(reverse("material-list"))
+    assert response.status_code == 200
+    assert "Material Rahasia" not in response.content.decode()
+    assert client.get(reverse("material-edit", args=[material.pk])).status_code == 404
+    assert client.get(reverse("supplier-edit", args=[supplier.pk])).status_code == 404
+    assert client.get(reverse("material-purchase-detail", args=[purchase.pk])).status_code == 404
+    response = client.post(
+        reverse("material-purchase-delete", args=[purchase.pk])
+    )
+    assert response.status_code == 302
+    assert MaterialPurchase.objects.filter(pk=purchase.pk).exists()

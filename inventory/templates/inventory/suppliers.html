@@ -1,0 +1,93 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Pemasok · Hifa{% endblock %}
+{% block content %}
+<div class="mb-6">
+  <p class="text-xs text-fg-subtle">Persediaan &amp; pembelian bahan</p>
+  <h1 class="mt-1 text-2xl font-bold tracking-tight">Pemasok</h1>
+  <p class="mt-1 text-sm text-fg-muted">Kelola daftar pemasok bahan untuk {{ tenant.name }}. Pemasok bersifat opsional saat mencatat pembelian.</p>
+</div>
+
+<section class="grid gap-4 sm:grid-cols-3">
+  {% include 'tenancy/partials/metric.html' with label='Total pemasok' value=metrics.total detail='Terdaftar pada tenant ini' icon='users' %}
+  {% include 'tenancy/partials/metric.html' with label='Pemasok aktif' value=metrics.active detail='Dapat dipilih pada pembelian baru' icon='check' %}
+  {% include 'tenancy/partials/metric.html' with label='Pemasok nonaktif' value=metrics.inactive detail='Tetap tersimpan untuk riwayat pembelian' icon='alert' %}
+</section>
+
+<section class="mt-6 rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+    <div class="min-w-0">
+      <h2 class="text-sm font-semibold">Aksi pemasok</h2>
+      <p class="mt-1 text-xs text-fg-muted">Cari nama, telepon, atau email pemasok.</p>
+    </div>
+    <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <form method="get" class="filter-form">
+        <input name="q" value="{{ search_query }}" placeholder="Cari pemasok..." class="form-field filter-form__search" aria-label="Cari pemasok">
+        <select name="status" class="form-field filter-form__select" aria-label="Saring status pemasok">
+          <option value="">Semua status</option>
+          <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Aktif</option>
+          <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Nonaktif</option>
+        </select>
+        <button class="btn-secondary" type="submit">Filter</button>
+      </form>
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="{% url 'material-list' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='boxes' size='h-4 w-4' %} Persediaan</a>
+        {% if can_manage %}<a href="{% url 'supplier-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah pemasok</a>{% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="mt-7">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Daftar pemasok</h2>
+    <p class="mt-1 text-xs text-fg-muted">Hanya pemasok aktif yang dapat dipilih pada draft pembelian baru.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Nama pemasok</th>
+          <th>Telepon</th>
+          <th>Email</th>
+          <th>Alamat</th>
+          <th>Status</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for supplier in suppliers %}
+          <tr>
+            <td class="font-semibold">{{ supplier.name }}</td>
+            <td>{{ supplier.phone|default:'—' }}</td>
+            <td>{{ supplier.email|default:'—' }}</td>
+            <td class="max-w-64 truncate text-fg-muted">{{ supplier.address|default:'—' }}</td>
+            <td>
+              {% if supplier.is_active %}
+                <span class="rounded-full bg-success-soft px-2.5 py-1 text-[10px] font-semibold text-success">Aktif</span>
+              {% else %}
+                <span class="rounded-full bg-surface-muted px-2.5 py-1 text-[10px] font-semibold text-fg-muted">Nonaktif</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if can_manage %}
+                <a class="font-semibold text-primary hover:underline" href="{% url 'supplier-edit' supplier.id %}">Edit</a>
+              {% else %}
+                <span class="text-xs text-fg-subtle">—</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="py-12 text-center text-fg-subtle">Belum ada pemasok. Tambahkan pemasok untuk merapikan data pembelian bahan.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% include 'tenancy/partials/pagination.html' with page_obj=page_obj %}
+  </div>
+</section>
+
+<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-[11px] text-fg-subtle sm:flex-row">
+  <span>© {% now 'Y' %} Hifa · Manajemen budidaya jamur</span>
+  <span>{{ tenant.name }} · Pemasok</span>
+</footer>
+{% endblock %}

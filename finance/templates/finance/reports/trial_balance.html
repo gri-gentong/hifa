@@ -1,0 +1,106 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Neraca Saldo · Hifa{% endblock %}
+{% block content %}
+<div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+  <div>
+    <p class="text-xs text-fg-subtle">Keuangan · Laporan</p>
+    <h1 class="mt-1 text-2xl font-bold tracking-tight">Neraca Saldo</h1>
+    <p class="mt-1 text-sm text-fg-muted">Saldo seluruh akun posting yang sudah diposting per {{ as_of|date:'d M Y' }}.</p>
+  </div>
+  <div class="flex flex-wrap items-center gap-2">
+    <a href="{% url 'finance-dashboard' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='chevron-left' size='h-4 w-4' %} Dashboard</a>
+    <a href="{% url 'finance-report-ledger' %}" class="btn-secondary">Buku besar</a>
+  </div>
+</div>
+
+<section class="rounded-2xl border border-primary-line bg-primary-soft/70 p-4 dark:bg-primary-soft/10">
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div class="min-w-0">
+      <h2 class="text-sm font-semibold">Periode laporan</h2>
+      <p class="mt-1 text-xs text-fg-muted">Pilih tanggal posisi laporan.</p>
+    </div>
+    <form method="get" class="filter-form">
+      <input type="date" name="as_of" value="{{ as_of|date:'Y-m-d' }}" class="form-field" aria-label="Posisi per tanggal">
+      <button type="submit" class="btn-secondary">Tampilkan</button>
+    </form>
+  </div>
+</section>
+
+<section class="mt-6 grid gap-4 sm:grid-cols-3">
+  <article class="metric-card">
+    <p class="text-xs font-medium text-fg-muted">Total saldo debit</p>
+    <p class="mt-3 text-xl font-bold tracking-tight">{{ report.total_debit|rupiah }}</p>
+    <p class="mt-1 text-[11px] text-fg-subtle">Akun dengan saldo debit</p>
+  </article>
+  <article class="metric-card">
+    <p class="text-xs font-medium text-fg-muted">Total saldo kredit</p>
+    <p class="mt-3 text-xl font-bold tracking-tight">{{ report.total_credit|rupiah }}</p>
+    <p class="mt-1 text-[11px] text-fg-subtle">Akun dengan saldo kredit</p>
+  </article>
+  <article class="metric-card">
+    <p class="text-xs font-medium text-fg-muted">Keseimbangan</p>
+    <p class="mt-3">
+      {% if report.is_balanced %}
+        <span class="rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-success">Seimbang</span>
+      {% else %}
+        <span class="rounded-full bg-danger-soft px-2.5 py-1 text-xs font-semibold text-danger">Tidak seimbang</span>
+      {% endif %}
+    </p>
+    <p class="mt-2 text-[11px] text-fg-subtle">Total debit harus sama dengan total kredit</p>
+  </article>
+</section>
+
+<section class="mt-6">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Rincian saldo per akun</h2>
+    <p class="mt-1 text-xs text-fg-muted">Saldo akhir dihitung dari saldo awal ditambah mutasi periode sampai tanggal laporan.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Kode</th>
+          <th>Akun</th>
+          <th class="text-right">Saldo awal</th>
+          <th class="text-right">Mutasi debit</th>
+          <th class="text-right">Mutasi kredit</th>
+          <th class="text-right">Saldo debit</th>
+          <th class="text-right">Saldo kredit</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in report.rows %}
+          <tr>
+            <td class="font-mono text-xs font-semibold">{{ row.account.code }}</td>
+            <td class="font-semibold">{{ row.account.name }}</td>
+            <td class="text-right">{{ row.opening|rupiah }}</td>
+            <td class="text-right">{{ row.debit|rupiah }}</td>
+            <td class="text-right">{{ row.credit|rupiah }}</td>
+            <td class="text-right font-semibold">{{ row.debit_balance|rupiah }}</td>
+            <td class="text-right font-semibold">{{ row.credit_balance|rupiah }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="7" class="py-12 text-center text-fg-subtle">Belum ada saldo akun pada tanggal ini. Posting jurnal atau saldo awal terlebih dahulu.</td></tr>
+        {% endfor %}
+      </tbody>
+      {% if report.rows %}
+      <tfoot>
+        <tr class="font-semibold">
+          <td colspan="3">Total saldo</td>
+          <td></td>
+          <td></td>
+          <td class="text-right">{{ report.total_debit|rupiah }}</td>
+          <td class="text-right">{{ report.total_credit|rupiah }}</td>
+        </tr>
+      </tfoot>
+      {% endif %}
+    </table>
+  </div>
+</section>
+
+<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-[11px] text-fg-subtle sm:flex-row">
+  <span>© {% now 'Y' %} Hifa · Manajemen budidaya jamur</span>
+  <span>{{ tenant.name }} · Neraca saldo per {{ as_of|date:'d M Y' }}</span>
+</footer>
+{% endblock %}

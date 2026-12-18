@@ -6,6 +6,7 @@ Diperbarui: 2026-12-18.
 
 **Tahap 1 — UI modul identitas & tenant (selesai).**
 **Tambahan — Theme engine UI (selesai).**
+**Tahap 2 — UI inventori & keuangan inti (selesai).**
 
 Fondasi Tahap 0 tetap tersedia:
 
@@ -20,7 +21,7 @@ Fondasi Tahap 0 tetap tersedia:
 - Endpoint fondasi: `/health/`, `/api/v1/health/`, `/api/v1/auth/token/`
   (obtain/refresh/verify/revoke), `/api/v1/schema/`, `/api/v1/docs/`.
 - Tailwind CSS v4 via npm + vendor HTMX/Alpine/cleave-zen.
-- pytest-django + ruff; 75 tes Python + 13 tes Node engine tema; CI workflow; compose PostgreSQL + Redis.
+- pytest-django + ruff; 102 tes Python + 13 tes Node engine tema; CI workflow; compose PostgreSQL + Redis.
 
 Yang ditambahkan pada Tahap 1:
 
@@ -67,13 +68,48 @@ Yang ditambahkan pada Theme engine UI (lihat `docs/TEMA-UI.md`):
 - Tes unit Node untuk engine (`npm run test:theme`) + tes Django halaman Theme
   Studio; langkah tes tema ditambahkan ke CI.
 
+Yang ditambahkan pada Tahap 2:
+
+- Shared: `core/material_costing.py` (perhitungan stok rata-rata tertimbang
+  murni + tes), `tenancy/access.py` (guard peran/akses tenant), dan
+  `tenancy/form_fields.py` (input angka Indonesia `AngkaDecimalField` /
+  `AngkaInput` berbasis `core/angka.py`).
+- Inventori (feature `stock-material`): model `UnitOfMeasure`, `Material`,
+  `MaterialBalance`, `MaterialMovement` (append-only), `Supplier`,
+  `MaterialPurchase`, `MaterialPurchaseLine`, `MaterialPurchasePayment`
+  (append-only); layanan stok rata-rata tertimbang, draft pembelian, penerimaan
+  barang, alokasi biaya tambahan, pembayaran utang tunai/kredit; UI daftar
+  material + filter stok, form material/mutasi/pemasok/pembelian dalam modal,
+  detail pembelian dengan aksi terima, bayar, dan hapus draft; hook jurnal
+  keuangan opsional dan error posting yang rollback atomik.
+- Keuangan inti (feature `finance`): model COA, `AccountMapping`,
+  `FinanceSetting`, `AccountingPeriod`, `JournalEntry`/`JournalLine`
+  (append-only saat posted), `OpeningBalanceBatch`/`OpeningBalanceLine`, dan
+  `FinanceAuditLog`; `ensure_ledger` idempoten menyiapkan 38 akun default,
+  23 mapping, dan 12 periode; alur jurnal manual draft → posting owner →
+  pembalikan, periode tutup buku, workflow saldo awal
+  draft → setujui → posting → kunci; laporan Neraca Saldo, Laba Rugi, Neraca,
+  dan Buku Besar; pembatasan owner untuk edit COA, posting, pembalikan, dan
+  saldo awal; peran manager/admin/owner dapat membuat jurnal.
+- Integrasi inventori → keuangan: `finance/posting.py` membuat jurnal pembelian,
+  pembayaran pembelian, dan pemakaian bahan secara otomatis saat fitur
+  keuangan aktif, atau dilewati tanpa menggagalkan transaksi stok saat fitur
+  nonaktif; jurnal otomatis memakai mapping akun tenant.
+- Navigasi workspace menampilkan tautan cepat inventori/keuangan sesuai feature
+  aktif, dashboard tenant menampilkan pintasan modul, dan helper querystring
+  mempertahankan filter paginasi.
+- UI mengikuti konvensi Hifa: panel `.filter-form`, tabel `.table-wrap` responsif,
+  toast token-based, modal `mp-form-dialog`, input angka `data-angka` +
+  `window.Angka`, repeater baris pembelian di `static/js/app.js`; halaman
+  inventori/keuangan lolos audit Playwright 390px tanpa overflow horizontal.
+
 ## Tahap berikutnya
 
 Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
 
 1. ~~Modul identitas & tenant melalui UI~~ (selesai).
 2. ~~Theme engine UI~~ (selesai — rincian di `docs/TEMA-UI.md`).
-3. Modul inventori & keuangan inti.
+3. ~~Modul inventori & keuangan inti~~ (selesai).
 4. Modul produksi, penjualan, portal, platform admin lanjutan.
 5. Modul `reporting`: laporan HPP, rekap produksi/panen/penjualan, ekspor PDF/Excel.
 6. Modul `hr`: pekerja, absensi BYOD, koreksi, kasbon, payroll (PPh 21/BPJS opsional).

@@ -9,8 +9,27 @@ from .services import feature_enabled, nav_cache_key
 # Peta fitur katalog ke nama route yang sudah tersedia pada tahap berjalan.
 NAV_ROUTE_MAP = {
     "dashboard": "dashboard",
+    "stock-material": "material-list",
+    "finance": "finance-dashboard",
     "audit-trail": "audit-trail",
 }
+
+# Pemetaan prefix nama route ke fitur induk agar menu tetap aktif di subhalaman.
+NAV_ACTIVE_PREFIXES = {
+    "dashboard": ("dashboard",),
+    "stock-material": ("material-", "supplier-"),
+    "finance": ("finance-",),
+    "audit-trail": ("audit-trail",),
+}
+
+
+def active_feature_code(request):
+    match = getattr(request, "resolver_match", None)
+    url_name = getattr(match, "url_name", "") or ""
+    for feature_code, prefixes in NAV_ACTIVE_PREFIXES.items():
+        if any(url_name == prefix or url_name.startswith(prefix) for prefix in prefixes):
+            return feature_code
+    return ""
 
 
 def get_nav_features(user_id, tenant):
@@ -51,6 +70,7 @@ def shell_context(request):
             "tenant_memberships": [],
             "nav_features": [],
             "audit_trail_available": False,
+            "active_feature_code": "",
             "STATIC_VERSION": settings.STATIC_VERSION,
         }
     memberships = list(
@@ -75,5 +95,6 @@ def shell_context(request):
         "current_membership": current,
         "nav_features": get_nav_features(user.pk, tenant),
         "audit_trail_available": can_audit,
+        "active_feature_code": active_feature_code(request),
         "STATIC_VERSION": settings.STATIC_VERSION,
     }

@@ -59,7 +59,9 @@
       <p class="mt-1 text-xs text-fg-muted">Kelola anggota, keamanan akun, dan riwayat perubahan workspace.</p>
     </div>
     <div class="flex flex-wrap gap-2">
-      <a class="btn-primary" href="{% url 'member-list' %}">{% include 'tenancy/partials/icon.html' with name='users' size='h-4 w-4' %} Pengguna tenant</a>
+      {% if inventory_available %}<a class="btn-primary" href="{% url 'material-list' %}">{% include 'tenancy/partials/icon.html' with name='boxes' size='h-4 w-4' %} Persediaan bahan</a>{% endif %}
+      {% if finance_available %}<a class="btn-primary" href="{% url 'finance-dashboard' %}">{% include 'tenancy/partials/icon.html' with name='coins' size='h-4 w-4' %} Keuangan</a>{% endif %}
+      <a class="btn-secondary" href="{% url 'member-list' %}">{% include 'tenancy/partials/icon.html' with name='users' size='h-4 w-4' %} Pengguna tenant</a>
       {% if audit_trail_available %}<a class="btn-secondary" href="{% url 'audit-trail' %}">{% include 'tenancy/partials/icon.html' with name='receipt' size='h-4 w-4' %} Riwayat perubahan</a>{% endif %}
       <a class="btn-secondary" href="{% url 'password-change' %}">{% include 'tenancy/partials/icon.html' with name='settings' size='h-4 w-4' %} Ubah kata sandi</a>
     </div>

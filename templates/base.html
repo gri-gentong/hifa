@@ -49,8 +49,8 @@
             </div>
           </div>
         {% elif item.url_name %}
-          <a href="{% url item.url_name %}" class="nav-link {% if request.resolver_match.url_name == item.url_name %}nav-active{% endif %}" {% if request.resolver_match.url_name == item.url_name %}aria-current="page"{% endif %}>
-            <span class="nav-icon">{% if item.feature.code == 'dashboard' %}{% include 'tenancy/partials/icon.html' with name='home' %}{% elif item.feature.code == 'audit-trail' %}{% include 'tenancy/partials/icon.html' with name='receipt' %}{% else %}{% include 'tenancy/partials/icon.html' with name='sparkles' %}{% endif %}</span>
+          <a href="{% url item.url_name %}" class="nav-link {% if active_feature_code == item.feature.code %}nav-active{% endif %}" {% if active_feature_code == item.feature.code %}aria-current="page"{% endif %}>
+            <span class="nav-icon">{% if item.feature.code == 'dashboard' %}{% include 'tenancy/partials/icon.html' with name='home' %}{% elif item.feature.code == 'stock-material' %}{% include 'tenancy/partials/icon.html' with name='boxes' %}{% elif item.feature.code == 'finance' %}{% include 'tenancy/partials/icon.html' with name='coins' %}{% elif item.feature.code == 'audit-trail' %}{% include 'tenancy/partials/icon.html' with name='receipt' %}{% else %}{% include 'tenancy/partials/icon.html' with name='sparkles' %}{% endif %}</span>
             <span class="sidebar-label">{{ item.feature.name }}</span>
           </a>
         {% endif %}

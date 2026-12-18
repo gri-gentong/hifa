@@ -449,6 +449,8 @@ def dashboard(request):
             "active_member_count": active_members,
             "audit_total": audit_total,
             "plan_feature_count": feature_total,
+            "inventory_available": feature_enabled(tenant, "stock-material"),
+            "finance_available": feature_enabled(tenant, "finance"),
         },
     )
 
