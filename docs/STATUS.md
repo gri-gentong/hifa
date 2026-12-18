@@ -136,7 +136,7 @@ Yang ditambahkan pada fitur impor dan ekspor Excel persediaan bahan
 - Halaman `/inventory/material/impor/` mengikuti konvensi CTA Hifa: ringkasan
   metrik, badge status baris, filter baris error, dialog konfirmasi, tombol
   ekspor/impor di halaman bahan; ikon `upload`/`download`/`file-spreadsheet`
-  ditambahkan; `STATIC_VERSION` dinaikkan ke `0.1.6`.
+  ditambahkan; `STATIC_VERSION` dinaikkan ke `0.1.7`.
 - Audit Playwright 390px untuk halaman bahan dan impor (kosong, error, valid,
   dialog konfirmasi, hasil impor, riwayat) lolos tanpa overflow horizontal.
 

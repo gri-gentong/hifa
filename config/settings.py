@@ -176,7 +176,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
-STATIC_VERSION = env("STATIC_VERSION", "0.1.6")
+STATIC_VERSION = env("STATIC_VERSION", "0.1.7")
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Berkas unggahan pengguna tidak dilayani langsung oleh Django di produksi;
