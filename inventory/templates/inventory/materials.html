@@ -14,7 +14,7 @@
 
 <div class="page-actions">
   <div class="page-actions__group page-actions__group--end">
-    <a href="{% url 'material-export' %}{% if search_query or stock_filter %}?{% if search_query %}q={{ search_query|urlencode }}{% if stock_filter %}&amp;{% endif %}{% endif %}{% if stock_filter %}stock={{ stock_filter|urlencode }}{% endif %}{% endif %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='download' size='h-4 w-4' %} Ekspor Excel</a>
+    <a href="{% url 'material-export' %}{{ export_query }}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='download' size='h-4 w-4' %} Ekspor Excel</a>
     {% if can_manage %}
       <a href="{% url 'material-import' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='upload' size='h-4 w-4' %} Impor Excel</a>
       <a href="{% url 'material-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah material</a>
@@ -47,8 +47,20 @@
       <option value="">Semua stok</option>
       <option value="low" {% if stock_filter == 'low' %}selected{% endif %}>Perlu restock</option>
     </select>
+    <select name="penggunaan" class="form-field filter-form__select" aria-label="Saring penggunaan">
+      <option value="">Semua penggunaan</option>
+      {% for value, label in usage_choices %}
+        <option value="{{ value }}" {% if usage_filter == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select name="fase" class="form-field filter-form__select" aria-label="Saring fase produksi">
+      <option value="">Semua fase</option>
+      {% for value, label in phase_choices %}
+        <option value="{{ value }}" {% if phase_filter == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
     <button class="btn-secondary" type="submit">Terapkan</button>
-    {% if search_query or stock_filter %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+    {% if search_query or stock_filter or usage_filter or phase_filter %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
   </form>
 </section>
 
@@ -63,6 +75,7 @@
         <tr>
           <th>Nama material</th>
           <th>Kategori</th>
+          <th>Penggunaan / fase</th>
           <th>Stok tersedia</th>
           <th>Stok minimum</th>
           <th>Harga/unit</th>
@@ -75,6 +88,10 @@
           <tr>
             <td class="font-semibold">{{ item.name }}</td>
             <td>{{ item.get_kind_display }}</td>
+            <td>
+              <div class="font-semibold">{{ item.get_usage_display }}</div>
+              <div class="text-[11px] text-fg-subtle">{{ item.get_production_phase_display }}</div>
+            </td>
             <td class="font-semibold">{{ item.current_stock|angka_ringkas }} {{ item.unit.code }}</td>
             <td>{{ item.minimum_stock|angka_ringkas }} {{ item.unit.code }}</td>
             <td>{{ item.unit_price|rupiah }}</td>
@@ -95,7 +112,7 @@
           </tr>
         {% empty %}
           <tr>
-            <td colspan="7" class="p-0">
+            <td colspan="8" class="p-0">
               {% include 'tenancy/partials/empty_state.html' with title='Belum ada material' description='Tambahkan material pertama atau impor data bahan dari Excel untuk mulai mencatat persediaan.' %}
             </td>
           </tr>
@@ -115,6 +132,8 @@
     <form method="get" class="filter-form">
       {% if search_query %}<input type="hidden" name="q" value="{{ search_query }}">{% endif %}
       {% if stock_filter %}<input type="hidden" name="stock" value="{{ stock_filter }}">{% endif %}
+      {% if usage_filter %}<input type="hidden" name="penggunaan" value="{{ usage_filter }}">{% endif %}
+      {% if phase_filter %}<input type="hidden" name="fase" value="{{ phase_filter }}">{% endif %}
       <select name="movement_kind" class="form-field filter-form__select" aria-label="Saring jenis mutasi">
         <option value="">Semua mutasi</option>
         {% for value, label in movement_kind_choices %}
@@ -122,7 +141,7 @@
         {% endfor %}
       </select>
       <button class="btn-secondary" type="submit">Terapkan</button>
-      {% if movement_kind %}<a href="{{ request.path }}{% if search_query or stock_filter %}?q={{ search_query|urlencode }}{% if stock_filter %}&amp;stock={{ stock_filter }}{% endif %}{% endif %}" class="btn-ghost">Reset</a>{% endif %}
+      {% if movement_kind %}<a href="{{ request.path }}{% if search_query or stock_filter or usage_filter or phase_filter %}?{% if search_query %}q={{ search_query|urlencode }}{% if stock_filter or usage_filter or phase_filter %}&amp;{% endif %}{% endif %}{% if stock_filter %}stock={{ stock_filter|urlencode }}{% if usage_filter or phase_filter %}&amp;{% endif %}{% endif %}{% if usage_filter %}penggunaan={{ usage_filter|urlencode }}{% if phase_filter %}&amp;{% endif %}{% endif %}{% if phase_filter %}fase={{ phase_filter|urlencode }}{% endif %}{% endif %}" class="btn-ghost">Reset</a>{% endif %}
     </form>
   </div>
   <div class="table-wrap">

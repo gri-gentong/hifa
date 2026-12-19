@@ -10,7 +10,7 @@
   <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
     <div>
       <h2 class="text-base font-bold">1. Unduh template</h2>
-      <p class="mt-1 max-w-2xl text-xs text-fg-muted">Template memuat kategori, satuan aktif tenant, dan dropdown validasi. Stok awal dicatat sebagai mutasi saldo awal dan otomatis membuat jurnal bila modul keuangan aktif.</p>
+      <p class="mt-1 max-w-2xl text-xs text-fg-muted">Template memuat kategori, penggunaan (Baglog/Bibit/Keduanya), fase produksi, satuan aktif tenant, dan dropdown validasi. Stok awal dicatat sebagai mutasi saldo awal dan otomatis membuat jurnal bila modul keuangan aktif.</p>
     </div>
     <a href="{% url 'material-import-template' %}" class="btn-secondary self-start sm:self-auto">{% include 'tenancy/partials/icon.html' with name='download' size='h-4 w-4' %} Unduh template .xlsx</a>
   </div>
@@ -80,6 +80,8 @@
           <th>Baris</th>
           <th>Nama material</th>
           <th>Kategori</th>
+          <th>Penggunaan</th>
+          <th>Fase produksi</th>
           <th>Satuan</th>
           <th>Stok minimum</th>
           <th>Harga/unit</th>
@@ -95,6 +97,8 @@
             <td>{{ row.row_number }}</td>
             <td class="font-semibold">{{ row.name|default:'—' }}</td>
             <td>{{ row.kind_label|default:'—' }}</td>
+            <td>{{ row.usage_label|default:'—' }}</td>
+            <td>{{ row.production_phase_label|default:'—' }}</td>
             <td>{{ row.unit_label|default:'—' }}</td>
             <td>{{ row.minimum_stock|angka_ringkas }}</td>
             <td>{{ row.unit_price|rupiah }}</td>

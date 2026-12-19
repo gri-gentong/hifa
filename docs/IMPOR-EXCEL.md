@@ -37,10 +37,10 @@ atomik, unduh laporan error, ekspor daftar bahan sesuai filter, dan riwayat impo
 Sheet:
 
 - **Bahan** — kolom wajib (nama harus sama persis):
-  `Nama Material`, `Kategori`, `Satuan`, `Stok Minimum`, `Harga per Unit`,
-  `Stok Awal`, `Material Aktif`.
-- **Referensi** — label kategori, kode satuan aktif tenant, dan nilai aktif
-  (`Ya`/`Tidak`), dipakai sebagai sumber dropdown.
+  `Nama Material`, `Kategori`, `Penggunaan`, `Fase Produksi`, `Satuan`,
+  `Stok Minimum`, `Harga per Unit`, `Stok Awal`, `Material Aktif`.
+- **Referensi** — label kategori, penggunaan, fase produksi, kode satuan aktif
+  tenant, dan nilai aktif (`Ya`/`Tidak`), dipakai sebagai sumber dropdown.
 - **Petunjuk** — ringkasan aturan pengisian.
 
 Workbook memakai header berwarna, freeze panes `A2`, autofilter, lebar kolom,
@@ -50,7 +50,8 @@ dan data validation dropdown (defined name API openpyxl 3.1).
 
 - File harus `.xlsx`, maksimal 5 MB, maksimal 1.000 baris data (baris kosong
   dilewati).
-- Header harus persis sesuai template; sheet `Bahan` dicari lebih dulu.
+- Header harus persis sesuai template; sheet `Bahan` dicari lebih dulu. Template
+lama tanpa kolom Penggunaan/Fase Produksi ditolak dan perlu diunduh ulang.
 - Nama wajib, maksimal 120 karakter, unik per tenant dan unik di dalam file
   (case-insensitive). Nama duplikat ditandai pada baris terkait.
 - Kategori menerima label (`Bahan baku`, `Kemasan`, `Bahan pendukung`,
@@ -59,6 +60,11 @@ dan data validation dropdown (defined name API openpyxl 3.1).
   (`kg`, `g`, `l`, `ml`, `pcs`, `karung`, `meter`) dapat dipratinjau sebelum
   tenant pernah membuka menu persediaan; baris satuan baru dibuat saat
   konfirmasi, bukan saat pratinjau.
+- **Penggunaan** (`Baglog`, `Bibit`, `Keduanya`) dan **Fase Produksi**
+  (`Mixing`, `Logging`, `Sterilisasi`, `Inokulasi`, `Semua Fase`) menandai
+  modul dan tahap Produksi Baglog yang memakai bahan; dipakai untuk menyaring
+  pilihan bahan di tahap produksi. Nilai kosong dianggap `Baglog` dan
+  `Semua Fase`.
 - `Stok Minimum`, `Harga per Unit`, `Stok Awal` menerima angka Excel maupun
   format Indonesia (`1.234,5`, `10.000`, `0,5`) dan harus `>= 0`. Batas digit
   mengikuti field model: stok 15 digit/4 desimal, harga 19 digit/4 desimal.
@@ -75,9 +81,9 @@ dan data validation dropdown (defined name API openpyxl 3.1).
 
 ### Perbarui yang sudah ada & tambah baru (upsert)
 
-- Nama yang sudah ada diperbarui: kategori, stok minimum, harga acuan, status
-  aktif, dan satuan (satuan hanya boleh diganti bila bahan belum memiliki mutasi
-  stok dan saldo nol).
+- Nama yang sudah ada diperbarui: kategori, penggunaan, fase produksi, stok
+  minimum, harga acuan, status aktif, dan satuan (satuan hanya boleh diganti
+  bila bahan belum memiliki mutasi stok dan saldo nol).
 - Stok awal untuk bahan lama ditolak dan diarahkan ke menu Mutasi.
 - Nama baru dibuat seperti mode tambah.
 
@@ -100,10 +106,12 @@ nilai yang diawali `=`, `+`, `-`, `@`, tab, atau carriage return.
 
 - Tombol **Ekspor Excel** di halaman Persediaan Bahan mengunduh
   `persediaan-bahan-YYYYMMDD.xlsx`.
-- Kolom laporan: `Nama Material`, `Kategori`, `Satuan`, `Stok Minimum`,
-  `Harga per Unit`, `Stok Tersedia`, `Nilai Persediaan`, `Material Aktif`.
-- Ekspor menghormati filter aktif `q` (pencarian nama) dan `stock=low`
-  (perlu restock); tautan ekspor di halaman mempertahankan query tersebut.
+- Kolom laporan: `Nama Material`, `Kategori`, `Penggunaan`, `Fase Produksi`,
+  `Satuan`, `Stok Minimum`, `Harga per Unit`, `Stok Tersedia`,
+  `Nilai Persediaan`, `Material Aktif`.
+- Ekspor menghormati filter aktif `q` (pencarian nama), `stock=low` (perlu
+  restock), `penggunaan`, dan `fase`; tautan ekspor di halaman mempertahankan
+  query tersebut.
 - Sel teks disanitasi terhadap formula injection.
 
 ## 8. Implementasi
@@ -114,7 +122,8 @@ nilai yang diawali `=`, `+`, `-`, `@`, tab, atau carriage return.
   token pratinjau (`django.core.signing`), konfirmasi atomik create/upsert,
   ekspor, laporan error.
 - `inventory/models.py` + migrasi `inventory/0002_materialimportbatch.py` —
-  model `MaterialImportBatch` untuk riwayat impor.
+  model `MaterialImportBatch` untuk riwayat impor; kolom `Material.usage` dan
+  `Material.production_phase` (migrasi `inventory/0003_material_usage_phase.py`).
 - `inventory/forms.py` — `MaterialImportForm` (file + mode).
 - `inventory/views.py` & `inventory/urls.py` — nama route:
   `material-import`, `material-import-template`, `material-import-confirm`,
@@ -128,10 +137,10 @@ nilai yang diawali `=`, `+`, `-`, `@`, tab, atau carriage return.
 
 - Tes layanan dan tampilan di `inventory/tests/test_material_excel.py`
   mencakup template/dropdown, pratinjau tanpa menulis data (termasuk preflight
-  buku besar), validasi lokal/desimal/batas, kedua mode impor, aturan satuan dan
-  stok awal, rollback atomik, token kedaluwarsa/tenant lain, ekspor + filter +
-  sanitasi formula, laporan error, riwayat 10 terakhir, hak akses, dan gating
-  fitur.
+  buku besar), validasi lokal/desimal/batas, validasi Penggunaan/Fase Produksi
+  dan nilai default, kedua mode impor, aturan satuan dan stok awal, rollback
+  atomik, token kedaluwarsa/tenant lain/token lama, ekspor + filter + sanitasi
+  formula, laporan error, riwayat 10 terakhir, hak akses, dan gating fitur.
 - Audit Playwright 390px untuk halaman bahan dan impor (kosong, pratinjau error,
   pratinjau valid, dialog konfirmasi, hasil impor, riwayat) lolos tanpa overflow
   horizontal.

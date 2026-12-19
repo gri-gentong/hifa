@@ -97,13 +97,23 @@ def test_template_dan_konvensi_halaman_impor(client, tenant, owner):
     sheet = workbook["Bahan"]
     assert [cell.value for cell in sheet[1]] == HEADERS
     assert sheet.freeze_panes == "A2"
-    assert len(sheet.data_validations.dataValidation) == 3
-    assert "KategoriMaterial" in workbook.defined_names
-    assert "SatuanAktif" in workbook.defined_names
+    assert len(sheet.data_validations.dataValidation) == 5
+    for name in (
+        "KategoriMaterial",
+        "PenggunaanMaterial",
+        "FaseProduksi",
+        "SatuanAktif",
+        "StatusAktif",
+    ):
+        assert name in workbook.defined_names
     reference_rows = list(workbook["Referensi"].iter_rows(min_row=2, values_only=True))
     assert "Bahan baku" in [row[0] for row in reference_rows]
-    assert "kg" in [row[1] for row in reference_rows]
-    assert "Ya" in [row[2] for row in reference_rows]
+    assert {"Baglog", "Bibit", "Keduanya"} <= {row[1] for row in reference_rows}
+    assert {"Mixing", "Logging", "Sterilisasi", "Inokulasi", "Semua Fase"} <= {
+        row[2] for row in reference_rows
+    }
+    assert "kg" in [row[3] for row in reference_rows]
+    assert "Ya" in [row[4] for row in reference_rows]
 
 
 def test_pratinjau_dan_konfirmasi_membuat_bahan_saldo_awal_dan_jurnal(
@@ -113,8 +123,8 @@ def test_pratinjau_dan_konfirmasi_membuat_bahan_saldo_awal_dan_jurnal(
     response = _preview(
         client,
         [
-            ["Serbuk Kayu", "Bahan baku", "kg", "2", "5.000", "100", "Ya"],
-            ["Bekatul", "Bahan baku", "kg", 0, 2500, 0, "Tidak"],
+            ["Serbuk Kayu", "Bahan baku", "Baglog", "Semua Fase", "kg", "2", "5.000", "100", "Ya"],
+            ["Bekatul", "Bahan baku", "Baglog", "Semua Fase", "kg", 0, 2500, 0, "Tidak"],
         ],
     )
     assert response.status_code == 200
@@ -145,6 +155,8 @@ def test_pratinjau_dan_konfirmasi_membuat_bahan_saldo_awal_dan_jurnal(
     serbuk = Material.objects.get(tenant=tenant, name="Serbuk Kayu")
     assert serbuk.minimum_stock == Decimal("2")
     assert serbuk.unit_price == Decimal("5000")
+    assert serbuk.usage == Material.Usage.BAGLOG
+    assert serbuk.production_phase == Material.ProductionPhase.ALL
     assert serbuk.current_stock == Decimal("100")
     assert serbuk.balance.inventory_value == Decimal("500000")
     movement = MaterialMovement.objects.get(tenant=tenant, material=serbuk)
@@ -180,12 +192,12 @@ def test_pratinjau_menolak_baris_bermasalah_dan_konfirmasi_diblokir(
     response = _preview(
         client,
         [
-            ["Serbuk Kayu", "Bahan baku", "kg", 1, 1000, 0, "Ya"],
-            ["Valid Baru", "Bahan baku", "kg", 1, 1000, 0, "Ya"],
+            ["Serbuk Kayu", "Bahan baku", "Baglog", "Semua Fase", "kg", 1, 1000, 0, "Ya"],
+            ["Valid Baru", "Bahan baku", "Baglog", "Semua Fase", "kg", 1, 1000, 0, "Ya"],
             ["Satuan Salah", "Bahan baku", "tidak-ada", 1, 1000, 0, "Ya"],
-            ["Angka Salah", "Bahan baku", "kg", "-5", "abc", 0, "Ya"],
-            ["Duplikat", "Bahan baku", "kg", 1, 1000, 0, "Ya"],
-            ["Duplikat", "Bahan baku", "kg", 2, 2000, 0, "Ya"],
+            ["Angka Salah", "Bahan baku", "Baglog", "Semua Fase", "kg", "-5", "abc", 0, "Ya"],
+            ["Duplikat", "Bahan baku", "Baglog", "Semua Fase", "kg", 1, 1000, 0, "Ya"],
+            ["Duplikat", "Bahan baku", "Baglog", "Semua Fase", "kg", 2, 2000, 0, "Ya"],
         ],
     )
     assert response.status_code == 200
@@ -246,8 +258,8 @@ def test_mode_perbarui_bahan_lama_dan_aturan_stok_satuan(client, tenant, owner):
     response = _preview(
         client,
         [
-            ["Serbuk Kayu", "Kemasan", "kg", "3", "2.500", 0, "Tidak"],
-            ["Kapur", "Bahan pendukung", "kg", 1, 500, 5, "Ya"],
+            ["Serbuk Kayu", "Kemasan", "Baglog", "Logging", "kg", "3", "2.500", 0, "Tidak"],
+            ["Kapur", "Bahan pendukung", "Keduanya", "Semua Fase", "kg", 1, 500, 5, "Ya"],
         ],
         mode="upsert",
     )
@@ -261,11 +273,15 @@ def test_mode_perbarui_bahan_lama_dan_aturan_stok_satuan(client, tenant, owner):
     assert confirm.status_code == 302
     existing.refresh_from_db()
     assert existing.kind == Material.Kind.PACKAGING
+    assert existing.usage == Material.Usage.BAGLOG
+    assert existing.production_phase == Material.ProductionPhase.LOGGING
     assert existing.minimum_stock == Decimal("3")
     assert existing.unit_price == Decimal("2500")
     assert existing.is_active is False
     assert existing.current_stock == Decimal("0")
     kapur = Material.objects.get(tenant=tenant, name="Kapur")
+    assert kapur.usage == Material.Usage.BOTH
+    assert kapur.production_phase == Material.ProductionPhase.ALL
     assert kapur.current_stock == Decimal("5")
     batch = MaterialImportBatch.objects.get(tenant=tenant)
     assert batch.mode == MaterialImportBatch.Mode.UPSERT
@@ -275,7 +291,7 @@ def test_mode_perbarui_bahan_lama_dan_aturan_stok_satuan(client, tenant, owner):
     # Stok awal untuk bahan lama ditolak.
     opening_existing = _preview(
         client,
-        [["Serbuk Kayu", "Kemasan", "kg", 3, 2500, 1, "Tidak"]],
+        [["Serbuk Kayu", "Kemasan", "Baglog", "Logging", "kg", 3, 2500, 1, "Tidak"]],
         mode="upsert",
     )
     assert (
@@ -294,7 +310,7 @@ def test_mode_perbarui_bahan_lama_dan_aturan_stok_satuan(client, tenant, owner):
     )
     unit_change = _preview(
         client,
-        [["Serbuk Kayu", "Kemasan", "pcs", 3, 2500, 0, "Ya"]],
+        [["Serbuk Kayu", "Kemasan", "Baglog", "Logging", "pcs", 3, 2500, 0, "Ya"]],
         mode="upsert",
     )
     assert (
@@ -310,6 +326,10 @@ def test_token_pratinjau_kedaluwarsa_atau_bukan_milik_tenant(client, tenant, own
         "name": "Bahan Token",
         "kind": "raw",
         "kind_label": "Bahan baku",
+        "usage": "baglog",
+        "usage_label": "Baglog",
+        "production_phase": "all",
+        "production_phase_label": "Semua Fase",
         "unit_id": ensure_default_units(tenant)["kg"].pk,
         "unit_label": "kg",
         "minimum_stock": "0",
@@ -384,9 +404,11 @@ def test_ekspor_excel_filter_dan_laporan_error_aman_formula(client, tenant, owne
         for row in sheet.iter_rows(min_row=2, values_only=True)
         if row[0] == "Serbuk Gergaji"
     )
-    assert serbuk_row[5] == 10
-    assert serbuk_row[6] == 50000
-    assert serbuk_row[7] == "Ya"
+    assert serbuk_row[7] == 10
+    assert serbuk_row[8] == 50000
+    assert serbuk_row[9] == "Ya"
+    assert serbuk_row[2] == "Baglog"
+    assert serbuk_row[3] == "Semua Fase"
 
     filtered = client.get(reverse("material-export"), {"q": "Serbuk"})
     filtered_sheet = load_workbook(BytesIO(filtered.content)).active
@@ -404,8 +426,8 @@ def test_ekspor_excel_filter_dan_laporan_error_aman_formula(client, tenant, owne
     preview = _preview(
         client,
         [
-            ["Serbuk Gergaji", "Bahan baku", "kg", 1, 1000, 0, "Ya"],
-            ["=2+2", "Bahan baku", "kg", 0, 0, 0, "Ya"],
+            ["Serbuk Gergaji", "Bahan baku", "Baglog", "Semua Fase", "kg", 1, 1000, 0, "Ya"],
+            ["=2+2", "Bahan baku", "Baglog", "Semua Fase", "kg", 0, 0, 0, "Ya"],
         ],
     )
     assert preview.status_code == 200
@@ -418,10 +440,10 @@ def test_ekspor_excel_filter_dan_laporan_error_aman_formula(client, tenant, owne
     report_rows = list(report_sheet.iter_rows(min_row=2, values_only=True))
     assert report_rows[0][0] == 2
     assert report_rows[0][1] == "Serbuk Gergaji"
-    assert report_rows[0][8] == "Error"
-    assert "Nama material sudah ada di tenant ini." in report_rows[0][9]
+    assert report_rows[0][10] == "Error"
+    assert "Nama material sudah ada di tenant ini." in report_rows[0][11]
     assert report_rows[1][1] == "'=2+2"
-    assert report_rows[1][8] == "Baru"
+    assert report_rows[1][10] == "Baru"
 
 
 def test_hak_akses_feature_gating_dan_impor_tanpa_keuangan(
@@ -446,7 +468,7 @@ def test_hak_akses_feature_gating_dan_impor_tanpa_keuangan(
     cache.clear()
     response = _preview(
         client,
-        [["Bahan Tanpa Jurnal", "Bahan baku", "kg", 0, 1000, 5, "Ya"]],
+        [["Bahan Tanpa Jurnal", "Bahan baku", "Baglog", "Semua Fase", "kg", 0, 1000, 5, "Ya"]],
     )
     assert response.status_code == 200
     confirm = client.post(reverse("material-import-confirm"))
@@ -471,18 +493,20 @@ def test_format_angka_lokal_batas_dan_stok_awal_bahan_nonaktif(client, tenant, o
             [
                 "Bahan Desimal",
                 "bahan baku",
+                "Baglog",
+                "Semua Fase",
                 "KG",
                 "1.234,5",
                 "12.500,25",
                 "0,5",
                 "",
             ],
-            ["Nonaktif Berstok", "Bahan baku", "kg", 0, 1000, 1, "Tidak"],
-            ["Aktif Salah", "Bahan baku", "kg", 0, 1000, 0, "Mungkin"],
-            ["Angka Besar", "Bahan baku", "kg", "1" * 12, 0, 0, "Ya"],
-            ["Desimal Panjang", "Bahan baku", "kg", "1,12345", 0, 0, "Ya"],
-            ["Bool Salah", "Bahan baku", "kg", True, 0, 0, "Ya"],
-            [None, "Bahan baku", "kg", 0, 0, 0, "Ya"],
+            ["Nonaktif Berstok", "Bahan baku", "Baglog", "Semua Fase", "kg", 0, 1000, 1, "Tidak"],
+            ["Aktif Salah", "Bahan baku", "Baglog", "Semua Fase", "kg", 0, 1000, 0, "Mungkin"],
+            ["Angka Besar", "Bahan baku", "Baglog", "Semua Fase", "kg", "1" * 12, 0, 0, "Ya"],
+            ["Desimal Panjang", "Bahan baku", "Baglog", "Semua Fase", "kg", "1,12345", 0, 0, "Ya"],
+            ["Bool Salah", "Bahan baku", "Baglog", "Semua Fase", "kg", True, 0, 0, "Ya"],
+            [None, "Bahan baku", "Baglog", "Semua Fase", "kg", 0, 0, 0, "Ya"],
         ],
     )
     assert response.status_code == 200
@@ -500,7 +524,7 @@ def test_format_angka_lokal_batas_dan_stok_awal_bahan_nonaktif(client, tenant, o
     # Pastikan parsing angka lokal dan aktif default tersimpan saat hanya satu baris valid.
     ok = _preview(
         client,
-        [["Bahan Desimal", "bahan baku", "KG", "1.234,5", "12.500,25", "0,5", ""]],
+        [["Bahan Desimal", "bahan baku", "Baglog", "Semua Fase", "KG", "1.234,5", "12.500,25", "0,5", ""]],
     )
     assert "Impor 1 bahan" in ok.content.decode()
     confirm = client.post(reverse("material-import-confirm"))
@@ -519,7 +543,7 @@ def test_unit_boleh_diubah_di_mode_upsert_bila_belum_ada_mutasi(client, tenant, 
     ensure_default_units(tenant)
     response = _preview(
         client,
-        [["Bahan Lama", "Kemasan", "pcs", 2, 1000, 0, "Ya"]],
+        [["Bahan Lama", "Kemasan", "Baglog", "Logging", "pcs", 2, 1000, 0, "Ya"]],
         mode="upsert",
     )
     assert response.status_code == 200
@@ -538,8 +562,8 @@ def test_konfirmasi_atomik_rollback_semua_bila_satu_baris_gagal(tenant, owner):
     payload_rows = material_excel.preview_workbook(
         _upload(
             rows=[
-                ["Baris Pertama", "Bahan baku", "kg", 1, 1000, 0, "Ya"],
-                ["Baris Kedua", "Bahan baku", "kg", 1, 1000, 5, "Ya"],
+                ["Baris Pertama", "Bahan baku", "Baglog", "Semua Fase", "kg", 1, 1000, 0, "Ya"],
+                ["Baris Kedua", "Bahan baku", "Baglog", "Semua Fase", "kg", 1, 1000, 5, "Ya"],
             ]
         ),
         tenant,
@@ -568,7 +592,7 @@ def test_preflight_buku_besar_tidak_siap_menandai_baris_error(
         lambda *args, **kwargs: "Buku besar belum siap: COA rusak.",
     )
     response = _preview(
-        client, [["Bahan Gagal", "Bahan baku", "kg", 0, 1000, 2, "Ya"]]
+        client, [["Bahan Gagal", "Bahan baku", "Baglog", "Semua Fase", "kg", 0, 1000, 2, "Ya"]]
     )
     html = response.content.decode()
     assert "Buku besar belum siap: COA rusak." in html
@@ -582,7 +606,10 @@ def test_batas_seribu_baris_dan_sepuluh_riwayat_impor(client, tenant, owner):
     client.force_login(owner)
     too_many = _preview(
         client,
-        [[f"Bahan {index}", "Bahan baku", "kg", 0, 0, 0, "Ya"] for index in range(1001)],
+        [
+            [f"Bahan {index}", "Bahan baku", "Baglog", "Semua Fase", "kg", 0, 0, 0, "Ya"]
+            for index in range(1001)
+        ],
     )
     assert "File melebihi batas maksimal 1.000 baris data." in too_many.content.decode()
 
@@ -600,3 +627,96 @@ def test_batas_seribu_baris_dan_sepuluh_riwayat_impor(client, tenant, owner):
     assert "impor-02.xlsx" in html
     assert "impor-01.xlsx" not in html
     assert "impor-00.xlsx" not in html
+
+
+def test_penggunaan_dan_fase_produksi_divalidasi_serta_berdefault(
+    client, tenant, owner
+):
+    client.force_login(owner)
+    invalid = _preview(
+        client,
+        [
+            ["Penggunaan Salah", "Bahan baku", "lainnya", "Semua Fase", "kg", 0, 0, 0, "Ya"],
+            ["Fase Salah", "Bahan baku", "Baglog", "pengeringan", "kg", 0, 0, 0, "Ya"],
+        ],
+    )
+    html = invalid.content.decode()
+    assert "Penggunaan tidak dikenal" in html
+    assert "Fase Produksi tidak dikenal" in html
+    assert "Unduh laporan error" in html
+    assert Material.objects.filter(tenant=tenant).count() == 0
+
+    response = _preview(
+        client,
+        [
+            ["Bibit PDA", "Bahan baku", "Bibit", "Inokulasi", "kg", 0, 1000, 0, "Ya"],
+            ["Serbuk Default", "Bahan baku", "", "", "kg", 0, 1000, 0, "Ya"],
+            ["Kode Baku", "Bahan baku", "both", "sterilization", "kg", 0, 1000, 0, "Ya"],
+        ],
+    )
+    assert response.status_code == 200
+    assert "Impor 3 bahan" in response.content.decode()
+    confirm = client.post(reverse("material-import-confirm"))
+    assert confirm.status_code == 302
+    bibit = Material.objects.get(tenant=tenant, name="Bibit PDA")
+    assert bibit.usage == Material.Usage.BIBIT
+    assert bibit.production_phase == Material.ProductionPhase.INOCULATION
+    default = Material.objects.get(tenant=tenant, name="Serbuk Default")
+    assert default.usage == Material.Usage.BAGLOG
+    assert default.production_phase == Material.ProductionPhase.ALL
+    kode = Material.objects.get(tenant=tenant, name="Kode Baku")
+    assert kode.usage == Material.Usage.BOTH
+    assert kode.production_phase == Material.ProductionPhase.STERILIZATION
+
+
+def test_token_pratinjau_lama_tanpa_penggunaan_dan_fase_memakai_default(
+    tenant, owner
+):
+    unit = ensure_default_units(tenant)["kg"]
+    row = {
+        "row_number": 2,
+        "name": "Bahan Lama",
+        "kind": "raw",
+        "kind_label": "Bahan baku",
+        "unit_id": unit.pk,
+        "unit_code": "kg",
+        "unit_label": "kg",
+        "minimum_stock": "0",
+        "unit_price": "0",
+        "opening_qty": "0",
+        "is_active": True,
+        "action": "create",
+        "errors": [],
+    }
+    token = sign_preview([row], tenant, owner, "create", "lama.xlsx")
+    confirm_import(token, tenant, owner)
+    material = Material.objects.get(tenant=tenant, name="Bahan Lama")
+    assert material.usage == Material.Usage.BAGLOG
+    assert material.production_phase == Material.ProductionPhase.ALL
+
+
+def test_ekspor_menghormati_filter_penggunaan_dan_fase(client, tenant, owner):
+    client.force_login(owner)
+    ensure_default_units(tenant)
+    _material(tenant, "Serbuk Kayu")
+    _material(
+        tenant,
+        "Bibit F2",
+        usage=Material.Usage.BIBIT,
+        production_phase=Material.ProductionPhase.INOCULATION,
+    )
+    _material(
+        tenant,
+        "Air",
+        usage=Material.Usage.BOTH,
+        production_phase=Material.ProductionPhase.ALL,
+    )
+    response = client.get(
+        reverse("material-export"),
+        {"penggunaan": "bibit", "fase": "inoculation"},
+    )
+    assert response.status_code == 200
+    sheet = load_workbook(BytesIO(response.content)).active
+    assert [row[0] for row in sheet.iter_rows(min_row=2, values_only=True)] == [
+        "Bibit F2"
+    ]

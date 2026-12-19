@@ -50,6 +50,8 @@ def test_halaman_inventori_dan_modal(client, tenant, owner):
     assert 'data-open-on-load="true"' in html
     assert 'data-angka="qty"' in html
     assert 'data-angka="tarif"' in html
+    assert "Penggunaan" in html
+    assert "Fase produksi" in html
 
     response = client.get(reverse("supplier-list"))
     assert response.status_code == 200
@@ -66,6 +68,57 @@ def test_halaman_inventori_dan_modal(client, tenant, owner):
     assert "data-next-index" in html
 
 
+def test_filter_penggunaan_dan_fase_produksi_di_daftar_material(client, tenant, owner):
+    client.force_login(owner)
+    _material(
+        tenant,
+        "Sekam",
+        usage=Material.Usage.BAGLOG,
+        production_phase=Material.ProductionPhase.MIXING,
+    )
+    _material(
+        tenant,
+        "Bibit F1",
+        usage=Material.Usage.BIBIT,
+        production_phase=Material.ProductionPhase.INOCULATION,
+    )
+    _material(
+        tenant,
+        "Air",
+        usage=Material.Usage.BOTH,
+        production_phase=Material.ProductionPhase.ALL,
+    )
+
+    response = client.get(reverse("material-list"))
+    html = response.content.decode()
+    assert "Sekam" in html
+    assert "Bibit F1" in html
+    assert "Air" in html
+    assert "Mixing" in html
+    assert "Inokulasi" in html
+    assert "Semua Fase" in html
+
+    by_usage = client.get(reverse("material-list"), {"penggunaan": "bibit"})
+    html = by_usage.content.decode()
+    assert "Bibit F1" in html
+    assert "Sekam" not in html
+    assert "Air" not in html
+
+    by_phase = client.get(reverse("material-list"), {"fase": "mixing"})
+    html = by_phase.content.decode()
+    assert "Sekam" in html
+    assert "Bibit F1" not in html
+    assert "Air" not in html
+
+    filtered = client.get(
+        reverse("material-list"), {"penggunaan": "bibit", "fase": "inoculation"}
+    ).content.decode()
+    assert (
+        reverse("material-export") + "?penggunaan=bibit&amp;fase=inoculation"
+        in filtered
+    )
+
+
 def test_buat_material_pemasok_dan_pembelian_lewat_form(client, tenant, owner):
     client.force_login(owner)
     unit = _unit(tenant)
@@ -74,6 +127,8 @@ def test_buat_material_pemasok_dan_pembelian_lewat_form(client, tenant, owner):
         {
             "name": "Serbuk Gergaji",
             "kind": "raw",
+            "usage": "both",
+            "production_phase": "mixing",
             "unit": unit.pk,
             "minimum_stock": "1,5",
             "unit_price": "10.000",
@@ -85,6 +140,8 @@ def test_buat_material_pemasok_dan_pembelian_lewat_form(client, tenant, owner):
     material = Material.objects.get(tenant=tenant, name="Serbuk Gergaji")
     assert material.minimum_stock == Decimal("1.5")
     assert material.unit_price == Decimal("10000")
+    assert material.usage == Material.Usage.BOTH
+    assert material.production_phase == Material.ProductionPhase.MIXING
 
     # nama duplikat ditolak tanpa error 500
     response = client.post(
@@ -92,6 +149,8 @@ def test_buat_material_pemasok_dan_pembelian_lewat_form(client, tenant, owner):
         {
             "name": "serbuk gergaji",
             "kind": "raw",
+            "usage": "baglog",
+            "production_phase": "all",
             "unit": unit.pk,
             "minimum_stock": "0",
             "unit_price": "0",

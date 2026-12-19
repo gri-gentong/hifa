@@ -119,12 +119,30 @@ class MaterialForm(forms.ModelForm):
 
     class Meta:
         model = Material
-        fields = ["name", "kind", "unit", "minimum_stock", "unit_price", "is_active"]
+        fields = [
+            "name",
+            "kind",
+            "usage",
+            "production_phase",
+            "unit",
+            "minimum_stock",
+            "unit_price",
+            "is_active",
+        ]
         labels = {
             "name": "Nama material",
             "kind": "Kategori",
+            "usage": "Penggunaan",
+            "production_phase": "Fase produksi",
             "unit": "Satuan",
             "is_active": "Material aktif",
+        }
+        help_texts = {
+            "usage": "Baglog, Bibit, atau Keduanya untuk produksi.",
+            "production_phase": (
+                "Tahap Produksi Baglog yang memakai bahan ini; pilih Semua Fase bila "
+                "dipakai di lebih dari satu tahap."
+            ),
         }
 
     def __init__(self, *args, tenant=None, **kwargs):

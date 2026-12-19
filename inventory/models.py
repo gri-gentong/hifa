@@ -72,12 +72,33 @@ class Material(models.Model):
         ENERGY = "energy", "Energi/bahan bakar"
         OTHER = "other", "Lainnya"
 
+    class Usage(models.TextChoices):
+        BAGLOG = "baglog", "Baglog"
+        BIBIT = "bibit", "Bibit"
+        BOTH = "both", "Keduanya"
+
+    class ProductionPhase(models.TextChoices):
+        MIXING = "mixing", "Mixing"
+        LOGGING = "logging", "Logging"
+        STERILIZATION = "sterilization", "Sterilisasi"
+        INOCULATION = "inoculation", "Inokulasi"
+        ALL = "all", "Semua Fase"
+
     tenant = models.ForeignKey(
         "tenancy.Tenant", on_delete=models.CASCADE, related_name="materials"
     )
     name = models.CharField("nama material", max_length=120)
     kind = models.CharField(
         "kategori", max_length=16, choices=Kind.choices, default=Kind.RAW
+    )
+    usage = models.CharField(
+        "penggunaan", max_length=16, choices=Usage.choices, default=Usage.BAGLOG
+    )
+    production_phase = models.CharField(
+        "fase produksi",
+        max_length=20,
+        choices=ProductionPhase.choices,
+        default=ProductionPhase.ALL,
     )
     unit = models.ForeignKey(
         UnitOfMeasure, on_delete=models.PROTECT, related_name="materials", verbose_name="satuan"

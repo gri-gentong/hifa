@@ -31,6 +31,8 @@ from .services import DEFAULT_UNITS, ensure_default_units, post_material_movemen
 HEADERS = [
     "Nama Material",
     "Kategori",
+    "Penggunaan",
+    "Fase Produksi",
     "Satuan",
     "Stok Minimum",
     "Harga per Unit",
@@ -40,6 +42,8 @@ HEADERS = [
 EXPORT_HEADERS = [
     "Nama Material",
     "Kategori",
+    "Penggunaan",
+    "Fase Produksi",
     "Satuan",
     "Stok Minimum",
     "Harga per Unit",
@@ -156,6 +160,15 @@ def _parse_active(value):
     return _ACTIVE_LOOKUP.get(text)
 
 
+def _choice_lookup(choices):
+    """Peta kode dan label pilihan (case-insensitive) ke kode baku."""
+    lookup = {}
+    for code, label in choices:
+        lookup[code.casefold()] = code
+        lookup[label.casefold()] = code
+    return lookup
+
+
 def _excel_number(value):
     try:
         return Decimal(str(value if value not in (None, "") else "0"))
@@ -164,16 +177,18 @@ def _excel_number(value):
 
 
 def make_template(tenant):
-    """Buat template Excel berisi referensi kategori dan satuan aktif tenant."""
+    """Buat template Excel berisi referensi kategori, penggunaan, fase, dan satuan."""
     ensure_default_units(tenant)
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = TEMPLATE_SHEET
     append_styled_header(sheet, HEADERS)
-    set_column_widths(sheet, [32, 22, 14, 16, 18, 16, 16])
+    set_column_widths(sheet, [32, 22, 16, 18, 14, 16, 18, 16, 16])
     set_auto_filter(sheet, len(HEADERS), MAX_ROWS + 1)
 
     kinds = [label for _, label in Material.Kind.choices]
+    usages = [label for _, label in Material.Usage.choices]
+    phases = [label for _, label in Material.ProductionPhase.choices]
     units = list(
         UnitOfMeasure.objects.filter(tenant=tenant, is_active=True)
         .order_by("code", "id")
@@ -182,23 +197,30 @@ def make_template(tenant):
     active_values = ["Ya", "Tidak"]
 
     reference = workbook.create_sheet(REFERENCE_SHEET)
-    append_styled_header(reference, ["Kategori", "Satuan Aktif", "Material Aktif"])
-    set_column_widths(reference, [24, 18, 18])
-    max_len = max(len(kinds), len(units), len(active_values))
+    append_styled_header(
+        reference,
+        ["Kategori", "Penggunaan", "Fase Produksi", "Satuan Aktif", "Material Aktif"],
+    )
+    set_column_widths(reference, [24, 16, 18, 18, 18])
+    columns = (kinds, usages, phases, units, active_values)
+    max_len = max(len(values) for values in columns)
     for index in range(max_len):
         reference.append(
             [
-                sanitize_excel_text(kinds[index]) if index < len(kinds) else None,
-                sanitize_excel_text(units[index]) if index < len(units) else None,
-                active_values[index] if index < len(active_values) else None,
+                sanitize_excel_text(values[index])
+                if index < len(values)
+                else None
+                for values in columns
             ]
         )
-    set_auto_filter(reference, 3, max_len + 1)
+    set_auto_filter(reference, len(columns), max_len + 1)
 
     ranges = {
         "KategoriMaterial": ("A", len(kinds)),
-        "SatuanAktif": ("B", len(units)),
-        "StatusAktif": ("C", len(active_values)),
+        "PenggunaanMaterial": ("B", len(usages)),
+        "FaseProduksi": ("C", len(phases)),
+        "SatuanAktif": ("D", len(units)),
+        "StatusAktif": ("E", len(active_values)),
     }
     for name, (column, count) in ranges.items():
         if count:
@@ -208,8 +230,18 @@ def make_template(tenant):
 
     validations = (
         ("B", "KategoriMaterial", "Pilih kategori bahan dari daftar."),
-        ("C", "SatuanAktif", "Pilih kode satuan aktif tenant dari daftar."),
-        ("G", "StatusAktif", "Pilih Ya atau Tidak; kosongkan untuk Ya."),
+        (
+            "C",
+            "PenggunaanMaterial",
+            "Pilih Baglog, Bibit, atau Keduanya; kosongkan untuk Baglog.",
+        ),
+        (
+            "D",
+            "FaseProduksi",
+            "Pilih fase Produksi Baglog; kosongkan untuk Semua Fase.",
+        ),
+        ("E", "SatuanAktif", "Pilih kode satuan aktif tenant dari daftar."),
+        ("I", "StatusAktif", "Pilih Ya atau Tidak; kosongkan untuk Ya."),
     )
     for column, range_name, prompt in validations:
         count = ranges[range_name][1]
@@ -231,7 +263,17 @@ def make_template(tenant):
     for line in (
         ["Petunjuk impor bahan Hifa"],
         ["Isi satu bahan per baris pada lembar Bahan; jangan ubah nama kolom."],
-        ["Kategori, Satuan, dan Material Aktif memakai dropdown dari lembar Referensi."],
+        [
+            "Kategori, Penggunaan, Fase Produksi, Satuan, dan Material Aktif memakai "
+            "dropdown dari lembar Referensi."
+        ],
+        [
+            "Penggunaan berisi Baglog, Bibit, atau Keduanya; kosongkan untuk Baglog."
+        ],
+        [
+            "Fase Produksi berisi Mixing, Logging, Sterilisasi, Inokulasi, atau "
+            "Semua Fase; kosongkan untuk Semua Fase."
+        ],
         ["Stok Minimum, Harga per Unit, dan Stok Awal menggunakan angka >= 0."],
         [
             "Nama material wajib diisi, maksimal 120 karakter, dan tidak boleh duplikat "
@@ -244,8 +286,8 @@ def make_template(tenant):
         ],
         ["Mode Tambah bahan baru menolak nama yang sudah ada di tenant."],
         [
-            "Mode Perbarui yang sudah ada & tambah baru memperbarui kategori, stok minimum, "
-            "harga acuan, dan status aktif bahan lama."
+            "Mode Perbarui yang sudah ada & tambah baru memperbarui kategori, penggunaan, "
+            "fase produksi, stok minimum, harga acuan, dan status aktif bahan lama."
         ],
         ["Satuan bahan lama hanya dapat diubah bila bahan belum memiliki mutasi stok."],
         ["Maksimal 1.000 baris data dan ukuran file 5 MB."],
@@ -307,11 +349,12 @@ def preview_workbook(upload, tenant, *, mode=MODE_CREATE, user=None):
                 "Header kolom tidak sesuai template. Unduh template terbaru dan jangan ubah nama kolom."
             )
 
-        kind_lookup = {}
+        kind_lookup = _choice_lookup(Material.Kind.choices)
         kind_labels = dict(Material.Kind.choices)
-        for code, label in Material.Kind.choices:
-            kind_lookup[code.casefold()] = code
-            kind_lookup[label.casefold()] = code
+        usage_lookup = _choice_lookup(Material.Usage.choices)
+        usage_labels = dict(Material.Usage.choices)
+        phase_lookup = _choice_lookup(Material.ProductionPhase.choices)
+        phase_labels = dict(Material.ProductionPhase.choices)
         all_units = list(
             UnitOfMeasure.objects.filter(tenant=tenant).order_by("code", "id")
         )
@@ -361,6 +404,8 @@ def preview_workbook(upload, tenant, *, mode=MODE_CREATE, user=None):
             (
                 name_raw,
                 kind_raw,
+                usage_raw,
+                phase_raw,
                 unit_raw,
                 min_raw,
                 price_raw,
@@ -381,6 +426,29 @@ def preview_workbook(upload, tenant, *, mode=MODE_CREATE, user=None):
                     "Kategori tidak dikenal. Pilih dari dropdown pada template."
                 )
             kind_label = kind_labels.get(kind_code, kind_text)
+
+            usage_text = str(usage_raw).strip() if usage_raw is not None else ""
+            if usage_text:
+                usage_code = usage_lookup.get(usage_text.casefold())
+                if not usage_code:
+                    errors.append(
+                        "Penggunaan tidak dikenal. Pilih Baglog, Bibit, atau Keduanya."
+                    )
+            else:
+                usage_code = Material.Usage.BAGLOG
+            usage_label = usage_labels.get(usage_code, usage_text)
+
+            phase_text = str(phase_raw).strip() if phase_raw is not None else ""
+            if phase_text:
+                phase_code = phase_lookup.get(phase_text.casefold())
+                if not phase_code:
+                    errors.append(
+                        "Fase Produksi tidak dikenal. Pilih Mixing, Logging, "
+                        "Sterilisasi, Inokulasi, atau Semua Fase."
+                    )
+            else:
+                phase_code = Material.ProductionPhase.ALL
+            phase_label = phase_labels.get(phase_code, phase_text)
 
             unit_text = str(unit_raw).strip() if unit_raw is not None else ""
             unit_match = unit_lookup.get(unit_text.casefold())
@@ -419,6 +487,10 @@ def preview_workbook(upload, tenant, *, mode=MODE_CREATE, user=None):
                 "name": name,
                 "kind": kind_code or "",
                 "kind_label": kind_label,
+                "usage": usage_code or "",
+                "usage_label": usage_label,
+                "production_phase": phase_code or "",
+                "production_phase_label": phase_label,
                 "unit_id": unit_match[0] if unit_match else None,
                 "unit_code": unit_match[1] if unit_match else "",
                 "unit_label": unit_label,
@@ -587,6 +659,20 @@ def confirm_import(token, tenant, user):
                     raise ValueError(
                         f"Baris {row_number} ({name}): kategori tidak dikenal. Unggah ulang file."
                     )
+                usage = row.get("usage") or Material.Usage.BAGLOG
+                if usage not in Material.Usage.values:
+                    raise ValueError(
+                        f"Baris {row_number} ({name}): penggunaan tidak dikenal. "
+                        "Unggah ulang file."
+                    )
+                production_phase = (
+                    row.get("production_phase") or Material.ProductionPhase.ALL
+                )
+                if production_phase not in Material.ProductionPhase.values:
+                    raise ValueError(
+                        f"Baris {row_number} ({name}): fase produksi tidak dikenal. "
+                        "Unggah ulang file."
+                    )
                 try:
                     minimum_stock = Decimal(str(row.get("minimum_stock") or "0"))
                     unit_price = Decimal(str(row.get("unit_price") or "0"))
@@ -623,6 +709,8 @@ def confirm_import(token, tenant, user):
                             )
                         existing.unit = unit
                     existing.kind = kind
+                    existing.usage = usage
+                    existing.production_phase = production_phase
                     existing.minimum_stock = minimum_stock
                     existing.unit_price = unit_price
                     existing.is_active = is_active
@@ -630,6 +718,8 @@ def confirm_import(token, tenant, user):
                     existing.save(
                         update_fields=[
                             "kind",
+                            "usage",
+                            "production_phase",
                             "unit",
                             "minimum_stock",
                             "unit_price",
@@ -648,6 +738,8 @@ def confirm_import(token, tenant, user):
                         tenant=tenant,
                         name=name,
                         kind=kind,
+                        usage=usage,
+                        production_phase=production_phase,
                         unit=unit,
                         minimum_stock=minimum_stock,
                         unit_price=unit_price,
@@ -706,7 +798,7 @@ def make_error_report(rows):
     sheet.title = "Pratinjau Impor"
     headers = ["Baris", *HEADERS, "Status", "Error"]
     append_styled_header(sheet, headers)
-    set_column_widths(sheet, [8, 32, 22, 14, 16, 18, 16, 16, 16, 52])
+    set_column_widths(sheet, [8, 32, 22, 16, 18, 14, 16, 18, 16, 16, 16, 52])
     for row in rows:
         if row["errors"]:
             status = "Error"
@@ -722,6 +814,8 @@ def make_error_report(rows):
                 row.get("row_number"),
                 sanitize_excel_text(row.get("name")),
                 sanitize_excel_text(row.get("kind_label")),
+                sanitize_excel_text(row.get("usage_label")),
+                sanitize_excel_text(row.get("production_phase_label")),
                 sanitize_excel_text(row.get("unit_label")),
                 _excel_number(row.get("minimum_stock")),
                 _excel_number(row.get("unit_price")),
@@ -744,7 +838,7 @@ def make_export_workbook(materials):
     sheet = workbook.active
     sheet.title = "Persediaan Bahan"
     append_styled_header(sheet, EXPORT_HEADERS)
-    set_column_widths(sheet, [34, 22, 12, 16, 18, 16, 20, 16])
+    set_column_widths(sheet, [34, 22, 16, 18, 12, 16, 18, 16, 20, 16])
     for material in materials:
         stock = material.current_stock
         try:
@@ -755,6 +849,8 @@ def make_export_workbook(materials):
             [
                 sanitize_excel_text(material.name),
                 sanitize_excel_text(material.get_kind_display()),
+                sanitize_excel_text(material.get_usage_display()),
+                sanitize_excel_text(material.get_production_phase_display()),
                 sanitize_excel_text(material.unit.code),
                 material.minimum_stock,
                 material.unit_price,
@@ -764,10 +860,10 @@ def make_export_workbook(materials):
             ]
         )
     for row in sheet.iter_rows(min_row=2):
-        row[3].number_format = "#,##0.####"
-        row[4].number_format = "#,##0.00##"
         row[5].number_format = "#,##0.####"
         row[6].number_format = "#,##0.00##"
+        row[7].number_format = "#,##0.####"
+        row[8].number_format = "#,##0.00##"
     set_auto_filter(sheet, len(EXPORT_HEADERS), len(materials) + 1)
     output = BytesIO()
     workbook.save(output)

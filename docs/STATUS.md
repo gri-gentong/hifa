@@ -1,6 +1,6 @@
 # Status Proyek — Hifa
 
-Diperbarui: 2026-12-18.
+Diperbarui: 2026-12-20.
 
 ## Tahap saat ini
 
@@ -139,6 +139,22 @@ Yang ditambahkan pada fitur impor dan ekspor Excel persediaan bahan
   ditambahkan; `STATIC_VERSION` dinaikkan ke `0.1.7`.
 - Audit Playwright 390px untuk halaman bahan dan impor (kosong, error, valid,
   dialog konfirmasi, hasil impor, riwayat) lolos tanpa overflow horizontal.
+
+Yang ditambahkan pada klasifikasi penggunaan dan fase produksi bahan:
+
+- Field `Material.usage` (`Baglog`/`Bibit`/`Keduanya`, default `Baglog`) dan
+  `Material.production_phase` (`Mixing`/`Logging`/`Sterilisasi`/`Inokulasi`/
+  `Semua Fase`, default `Semua Fase`) dengan migrasi
+  `inventory/0003_material_usage_phase.py`.
+- Template impor Excel bertambah kolom `Penggunaan` dan `Fase Produksi`
+  beserta dropdown di lembar Referensi; pratinjau, konfirmasi create/upsert,
+  laporan error, dan ekspor ikut memuat kedua field.
+- Form tambah/edit material menampilkan kedua field; daftar material
+  menampilkan penggunaan/fase dan mendukung filter `penggunaan`/`fase` yang
+  dipertahankan pada tautan ekspor.
+- Kontrak filter untuk Produksi Baglog berikutnya: bahan aktif tenant dengan
+  `usage` Baglog/Keduanya dan `production_phase` tahap terkait/Semua Fase.
+- `STATIC_VERSION` dinaikkan ke `0.1.8`.
 
 ## Tahap berikutnya
 

@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 from functools import wraps
+from urllib.parse import urlencode
 
 from django import forms
 from django.contrib import messages
@@ -118,7 +119,17 @@ def _filtered_materials(request):
         )
     elif stock_filter != "":
         stock_filter = ""
-    return items, search, stock_filter
+    usage_filter = request.GET.get("penggunaan", "")
+    if usage_filter in Material.Usage.values:
+        items = items.filter(usage=usage_filter)
+    else:
+        usage_filter = ""
+    phase_filter = request.GET.get("fase", "")
+    if phase_filter in Material.ProductionPhase.values:
+        items = items.filter(production_phase=phase_filter)
+    else:
+        phase_filter = ""
+    return items, search, stock_filter, usage_filter, phase_filter
 
 
 def _xlsx_response(content, filename):
@@ -130,8 +141,18 @@ def _xlsx_response(content, filename):
 @inventory_required
 def material_list(request):
     tenant = request.tenant
-    items, search, stock_filter = _filtered_materials(request)
+    items, search, stock_filter, usage_filter, phase_filter = _filtered_materials(request)
     page_obj = _paginate(items, request)
+    export_params = {}
+    if search:
+        export_params["q"] = search
+    if stock_filter:
+        export_params["stock"] = stock_filter
+    if usage_filter:
+        export_params["penggunaan"] = usage_filter
+    if phase_filter:
+        export_params["fase"] = phase_filter
+    export_query = f"?{urlencode(export_params)}" if export_params else ""
 
     movements = (
         MaterialMovement.objects.filter(tenant=tenant)
@@ -158,6 +179,11 @@ def material_list(request):
             "movement_page_obj": movement_page_obj,
             "search_query": search,
             "stock_filter": stock_filter,
+            "usage_filter": usage_filter,
+            "phase_filter": phase_filter,
+            "usage_choices": Material.Usage.choices,
+            "phase_choices": Material.ProductionPhase.choices,
+            "export_query": export_query,
             "movement_kind": movement_kind,
             "movement_kind_choices": MaterialMovement.Kind.choices,
             "metrics": {
@@ -285,7 +311,7 @@ def material_movement(request):
 
 @inventory_required
 def material_export(request):
-    items, _search, _stock = _filtered_materials(request)
+    items, _search, _stock, _usage, _phase = _filtered_materials(request)
     filename = f"persediaan-bahan-{timezone.localdate():%Y%m%d}.xlsx"
     return _xlsx_response(make_export_workbook(items), filename)
 
