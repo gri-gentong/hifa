@@ -12,6 +12,8 @@
   {% include 'tenancy/partials/module_tabs.html' with module='inventory' can_manage=True %}
 {% elif cancel_url == 'finance-accounts' %}
   {% include 'tenancy/partials/module_tabs.html' with module='finance' %}
+{% elif cancel_url == 'production-variety-list' %}
+  {% include 'tenancy/partials/module_tabs.html' with module='production' %}
 {% elif cancel_url == 'member-list' %}
   {% include 'tenancy/partials/module_tabs.html' with module='settings' %}
 {% endif %}

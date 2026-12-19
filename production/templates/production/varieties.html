@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% block title %}Jenis Jamur · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Produksi baglog · Referensi' title='Jenis Jamur' description='Kelola jenis jamur dan masa inkubasi yang dipakai saat alokasi Inokulasi.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='production' %}
+
+{% if can_manage %}
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    <a href="{% url 'production-variety-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah jenis jamur</a>
+  </div>
+</div>
+{% endif %}
+
+<section class="grid gap-4 sm:grid-cols-3">
+  {% include 'tenancy/partials/metric.html' with label='Total jenis jamur' value=metrics.total detail='Seluruh referensi tenant' icon='mushroom' %}
+  {% include 'tenancy/partials/metric.html' with label='Aktif' value=metrics.active detail='Tersedia saat Inokulasi' icon='check' %}
+  {% include 'tenancy/partials/metric.html' with label='Nonaktif' value=metrics.inactive detail='Tidak muncul pada pilihan Inokulasi baru' icon='clock' %}
+</section>
+
+<section class="filter-panel mt-6">
+  <div class="filter-panel__intro">
+    <h2 class="filter-panel__title">Saring jenis jamur</h2>
+    <p class="filter-panel__description">Cari nama atau kode, lalu saring status aktif.</p>
+  </div>
+  <form method="get" class="filter-form">
+    <input name="q" value="{{ search_query }}" placeholder="Cari jenis jamur..." class="form-field filter-form__search" aria-label="Cari jenis jamur">
+    <select name="status" class="form-field filter-form__select" aria-label="Saring status jenis jamur">
+      <option value="">Semua status</option>
+      <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Aktif</option>
+      <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Nonaktif</option>
+    </select>
+    <button class="btn-secondary" type="submit">Terapkan</button>
+    {% if search_query or status_filter %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+  </form>
+</section>
+
+<section class="mt-7">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Daftar jenis jamur</h2>
+    <p class="mt-1 text-xs text-fg-muted">Kode unik dipakai pada identifikasi lot dan laporan HPP.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Nama jenis jamur</th>
+          <th>Kode</th>
+          <th>Masa inkubasi</th>
+          <th>Status</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for variety in varieties %}
+          <tr>
+            <td class="font-semibold">{{ variety.name }}</td>
+            <td class="font-mono">{{ variety.code }}</td>
+            <td>{% if variety.incubation_days is not None %}{{ variety.incubation_days }} hari{% else %}—{% endif %}</td>
+            <td>
+              {% if variety.is_active %}
+                <span class="rounded-full bg-success-soft px-2.5 py-1 text-[10px] font-semibold text-success">Aktif</span>
+              {% else %}
+                <span class="rounded-full bg-surface-muted px-2.5 py-1 text-[10px] font-semibold text-fg-muted">Nonaktif</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if can_manage %}
+                <a class="font-semibold text-primary hover:underline" href="{% url 'production-variety-edit' variety.id %}">Edit</a>
+              {% else %}
+                <span class="text-xs text-fg-subtle">—</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="5" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada jenis jamur' description='Tambahkan jenis jamur pertama agar baglog hasil Inokulasi dapat dialokasikan.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% include 'tenancy/partials/pagination.html' with page_obj=page_obj %}
+  </div>
+</section>
+{% endblock %}

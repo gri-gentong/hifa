@@ -450,6 +450,7 @@ def dashboard(request):
             "audit_total": audit_total,
             "plan_feature_count": feature_total,
             "inventory_available": feature_enabled(tenant, "stock-material"),
+            "production_available": feature_enabled(tenant, "production-baglog"),
             "finance_available": feature_enabled(tenant, "finance"),
         },
     )

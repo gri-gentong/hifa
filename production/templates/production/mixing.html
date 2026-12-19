@@ -1,0 +1,129 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Mixing Baglog · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Produksi baglog · Mixing' title='Mixing Baglog' description='Catat batch campuran bahan baku. Stok bahan langsung dikonsumsi dan biaya dirata-ratakan sesuai saldo persediaan.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='production' %}
+
+{% if can_manage %}
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    <button type="button" class="btn-primary" data-modal-open="mixing-modal">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Catat Mixing</button>
+  </div>
+</div>
+{% endif %}
+
+<section class="grid gap-4 sm:grid-cols-3">
+  {% include 'tenancy/partials/metric.html' with label='Batch Mixing' value=metrics.mixing_count detail='Total batch tercatat' icon='boxes' %}
+  {% include 'tenancy/partials/metric.html' with label='Lot Logging' value=metrics.logging_count detail='Batch yang sudah masuk Logging' icon='package' %}
+  <article class="metric-card motion-safe:animate-metric-enter transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:animate-none motion-reduce:transform-none">
+    <div class="flex items-start justify-between gap-3">
+      <p class="text-xs font-medium text-fg-muted">Total biaya bahan Mixing</p>
+      <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='coins' size='h-4 w-4' %}</span>
+    </div>
+    <div class="mt-3 text-2xl font-bold tracking-tight">{{ metrics.mixing_cost_total|rupiah }}</div>
+    <div class="mt-1 text-[11px] text-fg-subtle">Nilai konsumsi bahan baku</div>
+  </article>
+</section>
+
+<section class="filter-panel mt-6">
+  <div class="filter-panel__intro">
+    <h2 class="filter-panel__title">Saring batch Mixing</h2>
+    <p class="filter-panel__description">Cari nomor batch, nomor Logging, atau catatan.</p>
+  </div>
+  <form method="get" class="filter-form">
+    <input name="q" value="{{ search_query }}" placeholder="Cari nomor batch..." class="form-field filter-form__search" aria-label="Cari batch Mixing">
+    <button class="btn-secondary" type="submit">Terapkan</button>
+    {% if search_query %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+  </form>
+</section>
+
+<section class="mt-7">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Riwayat batch Mixing</h2>
+    <p class="mt-1 text-xs text-fg-muted">Satu batch Mixing dapat dicatat satu kali pada Logging.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Tanggal proses</th>
+          <th>Nomor batch</th>
+          <th>Estimasi baglog</th>
+          <th>Bahan</th>
+          <th>Biaya bahan</th>
+          <th>Estimasi / baglog</th>
+          <th>Status Logging</th>
+          <th>Catatan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for batch in batches %}
+          <tr>
+            <td>{{ batch.process_date|date:'d M Y' }}</td>
+            <td class="font-semibold font-mono">{{ batch.batch_number }}</td>
+            <td>{{ batch.estimated_baglog_count|angka_ringkas }}</td>
+            <td>
+              <details>
+                <summary class="cursor-pointer text-primary">{{ batch.materials.all|length|angka_ringkas }} bahan</summary>
+                <div class="mt-2 space-y-1 text-xs">
+                  {% for line in batch.materials.all %}
+                    <p>{{ line.material.name }}: {{ line.quantity|angka_ringkas }} {{ line.material.unit.code }} × {{ line.unit_cost|rupiah }}</p>
+                  {% endfor %}
+                </div>
+              </details>
+            </td>
+            <td>{{ batch.material_cost|rupiah }}</td>
+            <td>{{ batch.estimated_cost_per_baglog|rupiah }}</td>
+            <td>
+              {% if batch.logging_record %}
+                <span class="rounded-full bg-success-soft px-2.5 py-1 text-[10px] font-semibold text-success">{{ batch.logging_record.log_number }}</span>
+              {% else %}
+                <span class="rounded-full bg-warning-soft px-2.5 py-1 text-[10px] font-semibold text-warning">Belum Logging</span>
+              {% endif %}
+            </td>
+            <td>{{ batch.note|default:'—' }}</td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="8" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada batch Mixing' description='Catat batch campuran bahan baku pertama untuk mulai mengonsumsi stok produksi.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% include 'tenancy/partials/pagination.html' with page_obj=page_obj %}
+  </div>
+</section>
+
+{% if can_manage %}
+<dialog id="mixing-modal" class="mp-form-dialog" aria-labelledby="mixing-title"{% if modal_open %} data-open-on-load="true"{% endif %}>
+  <form method="post" action="{% url 'production-mixing-create' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
+    <div class="mp-form-dialog__header" data-modal-header>
+      <div>
+        <h2 id="mixing-title" class="text-lg font-bold">Batch Mixing baru</h2>
+        <p class="mt-1 text-sm text-fg-muted">Pilih bahan baku yang tersedia untuk fase Mixing. Stok dan jurnal pemakaian bahan dicatat otomatis.</p>
+      </div>
+      <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+    </div>
+    <div class="mp-form-dialog__scroll-body">
+      {% if form.non_field_errors %}
+        <div class="field-error-tooltip mb-4" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+      {% endif %}
+      <div class="grid gap-4 sm:grid-cols-2">
+        {% include 'tenancy/partials/form_field.html' with field=form.process_date %}
+        {% include 'tenancy/partials/form_field.html' with field=form.estimated_baglog_count %}
+        <div class="sm:col-span-2">{% include 'tenancy/partials/form_field.html' with field=form.note %}</div>
+      </div>
+      {% include 'production/partials/material_lines.html' %}
+    </div>
+    <div class="mp-form-dialog__footer" data-modal-footer>
+      <button type="button" class="btn-secondary" data-modal-close>Batal</button>
+      <button type="submit" class="btn-primary">Simpan batch Mixing</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}

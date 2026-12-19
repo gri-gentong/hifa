@@ -1,0 +1,181 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Sterilisasi Baglog · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Produksi baglog · Sterilisasi' title='Sterilisasi Baglog' description='Muat lot Logging secara FIFO, catat reject proporsional, dan konsumsi bahan sterilisasi.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='production' %}
+
+{% if can_manage %}
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    <button type="button" class="btn-primary" data-modal-open="sterilization-modal">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Catat Sterilisasi</button>
+  </div>
+</div>
+{% endif %}
+
+<section class="grid gap-4 sm:grid-cols-3">
+  {% include 'tenancy/partials/metric.html' with label='Run Sterilisasi' value=metrics.sterilization_count detail='Total run tercatat' icon='clock' %}
+  {% include 'tenancy/partials/metric.html' with label='Baglog Logging antre' value=metrics.logging_remaining detail='Belum dimuat ke Sterilisasi' icon='package' %}
+  {% include 'tenancy/partials/metric.html' with label='Baglog siap inokulasi' value=metrics.sterilization_remaining detail='Baglog baik dari lot Sterilisasi' icon='check' %}
+</section>
+
+{% if queue %}
+<section class="mt-6 rounded-2xl border border-line bg-surface-raised p-5">
+  <h2 class="text-sm font-bold">Antrean lot Logging (FIFO)</h2>
+  <p class="mt-1 text-xs text-fg-muted">Lot yang lebih dulu diproses tampil lebih awal dan disarankan dipilih terlebih dahulu.</p>
+  <div class="mt-4 table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Nomor Logging</th>
+          <th>Tanggal</th>
+          <th>Sisa baglog</th>
+          <th>Biaya / baglog</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in queue %}
+          <tr>
+            <td class="font-semibold font-mono">{{ item.logging.log_number }}</td>
+            <td>{{ item.logging.process_date|date:'d M Y' }}</td>
+            <td>{{ item.remaining|angka_ringkas }}</td>
+            <td>{{ item.cost_per_baglog|rupiah }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<section class="filter-panel mt-6">
+  <div class="filter-panel__intro">
+    <h2 class="filter-panel__title">Saring run Sterilisasi</h2>
+    <p class="filter-panel__description">Cari nomor run, nomor Logging, atau catatan.</p>
+  </div>
+  <form method="get" class="filter-form">
+    <input name="q" value="{{ search_query }}" placeholder="Cari nomor run..." class="form-field filter-form__search" aria-label="Cari run Sterilisasi">
+    <button class="btn-secondary" type="submit">Terapkan</button>
+    {% if search_query %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+  </form>
+</section>
+
+<section class="mt-7">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Riwayat Sterilisasi</h2>
+    <p class="mt-1 text-xs text-fg-muted">Reject dibagi proporsional ke lot Logging yang dimuat; biaya reject menjadi memo.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Tanggal proses</th>
+          <th>Nomor run</th>
+          <th>Lot dimuat</th>
+          <th>Dimuat</th>
+          <th>Reject</th>
+          <th>Baglog baik</th>
+          <th>Biaya input</th>
+          <th>Biaya bahan</th>
+          <th>Total biaya</th>
+          <th>Biaya / baglog baik</th>
+          <th>Catatan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for run in runs %}
+          <tr>
+            <td>{{ run.process_date|date:'d M Y' }}</td>
+            <td class="font-semibold font-mono">{{ run.run_number }}</td>
+            <td>
+              <details>
+                <summary class="cursor-pointer text-primary">{{ run.inputs.all|length|angka_ringkas }} lot</summary>
+                <div class="mt-2 space-y-1 text-xs">
+                  {% for source in run.inputs.all %}
+                    <p>{{ source.logging.log_number }}: {{ source.loaded_count|angka_ringkas }} dimuat, {{ source.reject_count|angka_ringkas }} reject, {{ source.good_count|angka_ringkas }} baik</p>
+                  {% endfor %}
+                </div>
+              </details>
+            </td>
+            <td>{{ run.loaded_count|angka_ringkas }}</td>
+            <td>{{ run.reject_count|angka_ringkas }}</td>
+            <td class="font-semibold">{{ run.good_count|angka_ringkas }}</td>
+            <td>{{ run.input_cost|rupiah }}</td>
+            <td>
+              {% if run.materials.all %}
+                <details>
+                  <summary class="cursor-pointer text-primary">{{ run.material_cost|rupiah }}</summary>
+                  <div class="mt-2 space-y-1 text-xs">
+                    {% for line in run.materials.all %}
+                      <p>{{ line.material.name }}: {{ line.quantity|angka_ringkas }} {{ line.material.unit.code }} × {{ line.unit_cost|rupiah }}</p>
+                    {% endfor %}
+                  </div>
+                </details>
+              {% else %}
+                {{ run.material_cost|rupiah }}
+              {% endif %}
+            </td>
+            <td class="font-semibold">{{ run.total_cost|rupiah }}</td>
+            <td>{{ run.cost_per_baglog|rupiah }}</td>
+            <td>{{ run.note|default:'—' }}</td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="11" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada run Sterilisasi' description='Catat lot Logging terlebih dahulu, lalu muat ke run Sterilisasi pertama.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% include 'tenancy/partials/pagination.html' with page_obj=page_obj %}
+  </div>
+</section>
+
+{% if can_manage %}
+<dialog id="sterilization-modal" class="mp-form-dialog" aria-labelledby="sterilization-title"{% if modal_open %} data-open-on-load="true"{% endif %}>
+  <form method="post" action="{% url 'production-sterilization-create' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
+    <div class="mp-form-dialog__header" data-modal-header>
+      <div>
+        <h2 id="sterilization-title" class="text-lg font-bold">Run Sterilisasi baru</h2>
+        <p class="mt-1 text-sm text-fg-muted">Pilih lot Logging yang dimuat. Reject dibagi proporsional dan bahan sterilisasi opsional.</p>
+      </div>
+      <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+    </div>
+    <div class="mp-form-dialog__scroll-body">
+      {% if form.non_field_errors %}
+        <div class="field-error-tooltip mb-4" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+      {% endif %}
+      <div class="grid gap-4 sm:grid-cols-2">
+        {% include 'tenancy/partials/form_field.html' with field=form.process_date %}
+        {% include 'tenancy/partials/form_field.html' with field=form.reject_count %}
+        <div class="sm:col-span-2">{% include 'tenancy/partials/form_field.html' with field=form.note %}</div>
+      </div>
+      <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ next_source_index }}">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-semibold">Lot Logging dimuat <span class="text-rose-500">*</span></h3>
+            <p class="mt-1 text-[11px] text-fg-muted">Pilih lot yang tersedia. Jumlah dimuat tidak boleh melebihi sisa lot.</p>
+          </div>
+          <button type="button" class="btn-secondary btn-sm" data-add-line>{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah lot</button>
+        </div>
+        <div class="space-y-3" data-repeater-rows>
+          {% for source_form in source_forms %}
+            {% include 'production/partials/source_row.html' with source_form=source_form %}
+          {% endfor %}
+        </div>
+        <template data-line-template>
+          {% include 'production/partials/source_row.html' with source_form=source_form_template %}
+        </template>
+      </div>
+      {% include 'production/partials/material_lines.html' %}
+    </div>
+    <div class="mp-form-dialog__footer" data-modal-footer>
+      <button type="button" class="btn-secondary" data-modal-close>Batal</button>
+      <button type="submit" class="btn-primary">Simpan run Sterilisasi</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}

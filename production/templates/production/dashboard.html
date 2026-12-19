@@ -1,0 +1,118 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Produksi Baglog · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Produksi baglog' title='Produksi Baglog' description='Catat alur Mixing, Logging, Sterilisasi, dan Inokulasi dengan biaya rata-rata stok bahan yang akurat.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='production' %}
+
+<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+  {% include 'tenancy/partials/metric.html' with label='Batch Mixing' value=metrics.mixing_count detail='Konsumsi bahan baku tercatat' icon='boxes' %}
+  {% include 'tenancy/partials/metric.html' with label='Lot Logging' value=metrics.logging_count detail='Baglog hasil Logging' icon='package' %}
+  {% include 'tenancy/partials/metric.html' with label='Run Sterilisasi' value=metrics.sterilization_count detail='Proses sterilisasi tercatat' icon='clock' %}
+  {% include 'tenancy/partials/metric.html' with label='Baglog baik Inokulasi' value=metrics.good_baglog_total detail='Total lot siap lanjut budidaya' icon='mushroom' %}
+</section>
+
+<section class="mt-6">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Tahap produksi</h2>
+    <p class="mt-1 text-xs text-fg-muted">Hanya tahap yang aktif pada paket tenant ini yang dapat dibuka.</p>
+  </div>
+  {% if production_features.mixing or production_features.logging or production_features.sterilization or production_features.inoculation %}
+  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    {% if production_features.mixing %}
+      <a href="{% url 'production-mixing' %}" class="rounded-2xl border border-line bg-surface-raised p-4 transition hover:-translate-y-0.5 hover:shadow-md">
+        <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='boxes' size='h-4 w-4' %}</span>
+        <h3 class="mt-3 font-semibold">Mixing</h3>
+        <p class="mt-1 text-xs text-fg-muted">Campur bahan baku, hitung estimasi biaya per baglog, dan kurangi stok bahan.</p>
+      </a>
+    {% endif %}
+    {% if production_features.logging %}
+      <a href="{% url 'production-logging' %}" class="rounded-2xl border border-line bg-surface-raised p-4 transition hover:-translate-y-0.5 hover:shadow-md">
+        <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='package' size='h-4 w-4' %}</span>
+        <h3 class="mt-3 font-semibold">Logging</h3>
+        <p class="mt-1 text-xs text-fg-muted">Ubah batch Mixing menjadi lot baglog beserta biaya bahan pendukung.</p>
+      </a>
+    {% endif %}
+    {% if production_features.sterilization %}
+      <a href="{% url 'production-sterilization' %}" class="rounded-2xl border border-line bg-surface-raised p-4 transition hover:-translate-y-0.5 hover:shadow-md">
+        <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='clock' size='h-4 w-4' %}</span>
+        <h3 class="mt-3 font-semibold">Sterilisasi</h3>
+        <p class="mt-1 text-xs text-fg-muted">Muat lot Logging FIFO, catat reject proporsional, dan konsumsi bahan sterilisasi.</p>
+      </a>
+    {% endif %}
+    {% if production_features.inoculation %}
+      <a href="{% url 'production-inoculation' %}" class="rounded-2xl border border-line bg-surface-raised p-4 transition hover:-translate-y-0.5 hover:shadow-md">
+        <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='mushroom' size='h-4 w-4' %}</span>
+        <h3 class="mt-3 font-semibold">Inokulasi</h3>
+        <p class="mt-1 text-xs text-fg-muted">Alokasikan lot Sterilisasi ke jenis jamur, bibit, dan buat nomor lot baglog.</p>
+      </a>
+    {% endif %}
+  </div>
+  {% else %}
+    <div class="rounded-2xl border border-line bg-surface-raised p-6">
+      {% include 'tenancy/partials/empty_state.html' with title='Belum ada tahap produksi aktif' description='Aktifkan subfitur Mixing, Logging, Sterilisasi, atau Inokulasi pada paket tenant untuk mulai mencatat produksi.' %}
+    </div>
+  {% endif %}
+</section>
+
+<section class="mt-6 grid gap-4 lg:grid-cols-2">
+  <article class="rounded-2xl border border-line bg-surface-raised p-5">
+    <h2 class="text-sm font-bold">Antrean produksi</h2>
+    <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+      <div class="rounded-xl bg-surface-muted p-3">
+        <dt class="text-xs text-fg-muted">Baglog Logging siap sterilisasi</dt>
+        <dd class="mt-1 text-xl font-bold">{{ metrics.logging_remaining|angka_ringkas }}</dd>
+      </div>
+      <div class="rounded-xl bg-surface-muted p-3">
+        <dt class="text-xs text-fg-muted">Baglog Sterilisasi siap inokulasi</dt>
+        <dd class="mt-1 text-xl font-bold">{{ metrics.sterilization_remaining|angka_ringkas }}</dd>
+      </div>
+    </dl>
+  </article>
+  <article class="rounded-2xl border border-line bg-surface-raised p-5">
+    <div class="flex items-center justify-between gap-3">
+      <h2 class="text-sm font-bold">Jenis jamur</h2>
+      <a href="{% url 'production-variety-list' %}" class="text-xs font-semibold text-primary hover:underline">Kelola jenis jamur</a>
+    </div>
+    <p class="mt-2 text-sm text-fg-muted">Atur jenis jamur dan masa inkubasi sebelum mencatat alokasi Inokulasi.</p>
+  </article>
+</section>
+
+{% if recent_allocations %}
+<section class="mt-7">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Lot baglog terbaru</h2>
+    <p class="mt-1 text-xs text-fg-muted">Hasil Inokulasi terakhir beserta HPP per baglog baik.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Nomor lot</th>
+          <th>Jenis jamur</th>
+          <th>Tanggal inokulasi</th>
+          <th>Baglog baik</th>
+          <th>HPP per baglog</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for allocation in recent_allocations %}
+          <tr>
+            <td class="font-semibold font-mono">{{ allocation.lot_number }}</td>
+            <td>{{ allocation.variety.name }}</td>
+            <td>{{ allocation.run.process_date|date:'d M Y' }}</td>
+            <td>{{ allocation.good_count|angka_ringkas }}</td>
+            <td>{{ allocation.cost_per_baglog|rupiah }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-[11px] text-fg-subtle sm:flex-row">
+  <span>© {% now 'Y' %} Hifa · Produksi baglog</span><span>Workspace {{ tenant.slug }}</span>
+</footer>
+{% endblock %}

@@ -12,7 +12,7 @@ Urutan elemen dari atas ke bawah:
 1. **Page header** — konteks halaman: eyebrow, judul, deskripsi singkat, dan
    status opsional. Gunakan partial `tenancy/partials/page_header.html`.
 2. **Module tabs** — navigasi antar-subhalaman modul. Gunakan partial
-   `tenancy/partials/module_tabs.html` (`module='inventory'|'finance'|'settings'|'platform'`)
+   `tenancy/partials/module_tabs.html` (`module='inventory'|'production'|'finance'|'settings'|'platform'`)
    atau `report_tabs.html` untuk sub-tab laporan keuangan.
 3. **Action bar** — aksi halaman langsung di bawah tab, memakai `.page-actions`.
    Maksimal **satu** `.btn-primary` per halaman (footer modal dikecualikan).

@@ -65,6 +65,13 @@
         <p class="mt-1 text-xs text-fg-muted">Stok material, mutasi, pemasok, dan pembelian.</p>
       </a>
     {% endif %}
+    {% if production_available %}
+      <a href="{% url 'production-dashboard' %}" class="rounded-2xl border border-line bg-surface-raised p-4 transition hover:-translate-y-0.5 hover:shadow-md">
+        <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='mushroom' size='h-4 w-4' %}</span>
+        <h3 class="mt-3 font-semibold">Produksi baglog</h3>
+        <p class="mt-1 text-xs text-fg-muted">Mixing, logging, sterilisasi, dan inokulasi.</p>
+      </a>
+    {% endif %}
     {% if finance_available %}
       <a href="{% url 'finance-dashboard' %}" class="rounded-2xl border border-line bg-surface-raised p-4 transition hover:-translate-y-0.5 hover:shadow-md">
         <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='coins' size='h-4 w-4' %}</span>

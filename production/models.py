@@ -1,1 +1,520 @@
-"""Model domain akan ditambahkan bertahap."""
+"""Model produksi baglog: jenis jamur, Mixing, Logging, Sterilisasi, dan Inokulasi."""
+
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.validators import MinValueValidator
+from django.db import models
+from django.utils import timezone
+
+
+class Variety(models.Model):
+    """Jenis jamur yang dibudidayakan tenant, mis. Tiram Putih atau Jamur Kuping."""
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant",
+        on_delete=models.CASCADE,
+        related_name="production_varieties",
+    )
+    name = models.CharField("nama jenis jamur", max_length=120)
+    code = models.CharField("kode", max_length=40)
+    incubation_days = models.PositiveSmallIntegerField(
+        "masa inkubasi (hari)", null=True, blank=True
+    )
+    is_active = models.BooleanField("aktif", default=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Jenis Jamur"
+        verbose_name_plural = "Jenis Jamur"
+        ordering = ["name", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "name"], name="uniq_prod_variety_name"
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "code"], name="uniq_prod_variety_code"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["tenant", "is_active"], name="prod_variety_tenant_active")
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        self.name = (self.name or "").strip()
+        self.code = (self.code or "").strip().lower()
+        if not self.name or not self.code:
+            raise ValueError("Nama dan kode jenis jamur wajib diisi.")
+        super().save(*args, **kwargs)
+
+
+class MixingBatch(models.Model):
+    """Batch Mixing yang mengonsumsi bahan baku dan menyimpan snapshot biaya."""
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant", on_delete=models.CASCADE, related_name="mixing_batches"
+    )
+    batch_number = models.CharField("nomor batch", max_length=32, blank=True, editable=False)
+    process_date = models.DateField("tanggal proses", default=timezone.localdate)
+    estimated_baglog_count = models.PositiveIntegerField(
+        "estimasi jumlah baglog", validators=[MinValueValidator(1)]
+    )
+    material_cost = models.DecimalField(
+        "biaya bahan", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    total_cost = models.DecimalField(
+        "total biaya", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    estimated_cost_per_baglog = models.DecimalField(
+        "estimasi biaya per baglog",
+        max_digits=19,
+        decimal_places=4,
+        default=Decimal("0"),
+    )
+    note = models.CharField("catatan", max_length=240, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="mixing_batches_created",
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = "Batch Mixing"
+        verbose_name_plural = "Batch Mixing"
+        ordering = ["-process_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "batch_number"], name="uniq_prod_mixing_batch_number"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(estimated_baglog_count__gt=0),
+                name="prod_mixing_baglog_positive",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["tenant", "process_date"], name="prod_mixing_tenant_date")
+        ]
+
+    def __str__(self):
+        return self.batch_number or f"Batch Mixing #{self.pk}"
+
+
+class MixingBatchMaterial(models.Model):
+    batch = models.ForeignKey(
+        MixingBatch, on_delete=models.CASCADE, related_name="materials"
+    )
+    material = models.ForeignKey(
+        "inventory.Material", on_delete=models.PROTECT, related_name="mixing_batch_lines"
+    )
+    quantity = models.DecimalField("jumlah", max_digits=15, decimal_places=4)
+    unit_cost = models.DecimalField("biaya per unit", max_digits=27, decimal_places=8)
+    line_cost = models.DecimalField("biaya baris", max_digits=19, decimal_places=4)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["batch", "material"], name="uniq_prod_mixing_batch_material"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity__gt=0), name="prod_mixing_line_qty_positive"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.batch} · {self.material}"
+
+
+class BaglogLogging(models.Model):
+    """Pencatatan Logging satu batch Mixing menjadi sejumlah baglog."""
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant", on_delete=models.CASCADE, related_name="baglog_loggings"
+    )
+    log_number = models.CharField("nomor Logging", max_length=32, blank=True, editable=False)
+    process_date = models.DateField("tanggal proses", default=timezone.localdate)
+    mixing_batch = models.OneToOneField(
+        MixingBatch, on_delete=models.PROTECT, related_name="logging_record"
+    )
+    baglog_count = models.PositiveIntegerField(
+        "jumlah baglog", validators=[MinValueValidator(1)]
+    )
+    mixing_cost = models.DecimalField(
+        "biaya Mixing", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    material_cost = models.DecimalField(
+        "biaya bahan Logging", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    total_cost = models.DecimalField(
+        "total biaya", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    cost_per_baglog = models.DecimalField(
+        "biaya per baglog", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    note = models.CharField("catatan", max_length=240, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="baglog_loggings_created",
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = "Logging"
+        verbose_name_plural = "Logging"
+        ordering = ["-process_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "log_number"], name="uniq_prod_logging_number"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(baglog_count__gt=0), name="prod_logging_baglog_positive"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["tenant", "process_date"], name="prod_logging_tenant_date")
+        ]
+
+    def __str__(self):
+        return self.log_number or f"Logging #{self.pk}"
+
+
+class BaglogLoggingMaterial(models.Model):
+    logging = models.ForeignKey(
+        BaglogLogging, on_delete=models.CASCADE, related_name="materials"
+    )
+    material = models.ForeignKey(
+        "inventory.Material", on_delete=models.PROTECT, related_name="logging_lines"
+    )
+    quantity = models.DecimalField("jumlah", max_digits=15, decimal_places=4)
+    unit_cost = models.DecimalField("biaya per unit", max_digits=27, decimal_places=8)
+    line_cost = models.DecimalField("biaya baris", max_digits=19, decimal_places=4)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["logging", "material"], name="uniq_prod_logging_material"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity__gt=0), name="prod_logging_line_qty_positive"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.logging} · {self.material}"
+
+
+class SterilizationRun(models.Model):
+    """Run Sterilisasi dari sejumlah lot Logging dengan snapshot reject dan biaya."""
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant", on_delete=models.CASCADE, related_name="sterilization_runs"
+    )
+    run_number = models.CharField("nomor Sterilisasi", max_length=32, blank=True, editable=False)
+    process_date = models.DateField("tanggal proses", default=timezone.localdate)
+    loaded_count = models.PositiveIntegerField("jumlah dimuat", validators=[MinValueValidator(1)])
+    reject_count = models.PositiveIntegerField("jumlah reject", default=0)
+    good_count = models.PositiveIntegerField("jumlah baglog baik")
+    input_cost = models.DecimalField(
+        "biaya input Logging", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    material_cost = models.DecimalField(
+        "biaya bahan Sterilisasi", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    total_cost = models.DecimalField(
+        "total biaya", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    reject_memo = models.DecimalField(
+        "memo reject", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    cost_per_baglog = models.DecimalField(
+        "biaya per baglog baik", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    note = models.CharField("catatan", max_length=240, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="sterilization_runs_created",
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = "Run Sterilisasi"
+        verbose_name_plural = "Run Sterilisasi"
+        ordering = ["-process_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "run_number"], name="uniq_prod_sterilization_number"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(loaded_count__gt=0), name="prod_steril_loaded_positive"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(reject_count__lte=models.F("loaded_count")),
+                name="prod_steril_reject_lte_loaded",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(good_count=models.F("loaded_count") - models.F("reject_count")),
+                name="prod_steril_good_matches",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["tenant", "process_date"], name="prod_steril_tenant_date")
+        ]
+
+    def __str__(self):
+        return self.run_number or f"Sterilisasi #{self.pk}"
+
+
+class SterilizationRunMaterial(models.Model):
+    run = models.ForeignKey(
+        SterilizationRun, on_delete=models.CASCADE, related_name="materials"
+    )
+    material = models.ForeignKey(
+        "inventory.Material", on_delete=models.PROTECT, related_name="sterilization_lines"
+    )
+    quantity = models.DecimalField("jumlah", max_digits=15, decimal_places=4)
+    unit_cost = models.DecimalField("biaya per unit", max_digits=27, decimal_places=8)
+    line_cost = models.DecimalField("biaya baris", max_digits=19, decimal_places=4)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["run", "material"], name="uniq_prod_steril_material"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity__gt=0), name="prod_steril_line_qty_positive"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.run} · {self.material}"
+
+
+class SterilizationInput(models.Model):
+    """Snapshot lot Logging yang dimuat ke run Sterilisasi."""
+
+    run = models.ForeignKey(SterilizationRun, on_delete=models.CASCADE, related_name="inputs")
+    logging = models.ForeignKey(
+        BaglogLogging, on_delete=models.PROTECT, related_name="sterilization_inputs"
+    )
+    loaded_count = models.PositiveIntegerField("jumlah dimuat")
+    reject_count = models.PositiveIntegerField("reject", default=0)
+    good_count = models.PositiveIntegerField("baglog baik")
+    source_cost_per_baglog = models.DecimalField(
+        "biaya per baglog Logging", max_digits=19, decimal_places=4
+    )
+    input_cost = models.DecimalField("biaya input", max_digits=19, decimal_places=4)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["run", "logging"], name="uniq_prod_steril_input_logging"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(loaded_count__gt=0),
+                name="prod_steril_input_loaded_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(reject_count__lte=models.F("loaded_count")),
+                name="prod_steril_input_reject_lte_loaded",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(good_count=models.F("loaded_count") - models.F("reject_count")),
+                name="prod_steril_input_good_matches",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.run} ← {self.logging} ({self.loaded_count})"
+
+
+class InoculationRun(models.Model):
+    """Run Inokulasi yang mengonsumsi lot Sterilisasi dan bahan bibit/penunjang."""
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant", on_delete=models.CASCADE, related_name="inoculation_runs"
+    )
+    run_number = models.CharField("nomor Inokulasi", max_length=32, blank=True, editable=False)
+    process_date = models.DateField("tanggal proses", default=timezone.localdate)
+    baglog_count = models.PositiveIntegerField("jumlah diproses", validators=[MinValueValidator(1)])
+    reject_count = models.PositiveIntegerField("jumlah reject", default=0)
+    good_count = models.PositiveIntegerField("baglog baik")
+    source_cost = models.DecimalField(
+        "biaya lot sumber", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    seed_cost = models.DecimalField(
+        "biaya bibit", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    material_cost = models.DecimalField(
+        "biaya bahan penunjang", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    total_cost = models.DecimalField(
+        "total biaya", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    reject_memo = models.DecimalField(
+        "memo reject", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    note = models.CharField("catatan", max_length=240, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="inoculation_runs_created",
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = "Run Inokulasi"
+        verbose_name_plural = "Run Inokulasi"
+        ordering = ["-process_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "run_number"], name="uniq_prod_inoculation_number"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(baglog_count__gt=0), name="prod_inoc_baglog_positive"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(reject_count__lt=models.F("baglog_count")),
+                name="prod_inoc_reject_lt_baglog",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(good_count=models.F("baglog_count") - models.F("reject_count")),
+                name="prod_inoc_good_matches",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["tenant", "process_date"], name="prod_inoc_tenant_date")
+        ]
+
+    def __str__(self):
+        return self.run_number or f"Inokulasi #{self.pk}"
+
+
+class InoculationRunSource(models.Model):
+    """Snapshot lot Sterilisasi yang dipakai pada run Inokulasi."""
+
+    run = models.ForeignKey(InoculationRun, on_delete=models.CASCADE, related_name="sources")
+    sterilization_run = models.ForeignKey(
+        SterilizationRun, on_delete=models.PROTECT, related_name="inoculation_sources"
+    )
+    baglog_count = models.PositiveIntegerField("jumlah baglog")
+    cost_per_baglog = models.DecimalField("biaya per baglog", max_digits=19, decimal_places=4)
+    source_cost = models.DecimalField("biaya sumber", max_digits=19, decimal_places=4)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["run", "sterilization_run"], name="uniq_prod_inoc_source"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(baglog_count__gt=0),
+                name="prod_inoc_source_baglog_positive",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.run} ← {self.sterilization_run} ({self.baglog_count})"
+
+
+class InoculationRunMaterial(models.Model):
+    run = models.ForeignKey(
+        InoculationRun, on_delete=models.CASCADE, related_name="materials"
+    )
+    material = models.ForeignKey(
+        "inventory.Material", on_delete=models.PROTECT, related_name="inoculation_lines"
+    )
+    quantity = models.DecimalField("jumlah", max_digits=15, decimal_places=4)
+    unit_cost = models.DecimalField("biaya per unit", max_digits=27, decimal_places=8)
+    line_cost = models.DecimalField("biaya baris", max_digits=19, decimal_places=4)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["run", "material"], name="uniq_prod_inoc_material"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity__gt=0), name="prod_inoc_line_qty_positive"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.run} · {self.material}"
+
+
+class InoculationAllocation(models.Model):
+    """Alokasi hasil Inokulasi per jenis jamur beserta nomor lot dan HPP."""
+
+    run = models.ForeignKey(
+        InoculationRun, on_delete=models.CASCADE, related_name="allocations"
+    )
+    variety = models.ForeignKey(
+        Variety, on_delete=models.PROTECT, related_name="inoculation_allocations"
+    )
+    lot_number = models.CharField("nomor lot", max_length=48, blank=True, editable=False)
+    baglog_count = models.PositiveIntegerField("jumlah diproses")
+    reject_count = models.PositiveIntegerField("jumlah reject", default=0)
+    good_count = models.PositiveIntegerField("baglog baik")
+    seed_material = models.ForeignKey(
+        "inventory.Material",
+        on_delete=models.PROTECT,
+        related_name="inoculation_seed_allocations",
+    )
+    seed_quantity = models.DecimalField("jumlah bibit", max_digits=15, decimal_places=4)
+    seed_unit_cost = models.DecimalField("biaya per unit bibit", max_digits=27, decimal_places=8)
+    seed_cost = models.DecimalField("biaya bibit", max_digits=19, decimal_places=4)
+    source_cost = models.DecimalField("biaya lot sumber", max_digits=19, decimal_places=4)
+    material_cost = models.DecimalField("biaya bahan penunjang", max_digits=19, decimal_places=4)
+    total_cost = models.DecimalField("total biaya", max_digits=19, decimal_places=4)
+    reject_memo = models.DecimalField("memo reject", max_digits=19, decimal_places=4)
+    cost_per_baglog = models.DecimalField(
+        "HPP per baglog baik", max_digits=19, decimal_places=4
+    )
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["run", "variety"], name="uniq_prod_inoc_allocation_variety"
+            ),
+            models.UniqueConstraint(
+                fields=["lot_number"], name="uniq_prod_inoc_allocation_lot"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(baglog_count__gt=0),
+                name="prod_inoc_alloc_baglog_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(reject_count__lt=models.F("baglog_count")),
+                name="prod_inoc_alloc_reject_lt_baglog",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(good_count=models.F("baglog_count") - models.F("reject_count")),
+                name="prod_inoc_alloc_good_matches",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(seed_quantity__gt=0),
+                name="prod_inoc_alloc_seed_qty_positive",
+            ),
+        ]
+
+    def __str__(self):
+        return self.lot_number or f"Alokasi Inokulasi #{self.pk}"

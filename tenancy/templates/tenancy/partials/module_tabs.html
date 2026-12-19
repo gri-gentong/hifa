@@ -7,6 +7,23 @@
   <a href="{% url 'supplier-list' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'supplier-list' or request.resolver_match.url_name == 'supplier-create' or request.resolver_match.url_name == 'supplier-edit' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'supplier-list' or request.resolver_match.url_name == 'supplier-create' or request.resolver_match.url_name == 'supplier-edit' %} aria-current="page"{% endif %}>Pemasok</a>
   <a href="{% url 'material-purchases' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'material-purchases' or request.resolver_match.url_name == 'material-purchase-detail' or request.resolver_match.url_name == 'material-purchase-create' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'material-purchases' or request.resolver_match.url_name == 'material-purchase-detail' or request.resolver_match.url_name == 'material-purchase-create' %} aria-current="page"{% endif %}>Pembelian</a>
 </nav>
+{% elif module == 'production' %}
+<nav class="module-tabs" aria-label="Navigasi modul produksi">
+  <a href="{% url 'production-dashboard' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'production-dashboard' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'production-dashboard' %} aria-current="page"{% endif %}>Ringkasan</a>
+  {% if production_features.mixing %}
+    <a href="{% url 'production-mixing' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'production-mixing' or request.resolver_match.url_name == 'production-mixing-create' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'production-mixing' or request.resolver_match.url_name == 'production-mixing-create' %} aria-current="page"{% endif %}>Mixing</a>
+  {% endif %}
+  {% if production_features.logging %}
+    <a href="{% url 'production-logging' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'production-logging' or request.resolver_match.url_name == 'production-logging-create' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'production-logging' or request.resolver_match.url_name == 'production-logging-create' %} aria-current="page"{% endif %}>Logging</a>
+  {% endif %}
+  {% if production_features.sterilization %}
+    <a href="{% url 'production-sterilization' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'production-sterilization' or request.resolver_match.url_name == 'production-sterilization-create' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'production-sterilization' or request.resolver_match.url_name == 'production-sterilization-create' %} aria-current="page"{% endif %}>Sterilisasi</a>
+  {% endif %}
+  {% if production_features.inoculation %}
+    <a href="{% url 'production-inoculation' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'production-inoculation' or request.resolver_match.url_name == 'production-inoculation-create' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'production-inoculation' or request.resolver_match.url_name == 'production-inoculation-create' %} aria-current="page"{% endif %}>Inokulasi</a>
+  {% endif %}
+  <a href="{% url 'production-variety-list' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'production-variety-list' or request.resolver_match.url_name == 'production-variety-create' or request.resolver_match.url_name == 'production-variety-edit' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'production-variety-list' or request.resolver_match.url_name == 'production-variety-create' or request.resolver_match.url_name == 'production-variety-edit' %} aria-current="page"{% endif %}>Jenis Jamur</a>
+</nav>
 {% elif module == 'finance' %}
 <nav class="module-tabs" aria-label="Navigasi modul keuangan">
   <a href="{% url 'finance-dashboard' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'finance-dashboard' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'finance-dashboard' %} aria-current="page"{% endif %}>Ringkasan</a>

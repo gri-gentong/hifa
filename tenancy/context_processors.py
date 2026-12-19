@@ -10,6 +10,11 @@ from .services import feature_enabled, nav_cache_key
 NAV_ROUTE_MAP = {
     "dashboard": "dashboard",
     "stock-material": "material-list",
+    "production-baglog": "production-dashboard",
+    "mixing": "production-mixing",
+    "logging": "production-logging",
+    "sterilization": "production-sterilization",
+    "inoculation": "production-inoculation",
     "finance": "finance-dashboard",
     "audit-trail": "audit-trail",
 }
@@ -18,6 +23,7 @@ NAV_ROUTE_MAP = {
 NAV_ACTIVE_PREFIXES = {
     "dashboard": ("dashboard",),
     "stock-material": ("material-", "supplier-"),
+    "production-baglog": ("production-",),
     "finance": ("finance-",),
     "audit-trail": ("audit-trail",),
 }

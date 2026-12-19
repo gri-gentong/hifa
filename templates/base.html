@@ -36,7 +36,7 @@
         {% if item.children %}
           <div class="nav-group" x-data="{open: false}">
             <button type="button" class="nav-link w-full text-left" @click="open=!open" :aria-expanded="open">
-              <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name='boxes' %}</span>
+              <span class="nav-icon">{% if item.feature.code == 'production-baglog' %}{% include 'tenancy/partials/icon.html' with name='mushroom' %}{% else %}{% include 'tenancy/partials/icon.html' with name='boxes' %}{% endif %}</span>
               <span class="sidebar-label flex-1">{{ item.feature.name }}</span>
               <span class="nav-chevron" :class="open ? 'rotate-180' : ''">{% include 'tenancy/partials/icon.html' with name='chevron-down' size='h-4 w-4' %}</span>
             </button>

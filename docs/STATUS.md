@@ -8,6 +8,7 @@ Diperbarui: 2026-12-20.
 **Tambahan — Theme engine UI (selesai).**
 **Tahap 2 — UI inventori & keuangan inti (selesai).**
 **Tambahan — Impor dan ekspor Excel persediaan bahan (selesai).**
+**Tambahan — UI Produksi Baglog: Mixing, Logging, Sterilisasi, Inokulasi (selesai).**
 
 Fondasi Tahap 0 tetap tersedia:
 
@@ -22,7 +23,7 @@ Fondasi Tahap 0 tetap tersedia:
 - Endpoint fondasi: `/health/`, `/api/v1/health/`, `/api/v1/auth/token/`
   (obtain/refresh/verify/revoke), `/api/v1/schema/`, `/api/v1/docs/`.
 - Tailwind CSS v4 via npm + vendor HTMX/Alpine/cleave-zen.
-- pytest-django + ruff; 118 tes Python + 13 tes Node engine tema; CI workflow; compose PostgreSQL + Redis.
+- pytest-django + ruff; 141 tes Python + 13 tes Node engine tema; CI workflow; compose PostgreSQL + Redis.
 
 Yang ditambahkan pada Tahap 1:
 
@@ -156,6 +157,34 @@ Yang ditambahkan pada klasifikasi penggunaan dan fase produksi bahan:
   `usage` Baglog/Keduanya dan `production_phase` tahap terkait/Semua Fase.
 - `STATIC_VERSION` dinaikkan ke `0.1.8`.
 
+Yang ditambahkan pada modul Produksi Baglog:
+
+- Model produksi (`production/migrations/0001_initial.py`): `Variety`,
+  `MixingBatch`/`MixingBatchMaterial`, `BaglogLogging`/`BaglogLoggingMaterial`,
+  `SterilizationRun`/`SterilizationInput`/`SterilizationRunMaterial`,
+  `InoculationRun`/`InoculationRunSource`/`InoculationAllocation`/
+  `InoculationRunMaterial`, dengan constraint saldo, nomor unik per tenant, dan
+  snapshot biaya.
+- Perhitungan murni `core/sterilization.py` (reject proporsional metode sisa
+  terbesar, biaya input/bahan/memo reject/HPP baglog baik) dan
+  `core/inoculation.py` (biaya rata-rata tertimbang lot sumber, pembagian bahan
+  penunjang menurut baglog baik, sisa pembulatan).
+- Layanan `production/services.py` dengan transaksi atomik, penguncian tenant,
+  batch/lot, dan saldo bahan; konsumsi bahan tiap tahap memanggil
+  `post_material_movement(CONSUMPTION)` sehingga stok rata-rata tertimbang dan
+  jurnal WIP baglog (`WIP_BAGLOG`/akun `1310`) tercatat otomatis saat keuangan
+  aktif. Filter bahan mengikuti kontrak penggunaan Baglog/Keduanya dan fase
+  tahap/Semua Fase tanpa batasan kategori.
+- UI `/produksi/` (ringkasan, Mixing, Logging, Sterilisasi, Inokulasi, Jenis
+  Jamur) dengan feature gating `production-baglog` dan subfitur `mixing`,
+  `logging`, `sterilization`, `inoculation`; pembatasan tulis untuk
+  owner/admin/manager; modal `mp-form-dialog`, panel filter `.filter-panel`,
+  input angka Indonesia, dan repeater baris `data-line-repeater`.
+- Isolasi tenant dan validasi stok/lot/reject dialihkan ke pesan formulir;
+  alur FIFO lot Logging/Sterilisasi, nomor lot `BGL-YYYYMMDD-00001`, serta tes
+  perhitungan, layanan, view lintas tenant, dan gating fitur.
+- `STATIC_VERSION` dinaikkan ke `0.1.9`.
+
 ## Tahap berikutnya
 
 Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
@@ -163,7 +192,7 @@ Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
 1. ~~Modul identitas & tenant melalui UI~~ (selesai).
 2. ~~Theme engine UI~~ (selesai — rincian di `docs/TEMA-UI.md`).
 3. ~~Modul inventori & keuangan inti~~ (selesai).
-4. Modul produksi, penjualan, portal, platform admin lanjutan.
+4. ~~UI Produksi Baglog (Mixing, Logging, Sterilisasi, Inokulasi)~~ (selesai); lanjut overhead/HPP produksi, penjualan, portal, platform admin lanjutan.
 5. Modul `reporting`: laporan HPP, rekap produksi/panen/penjualan, ekspor PDF/Excel.
 6. Modul `hr`: pekerja, absensi BYOD, koreksi, kasbon, payroll (PPh 21/BPJS opsional).
 7. Modul `iot`: perangkat kumbung, ingest sensor, alert, jadwal penyiraman + override.

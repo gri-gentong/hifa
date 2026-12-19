@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Logging Baglog · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Produksi baglog · Logging' title='Logging Baglog' description='Ubah batch Mixing menjadi lot baglog. Biaya Mixing dibawa ke lot dan bahan pendukung Logging dikonsumsi dari stok.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='production' %}
+
+{% if can_manage %}
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    <button type="button" class="btn-primary" data-modal-open="logging-modal">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Catat Logging</button>
+  </div>
+</div>
+{% endif %}
+
+<section class="grid gap-4 sm:grid-cols-3">
+  {% include 'tenancy/partials/metric.html' with label='Lot Logging' value=metrics.logging_count detail='Total lot baglog tercatat' icon='package' %}
+  {% include 'tenancy/partials/metric.html' with label='Batch Mixing siap Logging' value=metrics.ready_mixing_count detail='Belum dicatat pada Logging' icon='boxes' %}
+  {% include 'tenancy/partials/metric.html' with label='Baglog siap sterilisasi' value=metrics.logging_remaining detail='Sisa lot Logging belum dimuat' icon='clock' %}
+</section>
+
+<section class="filter-panel mt-6">
+  <div class="filter-panel__intro">
+    <h2 class="filter-panel__title">Saring lot Logging</h2>
+    <p class="filter-panel__description">Cari nomor Logging, nomor batch Mixing, atau catatan.</p>
+  </div>
+  <form method="get" class="filter-form">
+    <input name="q" value="{{ search_query }}" placeholder="Cari nomor Logging..." class="form-field filter-form__search" aria-label="Cari Logging">
+    <button class="btn-secondary" type="submit">Terapkan</button>
+    {% if search_query %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+  </form>
+</section>
+
+<section class="mt-7">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Riwayat Logging</h2>
+    <p class="mt-1 text-xs text-fg-muted">Biaya per baglog menjadi harga input untuk run Sterilisasi.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Tanggal proses</th>
+          <th>Nomor Logging</th>
+          <th>Batch Mixing</th>
+          <th>Jumlah baglog</th>
+          <th>Biaya Mixing</th>
+          <th>Biaya bahan</th>
+          <th>Total biaya</th>
+          <th>Biaya / baglog</th>
+          <th>Catatan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for record in loggings %}
+          <tr>
+            <td>{{ record.process_date|date:'d M Y' }}</td>
+            <td class="font-semibold font-mono">{{ record.log_number }}</td>
+            <td>
+              <span class="font-semibold font-mono">{{ record.mixing_batch.batch_number }}</span>
+              <div class="text-[11px] text-fg-subtle">Estimasi {{ record.mixing_batch.estimated_baglog_count|angka_ringkas }} baglog</div>
+            </td>
+            <td>{{ record.baglog_count|angka_ringkas }}</td>
+            <td>{{ record.mixing_cost|rupiah }}</td>
+            <td>
+              {% if record.materials.all %}
+                <details>
+                  <summary class="cursor-pointer text-primary">{{ record.material_cost|rupiah }}</summary>
+                  <div class="mt-2 space-y-1 text-xs">
+                    {% for line in record.materials.all %}
+                      <p>{{ line.material.name }}: {{ line.quantity|angka_ringkas }} {{ line.material.unit.code }} × {{ line.unit_cost|rupiah }}</p>
+                    {% endfor %}
+                  </div>
+                </details>
+              {% else %}
+                {{ record.material_cost|rupiah }}
+              {% endif %}
+            </td>
+            <td class="font-semibold">{{ record.total_cost|rupiah }}</td>
+            <td>{{ record.cost_per_baglog|rupiah }}</td>
+            <td>{{ record.note|default:'—' }}</td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="9" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada lot Logging' description='Catat batch Mixing terlebih dahulu, lalu ubah menjadi lot baglog melalui Logging.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% include 'tenancy/partials/pagination.html' with page_obj=page_obj %}
+  </div>
+</section>
+
+{% if can_manage %}
+<dialog id="logging-modal" class="mp-form-dialog" aria-labelledby="logging-title"{% if modal_open %} data-open-on-load="true"{% endif %}>
+  <form method="post" action="{% url 'production-logging-create' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
+    <div class="mp-form-dialog__header" data-modal-header>
+      <div>
+        <h2 id="logging-title" class="text-lg font-bold">Logging baglog baru</h2>
+        <p class="mt-1 text-sm text-fg-muted">Pilih batch Mixing yang belum dicatat. Bahan Logging opsional bila belum ada pemakaian tambahan.</p>
+      </div>
+      <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+    </div>
+    <div class="mp-form-dialog__scroll-body">
+      {% if form.non_field_errors %}
+        <div class="field-error-tooltip mb-4" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+      {% endif %}
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div class="sm:col-span-2">{% include 'tenancy/partials/form_field.html' with field=form.mixing_batch %}</div>
+        {% include 'tenancy/partials/form_field.html' with field=form.process_date %}
+        {% include 'tenancy/partials/form_field.html' with field=form.baglog_count %}
+        <div class="sm:col-span-2">{% include 'tenancy/partials/form_field.html' with field=form.note %}</div>
+      </div>
+      {% include 'production/partials/material_lines.html' %}
+    </div>
+    <div class="mp-form-dialog__footer" data-modal-footer>
+      <button type="button" class="btn-secondary" data-modal-close>Batal</button>
+      <button type="submit" class="btn-primary">Simpan Logging</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}

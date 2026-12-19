@@ -1,0 +1,235 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Inokulasi Baglog · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Produksi baglog · Inokulasi' title='Inokulasi Baglog' description='Alokasikan lot Sterilisasi ke jenis jamur, catat bibit dan bahan penunjang, lalu terbitkan nomor lot baglog beserta HPP.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='production' %}
+
+{% if can_manage %}
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    <button type="button" class="btn-primary" data-modal-open="inoculation-modal">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Catat Inokulasi</button>
+  </div>
+</div>
+{% endif %}
+
+<section class="grid gap-4 sm:grid-cols-3">
+  {% include 'tenancy/partials/metric.html' with label='Run Inokulasi' value=metrics.inoculation_count detail='Total run tercatat' icon='mushroom' %}
+  {% include 'tenancy/partials/metric.html' with label='Baglog baik' value=metrics.good_baglog_total detail='Total baglog baik hasil Inokulasi' icon='check' %}
+  {% include 'tenancy/partials/metric.html' with label='Baglog Sterilisasi antre' value=metrics.sterilization_remaining detail='Siap dialokasikan ke jenis jamur' icon='package' %}
+</section>
+
+<section class="filter-panel mt-6">
+  <div class="filter-panel__intro">
+    <h2 class="filter-panel__title">Saring run Inokulasi</h2>
+    <p class="filter-panel__description">Cari nomor run, nomor lot baglog, jenis jamur, atau catatan.</p>
+  </div>
+  <form method="get" class="filter-form">
+    <input name="q" value="{{ search_query }}" placeholder="Cari nomor run atau lot..." class="form-field filter-form__search" aria-label="Cari Inokulasi">
+    <button class="btn-secondary" type="submit">Terapkan</button>
+    {% if search_query %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+  </form>
+</section>
+
+<section class="mt-7">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Riwayat Inokulasi</h2>
+    <p class="mt-1 text-xs text-fg-muted">Biaya lot sumber, bibit, dan bahan penunjang dibagi menurut alokasi jenis jamur.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Tanggal proses</th>
+          <th>Nomor run</th>
+          <th>Lot sumber</th>
+          <th>Alokasi jenis jamur</th>
+          <th>Biaya sumber</th>
+          <th>Biaya bibit</th>
+          <th>Bahan penunjang</th>
+          <th>Total biaya</th>
+          <th>Baglog baik</th>
+          <th>Catatan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for run in runs %}
+          <tr>
+            <td>{{ run.process_date|date:'d M Y' }}</td>
+            <td class="font-semibold font-mono">{{ run.run_number }}</td>
+            <td>
+              <details>
+                <summary class="cursor-pointer text-primary">{{ run.sources.all|length|angka_ringkas }} lot</summary>
+                <div class="mt-2 space-y-1 text-xs">
+                  {% for source in run.sources.all %}
+                    <p>{{ source.sterilization_run.run_number }}: {{ source.baglog_count|angka_ringkas }} baglog</p>
+                  {% endfor %}
+                </div>
+              </details>
+            </td>
+            <td>
+              <details>
+                <summary class="cursor-pointer text-primary">{{ run.allocations.all|length|angka_ringkas }} jenis</summary>
+                <div class="mt-2 space-y-1 text-xs">
+                  {% for allocation in run.allocations.all %}
+                    <p><span class="font-semibold">{{ allocation.variety.name }}</span> · {{ allocation.lot_number }} · {{ allocation.good_count|angka_ringkas }} baik · HPP {{ allocation.cost_per_baglog|rupiah }}</p>
+                  {% endfor %}
+                </div>
+              </details>
+            </td>
+            <td>{{ run.source_cost|rupiah }}</td>
+            <td>
+              {% if run.allocations.all %}
+                <details>
+                  <summary class="cursor-pointer text-primary">{{ run.seed_cost|rupiah }}</summary>
+                  <div class="mt-2 space-y-1 text-xs">
+                    {% for allocation in run.allocations.all %}
+                      <p>{{ allocation.variety.name }}: {{ allocation.seed_material.name }} {{ allocation.seed_quantity|angka_ringkas }} {{ allocation.seed_material.unit.code }} × {{ allocation.seed_unit_cost|rupiah }}</p>
+                    {% endfor %}
+                  </div>
+                </details>
+              {% else %}
+                {{ run.seed_cost|rupiah }}
+              {% endif %}
+            </td>
+            <td>
+              {% if run.materials.all %}
+                <details>
+                  <summary class="cursor-pointer text-primary">{{ run.material_cost|rupiah }}</summary>
+                  <div class="mt-2 space-y-1 text-xs">
+                    {% for line in run.materials.all %}
+                      <p>{{ line.material.name }}: {{ line.quantity|angka_ringkas }} {{ line.material.unit.code }} × {{ line.unit_cost|rupiah }}</p>
+                    {% endfor %}
+                  </div>
+                </details>
+              {% else %}
+                {{ run.material_cost|rupiah }}
+              {% endif %}
+            </td>
+            <td class="font-semibold">{{ run.total_cost|rupiah }}</td>
+            <td class="font-semibold">{{ run.good_count|angka_ringkas }}</td>
+            <td>{{ run.note|default:'—' }}</td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="10" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada run Inokulasi' description='Selesaikan Sterilisasi terlebih dahulu, lalu alokasikan baglog baik ke jenis jamur melalui Inokulasi.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% include 'tenancy/partials/pagination.html' with page_obj=page_obj %}
+  </div>
+</section>
+
+{% if recent_allocations %}
+<section class="mt-7">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Lot baglog hasil Inokulasi</h2>
+    <p class="mt-1 text-xs text-fg-muted">Nomor lot dan HPP per baglog baik untuk batch terbaru.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Nomor lot</th>
+          <th>Jenis jamur</th>
+          <th>Run Inokulasi</th>
+          <th>Tanggal</th>
+          <th>Baglog baik</th>
+          <th>Reject</th>
+          <th>HPP / baglog baik</th>
+          <th>Memo reject</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for allocation in recent_allocations %}
+          <tr>
+            <td class="font-semibold font-mono">{{ allocation.lot_number }}</td>
+            <td>{{ allocation.variety.name }}</td>
+            <td class="font-mono">{{ allocation.run.run_number }}</td>
+            <td>{{ allocation.run.process_date|date:'d M Y' }}</td>
+            <td class="font-semibold">{{ allocation.good_count|angka_ringkas }}</td>
+            <td>{{ allocation.reject_count|angka_ringkas }}</td>
+            <td>{{ allocation.cost_per_baglog|rupiah }}</td>
+            <td>{{ allocation.reject_memo|rupiah }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if can_manage %}
+<dialog id="inoculation-modal" class="mp-form-dialog" aria-labelledby="inoculation-title"{% if modal_open %} data-open-on-load="true"{% endif %}>
+  <form method="post" action="{% url 'production-inoculation-create' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
+    <div class="mp-form-dialog__header" data-modal-header>
+      <div>
+        <h2 id="inoculation-title" class="text-lg font-bold">Run Inokulasi baru</h2>
+        <p class="mt-1 text-sm text-fg-muted">Total alokasi jenis jamur harus sama dengan total baglog dari lot Sterilisasi yang dipilih.</p>
+      </div>
+      <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+    </div>
+    <div class="mp-form-dialog__scroll-body">
+      {% if form.non_field_errors %}
+        <div class="field-error-tooltip mb-4" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+      {% endif %}
+      {% if not varieties %}
+        <div class="mb-4 rounded-xl border border-warning bg-warning-soft p-3 text-xs">
+          Belum ada jenis jamur aktif. <a href="{% url 'production-variety-list' %}" class="font-semibold text-primary hover:underline">Tambahkan jenis jamur</a> terlebih dahulu sebelum membuat Inokulasi.
+        </div>
+      {% endif %}
+      <div class="grid gap-4 sm:grid-cols-2">
+        {% include 'tenancy/partials/form_field.html' with field=form.process_date %}
+        <div class="sm:col-span-2">{% include 'tenancy/partials/form_field.html' with field=form.note %}</div>
+      </div>
+
+      <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ next_source_index }}">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-semibold">Lot Sterilisasi dipakai <span class="text-rose-500">*</span></h3>
+            <p class="mt-1 text-[11px] text-fg-muted">Pilih lot Sterilisasi yang memiliki sisa baglog baik. Jumlah tidak boleh melebihi sisa.</p>
+          </div>
+          <button type="button" class="btn-secondary btn-sm" data-add-line>{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah lot</button>
+        </div>
+        <div class="space-y-3" data-repeater-rows>
+          {% for source_form in source_forms %}
+            {% include 'production/partials/source_row.html' with source_form=source_form %}
+          {% endfor %}
+        </div>
+        <template data-line-template>
+          {% include 'production/partials/source_row.html' with source_form=source_form_template %}
+        </template>
+      </div>
+
+      <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ next_allocation_index }}">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-semibold">Alokasi jenis jamur <span class="text-rose-500">*</span></h3>
+            <p class="mt-1 text-[11px] text-fg-muted">Isi jumlah baglog, reject, bahan bibit, dan jumlah bibit untuk setiap jenis jamur.</p>
+          </div>
+          <button type="button" class="btn-secondary btn-sm" data-add-line>{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah jenis</button>
+        </div>
+        <div class="space-y-3" data-repeater-rows>
+          {% for allocation_form in allocation_forms %}
+            {% include 'production/partials/allocation_row.html' with allocation_form=allocation_form %}
+          {% endfor %}
+        </div>
+        <template data-line-template>
+          {% include 'production/partials/allocation_row.html' with allocation_form=allocation_form_template %}
+        </template>
+      </div>
+
+      {% include 'production/partials/material_lines.html' %}
+    </div>
+    <div class="mp-form-dialog__footer" data-modal-footer>
+      <button type="button" class="btn-secondary" data-modal-close>Batal</button>
+      <button type="submit" class="btn-primary">Simpan run Inokulasi</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}
