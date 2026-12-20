@@ -92,8 +92,8 @@
               <div class="font-semibold">{{ item.get_usage_display }}</div>
               <div class="text-[11px] text-fg-subtle">{{ item.get_production_phase_display }}</div>
             </td>
-            <td class="font-semibold">{{ item.current_stock|angka_ringkas }} {{ item.unit.code }}</td>
-            <td>{{ item.minimum_stock|angka_ringkas }} {{ item.unit.code }}</td>
+            <td class="font-semibold">{{ item.current_stock|angka_ringkas }} {{ item.unit.name }}</td>
+            <td>{{ item.minimum_stock|angka_ringkas }} {{ item.unit.name }}</td>
             <td>{{ item.unit_price|rupiah }}</td>
             <td>
               {% if item.current_stock <= item.minimum_stock %}
@@ -165,7 +165,7 @@
             <td class="font-semibold">{{ movement.material.name }}</td>
             <td>{{ movement.get_kind_display }}</td>
             <td class="font-semibold {% if movement.quantity_delta < 0 %}text-danger{% else %}text-success{% endif %}">
-              {% if movement.quantity_delta > 0 %}+{% endif %}{{ movement.quantity_delta|angka_ringkas }} {{ movement.material.unit.code }}
+              {% if movement.quantity_delta > 0 %}+{% endif %}{{ movement.quantity_delta|angka_ringkas }} {{ movement.material.unit.name }}
             </td>
             <td>{{ movement.unit_cost|rupiah }}</td>
             <td>

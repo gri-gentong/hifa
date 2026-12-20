@@ -44,7 +44,7 @@ class MaterialLineForm(forms.Form):
             tenant, phase, kinds=kinds
         )
         self.fields["material"].label_from_instance = (
-            lambda material: f"{material.name} ({material.unit.code})"
+            lambda material: f"{material.name} ({material.unit.name})"
         )
         style_fields(self)
 
@@ -319,7 +319,7 @@ class AllocationLineForm(forms.Form):
             tenant, "inoculation", kinds=INOCULATION_SEED_KINDS
         )
         self.fields["seed_material"].label_from_instance = (
-            lambda material: f"{material.name} ({material.unit.code})"
+            lambda material: f"{material.name} ({material.unit.name})"
         )
         style_fields(self)
         if not self.is_bound:

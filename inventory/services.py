@@ -3,7 +3,7 @@
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import Case, IntegerField, Sum, Value, When
 from django.utils import timezone
 
 from core.material_costing import post_stock_change
@@ -22,13 +22,23 @@ COST_SCALE = Decimal("0.00000001")
 MONEY = Decimal("0.01")
 
 DEFAULT_UNITS = (
-    ("kg", "Kilogram"),
-    ("g", "Gram"),
-    ("l", "Liter"),
-    ("ml", "Mililiter"),
-    ("pcs", "Buah"),
-    ("karung", "Karung"),
+    ("kg", "Kg"),
+    ("pcs", "Pcs"),
+    ("pack", "Pack"),
+    ("liter", "Liter"),
+    ("sak", "Sak"),
+    ("paket", "Paket"),
+    ("tabung", "Tabung"),
     ("meter", "Meter"),
+)
+DEFAULT_UNIT_CODES = tuple(code for code, _ in DEFAULT_UNITS)
+_UNIT_ORDER = Case(
+    *(
+        When(code=code, then=Value(index))
+        for index, (code, _) in enumerate(DEFAULT_UNITS)
+    ),
+    default=Value(len(DEFAULT_UNITS)),
+    output_field=IntegerField(),
 )
 
 
@@ -50,13 +60,39 @@ def _quantize(value, places, label):
     return number
 
 
+def standard_units_queryset(tenant, *, active_only=True):
+    """Satuan baku tenant dengan urutan tampilan yang tetap."""
+    queryset = UnitOfMeasure.objects.filter(
+        tenant=tenant, code__in=DEFAULT_UNIT_CODES
+    )
+    if active_only:
+        queryset = queryset.filter(is_active=True)
+    return queryset.order_by(_UNIT_ORDER, "id")
+
+
 @transaction.atomic
 def ensure_default_units(tenant):
-    """Buat satuan umum secara idempoten bila tenant belum memilikinya."""
+    """Siapkan delapan satuan baku secara idempoten untuk tenant.
+
+    Satuan non-baku yang tidak lagi dipakai bahan dihapus; bila masih
+    direferensikan bahan lama, satuan tersebut dinonaktifkan agar riwayat
+    tidak rusak dan tidak muncul di pilihan.
+    """
+    for unit in UnitOfMeasure.objects.filter(tenant=tenant).exclude(
+        code__in=DEFAULT_UNIT_CODES
+    ):
+        if unit.materials.exists():
+            if unit.is_active:
+                unit.is_active = False
+                unit.save(update_fields=["is_active"])
+        else:
+            unit.delete()
     units = {}
     for code, name in DEFAULT_UNITS:
-        unit, _ = UnitOfMeasure.objects.get_or_create(
-            tenant=tenant, code=code, defaults={"name": name}
+        unit, _ = UnitOfMeasure.objects.update_or_create(
+            tenant=tenant,
+            code=code,
+            defaults={"name": name, "is_active": True},
         )
         units[code] = unit
     return units

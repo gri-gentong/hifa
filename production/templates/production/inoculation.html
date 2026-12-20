@@ -85,7 +85,7 @@
                   <summary class="cursor-pointer text-primary">{{ run.seed_cost|rupiah }}</summary>
                   <div class="mt-2 space-y-1 text-xs">
                     {% for allocation in run.allocations.all %}
-                      <p>{{ allocation.variety.name }}: {{ allocation.seed_material.name }} {{ allocation.seed_quantity|angka_ringkas }} {{ allocation.seed_material.unit.code }} × {{ allocation.seed_unit_cost|rupiah }}</p>
+                      <p>{{ allocation.variety.name }}: {{ allocation.seed_material.name }} {{ allocation.seed_quantity|angka_ringkas }} {{ allocation.seed_material.unit.name }} × {{ allocation.seed_unit_cost|rupiah }}</p>
                     {% endfor %}
                   </div>
                 </details>
@@ -99,7 +99,7 @@
                   <summary class="cursor-pointer text-primary">{{ run.material_cost|rupiah }}</summary>
                   <div class="mt-2 space-y-1 text-xs">
                     {% for line in run.materials.all %}
-                      <p>{{ line.material.name }}: {{ line.quantity|angka_ringkas }} {{ line.material.unit.code }} × {{ line.unit_cost|rupiah }}</p>
+                      <p>{{ line.material.name }}: {{ line.quantity|angka_ringkas }} {{ line.material.unit.name }} × {{ line.unit_cost|rupiah }}</p>
                     {% endfor %}
                   </div>
                 </details>

@@ -24,9 +24,13 @@ from .models import (
     MaterialBalance,
     MaterialImportBatch,
     MaterialMovement,
-    UnitOfMeasure,
 )
-from .services import DEFAULT_UNITS, ensure_default_units, post_material_movement
+from .services import (
+    DEFAULT_UNITS,
+    ensure_default_units,
+    post_material_movement,
+    standard_units_queryset,
+)
 
 HEADERS = [
     "Nama Material",
@@ -189,11 +193,7 @@ def make_template(tenant):
     kinds = [label for _, label in Material.Kind.choices]
     usages = [label for _, label in Material.Usage.choices]
     phases = [label for _, label in Material.ProductionPhase.choices]
-    units = list(
-        UnitOfMeasure.objects.filter(tenant=tenant, is_active=True)
-        .order_by("code", "id")
-        .values_list("code", flat=True)
-    )
+    units = list(standard_units_queryset(tenant).values_list("name", flat=True))
     active_values = ["Ya", "Tidak"]
 
     reference = workbook.create_sheet(REFERENCE_SHEET)
@@ -355,15 +355,13 @@ def preview_workbook(upload, tenant, *, mode=MODE_CREATE, user=None):
         usage_labels = dict(Material.Usage.choices)
         phase_lookup = _choice_lookup(Material.ProductionPhase.choices)
         phase_labels = dict(Material.ProductionPhase.choices)
-        all_units = list(
-            UnitOfMeasure.objects.filter(tenant=tenant).order_by("code", "id")
-        )
+        all_units = list(standard_units_queryset(tenant, active_only=False))
         unit_lookup = {}
         existing_unit_codes = set()
         for unit in all_units:
             existing_unit_codes.add(unit.code.casefold())
             if unit.is_active:
-                match = (unit.pk, unit.code)
+                match = (unit.pk, unit.code, unit.name)
                 unit_lookup[unit.code.casefold()] = match
                 unit_lookup[unit.name.casefold()] = match
         # Satuan bawaan boleh dipakai sebelum tenant pernah membuka menu
@@ -371,7 +369,7 @@ def preview_workbook(upload, tenant, *, mode=MODE_CREATE, user=None):
         for code, name in DEFAULT_UNITS:
             if code.casefold() in existing_unit_codes:
                 continue
-            match = (None, code)
+            match = (None, code, name)
             unit_lookup.setdefault(code.casefold(), match)
             unit_lookup.setdefault(name.casefold(), match)
         existing = {
@@ -454,7 +452,7 @@ def preview_workbook(upload, tenant, *, mode=MODE_CREATE, user=None):
             unit_match = unit_lookup.get(unit_text.casefold())
             if not unit_match:
                 errors.append("Satuan tidak aktif atau bukan milik tenant ini.")
-            unit_label = unit_match[1] if unit_match else unit_text
+            unit_label = unit_match[2] if unit_match else unit_text
 
             numeric = {}
             for field_name, raw_value, column_label, max_digits, decimal_places in (
@@ -625,9 +623,7 @@ def confirm_import(token, tenant, user):
     try:
         with transaction.atomic():
             ensure_default_units(tenant)
-            active_units = list(
-                UnitOfMeasure.objects.filter(tenant=tenant, is_active=True)
-            )
+            active_units = list(standard_units_queryset(tenant))
             unit_map = {unit.pk: unit for unit in active_units}
             unit_by_code = {unit.code: unit for unit in active_units}
             locked_materials = {
@@ -851,7 +847,7 @@ def make_export_workbook(materials):
                 sanitize_excel_text(material.get_kind_display()),
                 sanitize_excel_text(material.get_usage_display()),
                 sanitize_excel_text(material.get_production_phase_display()),
-                sanitize_excel_text(material.unit.code),
+                sanitize_excel_text(material.unit.name),
                 material.minimum_stock,
                 material.unit_price,
                 stock,

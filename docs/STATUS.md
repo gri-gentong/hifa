@@ -23,7 +23,7 @@ Fondasi Tahap 0 tetap tersedia:
 - Endpoint fondasi: `/health/`, `/api/v1/health/`, `/api/v1/auth/token/`
   (obtain/refresh/verify/revoke), `/api/v1/schema/`, `/api/v1/docs/`.
 - Tailwind CSS v4 via npm + vendor HTMX/Alpine/cleave-zen.
-- pytest-django + ruff; 141 tes Python + 13 tes Node engine tema; CI workflow; compose PostgreSQL + Redis.
+- pytest-django + ruff; 146 tes Python + 13 tes Node engine tema; CI workflow; compose PostgreSQL + Redis.
 
 Yang ditambahkan pada Tahap 1:
 
@@ -184,6 +184,25 @@ Yang ditambahkan pada modul Produksi Baglog:
   alur FIFO lot Logging/Sterilisasi, nomor lot `BGL-YYYYMMDD-00001`, serta tes
   perhitungan, layanan, view lintas tenant, dan gating fitur.
 - `STATIC_VERSION` dinaikkan ke `0.1.9`.
+
+Yang ditambahkan pada pembatasan satuan bahan:
+
+- `DEFAULT_UNITS` dan `standard_units_queryset()` di `inventory/services.py`
+  membatasi satuan baku menjadi delapan label: `Kg`, `Pcs`, `Pack`, `Liter`,
+  `Sak`, `Paket`, `Tabung`, dan `Meter` (kode unik `kg`, `pcs`, `pack`,
+  `liter`, `sak`, `paket`, `tabung`, `meter`).
+- Seeding otomatis idempoten: sinyal pembuatan tenant menyiapkan delapan satuan
+  baku, migrasi data `inventory/0004_standard_units.py` menormalkan tenant lama
+  (termasuk `l` → `liter` dan membersihkan/menonaktifkan satuan lama), serta
+  `post_migrate` memastikan tenant yang sudah ada ikut tersinkron saat
+  `manage.py migrate`. `ensure_default_units()` mengembalikan nama/status baku
+  dan menangani satuan lama yang masih direferensikan bahan.
+- Form tambah/ubah material, template dan impor Excel, serta ekspor hanya
+  memakai delapan satuan baku; tampilan satuan di UI, pesan produksi, dan
+  ekspor memakai `unit.name` (label baku), bukan kode internal.
+- Tes baru untuk seeding tenant baru, `post_migrate`, idempotensi/pembersihan,
+  pilihan form lintas tenant, penolakan satuan lama pada impor, dan label
+  ekspor; `STATIC_VERSION` dinaikkan ke `0.1.10`.
 
 ## Tahap berikutnya
 

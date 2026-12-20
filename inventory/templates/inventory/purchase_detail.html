@@ -99,7 +99,7 @@
       <tbody>
         {% for line in lines %}
           <tr>
-            <td class="font-semibold">{{ line.material.name }} <span class="text-xs font-normal text-fg-subtle">({{ line.material.unit.code }})</span></td>
+            <td class="font-semibold">{{ line.material.name }} <span class="text-xs font-normal text-fg-subtle">({{ line.material.unit.name }})</span></td>
             <td class="text-right">{{ line.quantity|angka_ringkas }}</td>
             <td class="text-right">{{ line.unit_cost|rupiah }}</td>
             <td class="text-right">{% if purchase.status == 'received' %}{{ line.allocated_extra_cost|rupiah }}{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>

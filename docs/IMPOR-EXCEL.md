@@ -39,8 +39,9 @@ Sheet:
 - **Bahan** — kolom wajib (nama harus sama persis):
   `Nama Material`, `Kategori`, `Penggunaan`, `Fase Produksi`, `Satuan`,
   `Stok Minimum`, `Harga per Unit`, `Stok Awal`, `Material Aktif`.
-- **Referensi** — label kategori, penggunaan, fase produksi, kode satuan aktif
-  tenant, dan nilai aktif (`Ya`/`Tidak`), dipakai sebagai sumber dropdown.
+- **Referensi** — label kategori, penggunaan, fase produksi, delapan satuan
+  baku tenant (`Kg`, `Pcs`, `Pack`, `Liter`, `Sak`, `Paket`, `Tabung`,
+  `Meter`), dan nilai aktif (`Ya`/`Tidak`), dipakai sebagai sumber dropdown.
 - **Petunjuk** — ringkasan aturan pengisian.
 
 Workbook memakai header berwarna, freeze panes `A2`, autofilter, lebar kolom,
@@ -56,10 +57,11 @@ lama tanpa kolom Penggunaan/Fase Produksi ditolak dan perlu diunduh ulang.
   (case-insensitive). Nama duplikat ditandai pada baris terkait.
 - Kategori menerima label (`Bahan baku`, `Kemasan`, `Bahan pendukung`,
   `Energi/bahan bakar`, `Lainnya`) atau kodenya.
-- Satuan menerima kode/nama satuan aktif milik tenant. Satuan bawaan
-  (`kg`, `g`, `l`, `ml`, `pcs`, `karung`, `meter`) dapat dipratinjau sebelum
-  tenant pernah membuka menu persediaan; baris satuan baru dibuat saat
-  konfirmasi, bukan saat pratinjau.
+- Satuan hanya menerima delapan satuan baku tenant: `Kg`, `Pcs`, `Pack`,
+  `Liter`, `Sak`, `Paket`, `Tabung`, atau `Meter` (label maupun kodenya,
+  case-insensitive). Satuan lama di luar daftar tersebut dinonaktifkan atau
+  dibersihkan otomatis; satuan baku disiapkan otomatis saat tenant/migrasi
+  database tanpa menunggu menu persediaan dibuka.
 - **Penggunaan** (`Baglog`, `Bibit`, `Keduanya`) dan **Fase Produksi**
   (`Mixing`, `Logging`, `Sterilisasi`, `Inokulasi`, `Semua Fase`) menandai
   modul dan tahap Produksi Baglog yang memakai bahan; dipakai untuk menyaring

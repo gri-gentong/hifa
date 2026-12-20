@@ -69,7 +69,7 @@
                 <summary class="cursor-pointer text-primary">{{ batch.materials.all|length|angka_ringkas }} bahan</summary>
                 <div class="mt-2 space-y-1 text-xs">
                   {% for line in batch.materials.all %}
-                    <p>{{ line.material.name }}: {{ line.quantity|angka_ringkas }} {{ line.material.unit.code }} × {{ line.unit_cost|rupiah }}</p>
+                    <p>{{ line.material.name }}: {{ line.quantity|angka_ringkas }} {{ line.material.unit.name }} × {{ line.unit_cost|rupiah }}</p>
                   {% endfor %}
                 </div>
               </details>

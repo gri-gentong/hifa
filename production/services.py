@@ -220,7 +220,7 @@ def _stock_snapshots(tenant, lines, *, context):
         if balance.on_hand < quantity:
             raise ValueError(
                 f"Stok {material.name} tidak mencukupi. Tersedia {balance.on_hand} "
-                f"{material.unit.code}."
+                f"{material.unit.name}."
             )
         unit_cost = balance.average_unit_cost if balance.on_hand > 0 else Decimal("0")
         line_cost = _money(quantity * unit_cost)
@@ -243,7 +243,7 @@ def _aggregate_stock_check(lines):
         if balance.on_hand < quantity:
             raise ValueError(
                 f"Stok {material.name} tidak mencukupi. Tersedia {balance.on_hand} "
-                f"{material.unit.code}."
+                f"{material.unit.name}."
             )
 
 

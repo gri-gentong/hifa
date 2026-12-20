@@ -112,7 +112,16 @@ def test_template_dan_konvensi_halaman_impor(client, tenant, owner):
     assert {"Mixing", "Logging", "Sterilisasi", "Inokulasi", "Semua Fase"} <= {
         row[2] for row in reference_rows
     }
-    assert "kg" in [row[3] for row in reference_rows]
+    assert [row[3] for row in reference_rows if row[3]] == [
+        "Kg",
+        "Pcs",
+        "Pack",
+        "Liter",
+        "Sak",
+        "Paket",
+        "Tabung",
+        "Meter",
+    ]
     assert "Ya" in [row[4] for row in reference_rows]
 
 
@@ -144,7 +153,11 @@ def test_pratinjau_dan_konfirmasi_membuat_bahan_saldo_awal_dan_jurnal(
     # Preflight buku besar tidak boleh meninggalkan data saat pratinjau.
     assert Account.objects.filter(tenant=tenant).count() == 0
     assert FinanceSetting.objects.filter(tenant=tenant).count() == 0
-    assert UnitOfMeasure.objects.filter(tenant=tenant).count() == 0
+    assert list(
+        UnitOfMeasure.objects.filter(tenant=tenant)
+        .order_by("id")
+        .values_list("code", flat=True)
+    ) == ["kg", "pcs", "pack", "liter", "sak", "paket", "tabung", "meter"]
     assert MaterialBalance.objects.count() == 0
 
     confirm = client.post(reverse("material-import-confirm"))
@@ -164,7 +177,7 @@ def test_pratinjau_dan_konfirmasi_membuat_bahan_saldo_awal_dan_jurnal(
     assert movement.note == "Impor saldo awal dari Excel"
     assert movement.finance_journal is not None
     assert Account.objects.filter(tenant=tenant).count() == 38
-    assert UnitOfMeasure.objects.filter(tenant=tenant).count() == 7
+    assert UnitOfMeasure.objects.filter(tenant=tenant).count() == 8
 
     bekatul = Material.objects.get(tenant=tenant, name="Bekatul")
     assert bekatul.is_active is False
@@ -404,6 +417,7 @@ def test_ekspor_excel_filter_dan_laporan_error_aman_formula(client, tenant, owne
         for row in sheet.iter_rows(min_row=2, values_only=True)
         if row[0] == "Serbuk Gergaji"
     )
+    assert serbuk_row[4] == "Kg"
     assert serbuk_row[7] == 10
     assert serbuk_row[8] == 50000
     assert serbuk_row[9] == "Ya"
@@ -720,3 +734,43 @@ def test_ekspor_menghormati_filter_penggunaan_dan_fase(client, tenant, owner):
     assert [row[0] for row in sheet.iter_rows(min_row=2, values_only=True)] == [
         "Bibit F2"
     ]
+
+
+def test_impor_hanya_menerima_delapan_satuan_baku(client, tenant, owner):
+    client.force_login(owner)
+    UnitOfMeasure.objects.create(tenant=tenant, code="g", name="Gram")
+    response = _preview(
+        client,
+        [
+            ["Lama Gram", "Bahan baku", "Baglog", "Semua Fase", "g", 0, 0, 0, "Ya"],
+            ["Lama Gram Nama", "Bahan baku", "Baglog", "Semua Fase", "Gram", 0, 0, 0, "Ya"],
+            ["Lama Kilogram", "Bahan baku", "Baglog", "Semua Fase", "Kilogram", 0, 0, 0, "Ya"],
+            ["Baku Label", "Bahan baku", "Baglog", "Semua Fase", "Kg", 0, 0, 0, "Ya"],
+            ["Baku Tabung", "Bahan baku", "Baglog", "Semua Fase", "tabung", 0, 0, 0, "Ya"],
+        ],
+    )
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert html.count("Satuan tidak aktif atau bukan milik tenant ini.") == 3
+    summary = response.context["preview_summary"]
+    assert summary["total"] == 5
+    assert summary["valid_count"] == 2
+    assert summary["error_count"] == 3
+
+    valid = _preview(
+        client,
+        [
+            ["Baku Label", "Bahan baku", "Baglog", "Semua Fase", "Kg", 0, 0, 0, "Ya"],
+            ["Baku Tabung", "Bahan baku", "Baglog", "Semua Fase", "tabung", 0, 0, 0, "Ya"],
+        ],
+    )
+    assert valid.status_code == 200
+    assert "Impor 2 bahan" in valid.content.decode()
+    confirm = client.post(reverse("material-import-confirm"))
+    assert confirm.status_code == 302
+    assert set(Material.objects.filter(tenant=tenant).values_list("name", flat=True)) == {
+        "Baku Label",
+        "Baku Tabung",
+    }
+    assert Material.objects.get(tenant=tenant, name="Baku Label").unit.name == "Kg"
+    assert Material.objects.get(tenant=tenant, name="Baku Tabung").unit.name == "Tabung"

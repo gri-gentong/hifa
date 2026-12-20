@@ -17,6 +17,7 @@ from .models import (
     Supplier,
     UnitOfMeasure,
 )
+from .services import standard_units_queryset
 
 MAX_PURCHASE_LINES = 20
 
@@ -150,7 +151,7 @@ class MaterialForm(forms.ModelForm):
         self.tenant = tenant
         style_fields(self)
         self.fields["unit"].queryset = (
-            UnitOfMeasure.objects.filter(tenant=tenant, is_active=True).order_by("name", "id")
+            standard_units_queryset(tenant)
             if tenant
             else UnitOfMeasure.objects.none()
         )
