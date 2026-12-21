@@ -342,6 +342,10 @@ input[type="checkbox"] {
   gap: 0.25rem;
   margin-bottom: 1.25rem;
   overflow-x: auto;
+  /* Anak tab memakai margin-bottom -1px agar garis aktif menutup border bawah.
+   * Tanpa overflow-y: hidden, overflow-y ikut menjadi auto dan memunculkan
+   * scrollbar vertikal tipis di ujung kanan tab. */
+  overflow-y: hidden;
   border-bottom: var(--hifa-border-width) solid var(--line);
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
