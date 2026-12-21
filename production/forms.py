@@ -11,9 +11,18 @@ from inventory.models import Material
 from tenancy.form_fields import AngkaDecimalField, AngkaInput, AngkaIntegerField
 from tenancy.forms import style_fields
 
-from .models import BaglogLogging, MixingBatch, SterilizationRun, Variety
+from .models import (
+    BaglogLogging,
+    MixingBatch,
+    MixingRecipe,
+    MixingRecipeVersion,
+    SterilizationRun,
+    Variety,
+)
 from .services import (
     INOCULATION_SEED_KINDS,
+    latest_mixing_recipe_versions,
+    mixing_materials,
     phase_materials_queryset,
     validate_variety_code,
 )
@@ -26,6 +35,9 @@ class MaterialLineForm(forms.Form):
         label="Bahan",
         queryset=Material.objects.none(),
         required=False,
+        error_messages={
+            "invalid_choice": "Bahan tidak tersedia untuk tahap produksi tenant ini."
+        },
     )
     quantity = AngkaDecimalField(
         label="Jumlah",
@@ -69,23 +81,103 @@ class MaterialLineForm(forms.Form):
         return {"material": data["material"], "quantity": data["quantity"]}
 
 
+class MixingRecipeForm(forms.Form):
+    name = forms.CharField(
+        label="Nama resep",
+        max_length=120,
+        widget=forms.TextInput(attrs={"placeholder": "Contoh: Resep Standar Tiram"}),
+    )
+    standard_baglog_count = AngkaIntegerField(
+        label="Jumlah baglog standar",
+        min_value=1,
+        widget=AngkaInput(preset="int", attrs={"placeholder": "0"}),
+        help_text="Jumlah baglog yang dihasilkan dari takaran bahan acuan pada resep ini.",
+    )
+    reference_material = forms.ModelChoiceField(
+        label="Bahan acuan",
+        queryset=Material.objects.none(),
+        empty_label="Pilih bahan acuan",
+        error_messages={
+            "invalid_choice": "Bahan tidak tersedia untuk resep Mixing tenant ini."
+        },
+        help_text="Takaran bahan ini dipakai sebagai dasar perhitungan estimasi baglog.",
+    )
+
+    def __init__(self, *args, tenant=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.tenant = tenant
+        self.fields["reference_material"].queryset = mixing_materials(tenant)
+        self.fields["reference_material"].label_from_instance = (
+            lambda material: f"{material.name} ({material.unit.name})"
+        )
+        style_fields(self)
+
+    def clean_name(self):
+        name = (self.cleaned_data.get("name") or "").strip()
+        if self.tenant is not None and MixingRecipe.objects.filter(
+            tenant=self.tenant, name__iexact=name
+        ).exists():
+            raise forms.ValidationError(
+                "Nama resep ini sudah digunakan pada tenant ini."
+            )
+        return name
+
+
 class MixingForm(forms.Form):
     process_date = forms.DateField(
         label="Tanggal proses",
         initial=timezone.localdate,
         widget=forms.DateInput(attrs={"type": "date"}),
     )
+    recipe_version = forms.ModelChoiceField(
+        label="Resep",
+        queryset=MixingRecipeVersion.objects.none(),
+        required=False,
+        empty_label="Tanpa resep (manual)",
+        error_messages={"invalid_choice": "Resep tidak tersedia untuk tenant ini."},
+        help_text="Pilih resep agar bahan dan estimasi baglog terisi otomatis dari takaran standar.",
+    )
     estimated_baglog_count = AngkaIntegerField(
         label="Estimasi jumlah baglog",
+        required=False,
         min_value=1,
         widget=AngkaInput(preset="int", attrs={"placeholder": "0"}),
-        help_text="Dipakai menghitung estimasi biaya per baglog hasil Mixing.",
+        help_text="Wajib saat manual; dihitung otomatis dari bahan acuan bila memilih resep.",
     )
     note = forms.CharField(label="Catatan", required=False, max_length=240)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, tenant=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.tenant = tenant
+        versions = latest_mixing_recipe_versions(tenant)
+        self.recipe_versions = versions
+        self.fields["recipe_version"].queryset = (
+            MixingRecipeVersion.objects.filter(pk__in=[item.pk for item in versions])
+            .select_related("recipe")
+            .order_by("recipe__name", "-version")
+        )
+        self.fields["recipe_version"].label_from_instance = (
+            lambda version: (
+                f"{version.recipe.name} (v{version.version}) · "
+                f"standar {version.standard_baglog_count} baglog"
+            )
+        )
+        self.fields["recipe_version"].widget.attrs.update(
+            {"data-mixing-recipe-select": "true"}
+        )
         style_fields(self)
+
+    def clean(self):
+        cleaned = super().clean()
+        if (
+            cleaned.get("recipe_version") is None
+            and cleaned.get("estimated_baglog_count") is None
+        ):
+            self.add_error(
+                "estimated_baglog_count",
+                "Isi estimasi jumlah baglog untuk mode manual.",
+            )
+        return cleaned
 
 
 class LoggingForm(forms.Form):

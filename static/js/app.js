@@ -362,14 +362,46 @@ function initializeRepeaters(root) {
       addButton.disabled = rows.length >= maxLines;
       addButton.classList.toggle('opacity-50', addButton.disabled);
     };
-    addButton.addEventListener('click', () => {
-      if (list.querySelectorAll('[data-repeater-row]').length >= maxLines) return;
+    const buildRow = (values = {}) => {
       const html = template.innerHTML.replaceAll('__prefix__', String(nextIndex++));
       const holder = document.createElement('div');
       holder.innerHTML = html.trim();
       const row = holder.firstElementChild;
+      if (!row) return null;
+      if (values.materialId !== undefined) {
+        const select = row.querySelector('select');
+        if (select) select.value = String(values.materialId ?? '');
+      }
+      if (values.quantity !== undefined) {
+        const input = row.querySelector('input');
+        if (input) {
+          const raw = String(values.quantity ?? '');
+          const canonical = window.Angka ? window.Angka.parse(raw) : null;
+          input.value = canonical !== null && window.Angka ? window.Angka.format(canonical, 4) : raw;
+        }
+      }
+      return row;
+    };
+    const appendRow = (values = {}) => {
+      if (list.querySelectorAll('[data-repeater-row]').length >= maxLines) return null;
+      const row = buildRow(values);
       if (row) list.append(row);
       updateControls();
+      return row;
+    };
+    const replaceRows = (rows = []) => {
+      list.replaceChildren();
+      nextIndex = 0;
+      const source = rows.length ? rows : [{}];
+      source.slice(0, maxLines).forEach((values) => {
+        const row = buildRow(values);
+        if (row) list.append(row);
+      });
+      updateControls();
+    };
+    repeater.hifaRepeater = { appendRow, replaceRows, updateControls, list, template };
+    addButton.addEventListener('click', () => {
+      appendRow();
     });
     list.addEventListener('click', (event) => {
       const button = event.target.closest('[data-remove-line]');
@@ -378,6 +410,183 @@ function initializeRepeaters(root) {
       updateControls();
     });
     updateControls();
+  });
+}
+
+/* ===== Resep Mixing: pilih resep mengisi baris bahan dan estimasi baglog ===== */
+function initializeMixingRecipePickers(root = document) {
+  (root || document).querySelectorAll('form[data-mixing-recipe-form]').forEach((form) => {
+    if (form.dataset.mixingRecipeReady === 'true') return;
+    const select = form.querySelector('[data-mixing-recipe-select]');
+    const repeater = form.querySelector('[data-line-repeater]');
+    const controller = repeater?.hifaRepeater;
+    if (!select || !controller) return;
+    form.dataset.mixingRecipeReady = 'true';
+    const dataSource = document.getElementById(form.dataset.recipeDataId || 'mixing-recipe-data');
+    let recipes = [];
+    try {
+      recipes = JSON.parse(dataSource?.textContent || '[]');
+    } catch {
+      recipes = [];
+    }
+    const recipesById = new Map(recipes.map((recipe) => [String(recipe.id), recipe]));
+    const estimateWrap = form.querySelector('[data-recipe-estimate-wrap]');
+    const estimateOutput = form.querySelector('[data-recipe-estimate]');
+    const manualWrap = form.querySelector('[data-manual-estimate]');
+    let activeRecipe = null;
+    let baseLines = new Map();
+
+    const toScaled = (value, scale = 4) => {
+      const canonical = window.Angka ? window.Angka.parse(value) : null;
+      if (canonical === null) return 0n;
+      const negative = canonical.startsWith('-');
+      const unsigned = negative ? canonical.slice(1) : canonical;
+      const [integer, fraction = ''] = unsigned.split('.');
+      const scaled = BigInt((integer || '0') + (fraction + '0'.repeat(scale)).slice(0, scale));
+      return negative ? -scaled : scaled;
+    };
+    const scaledToDisplay = (scaled, scale = 4) => {
+      if (scaled <= 0n) return '';
+      const factor = 10n ** BigInt(scale);
+      const whole = scaled / factor;
+      const fraction = (scaled % factor).toString().padStart(scale, '0').replace(/0+$/, '');
+      const canonical = fraction ? `${whole}.${fraction}` : whole.toString();
+      return window.Angka ? window.Angka.format(canonical, scale) : canonical;
+    };
+    const rowControls = () => [...controller.list.querySelectorAll('[data-repeater-row]')].map((row) => ({
+      select: row.querySelector('select'),
+      quantity: row.querySelector('input'),
+      remove: row.querySelector('[data-remove-line]'),
+    }));
+    const updateEstimate = () => {
+      if (!activeRecipe) return;
+      const referenceId = String(activeRecipe.reference_material_id);
+      const baseQuantity = toScaled(baseLines.get(referenceId) || '0', 4);
+      const referenceRow = rowControls().find((row) => String(row.select?.value) === referenceId);
+      const quantity = referenceRow ? toScaled(referenceRow.quantity.value, 4) : 0n;
+      let estimate = 0n;
+      if (baseQuantity > 0n && quantity > 0n) {
+        const standard = BigInt(activeRecipe.standard_baglog_count);
+        estimate = (standard * quantity * 2n + baseQuantity) / (2n * baseQuantity);
+        if (estimate < 1n) estimate = 1n;
+        if (estimateOutput) {
+          estimateOutput.textContent = window.Angka
+            ? window.Angka.formatInteger(estimate.toString())
+            : estimate.toString();
+        }
+      } else if (estimateOutput) {
+        estimateOutput.textContent = '—';
+      }
+    };
+    const scaleFromReference = () => {
+      if (!activeRecipe) return;
+      const referenceId = String(activeRecipe.reference_material_id);
+      const baseReference = toScaled(baseLines.get(referenceId) || '0', 4);
+      const controls = rowControls();
+      const referenceRow = controls.find((row) => String(row.select?.value) === referenceId);
+      const referenceQuantity = referenceRow ? toScaled(referenceRow.quantity.value, 4) : 0n;
+      if (baseReference <= 0n || referenceQuantity <= 0n) {
+        updateEstimate();
+        return;
+      }
+      controls.forEach(({ select: rowSelect, quantity: input }) => {
+        const materialId = String(rowSelect?.value || '');
+        if (!materialId || materialId === referenceId) return;
+        const base = toScaled(baseLines.get(materialId) || '0', 4);
+        if (base <= 0n) return;
+        const scaled = (base * referenceQuantity * 2n + baseReference) / (2n * baseReference);
+        input.value = scaledToDisplay(scaled, 4);
+      });
+      updateEstimate();
+    };
+    const applyLocks = () => {
+      const controls = rowControls();
+      if (!activeRecipe) {
+        controls.forEach(({ select: rowSelect, quantity }) => {
+          if (rowSelect) {
+            rowSelect.classList.remove('pointer-events-none', 'opacity-70');
+            rowSelect.removeAttribute('aria-disabled');
+            rowSelect.removeAttribute('tabindex');
+          }
+          if (quantity) {
+            quantity.readOnly = false;
+            quantity.removeAttribute('title');
+            quantity.classList.remove('opacity-70');
+          }
+        });
+        controller.updateControls();
+        return;
+      }
+      controls.forEach(({ select: rowSelect, quantity, remove }) => {
+        if (rowSelect) {
+          rowSelect.classList.add('pointer-events-none', 'opacity-70');
+          rowSelect.setAttribute('aria-disabled', 'true');
+          rowSelect.setAttribute('tabindex', '-1');
+        }
+        const isReference = rowSelect && String(rowSelect.value) === String(activeRecipe.reference_material_id);
+        if (quantity) {
+          quantity.readOnly = !isReference;
+          if (isReference) {
+            quantity.removeAttribute('title');
+            quantity.classList.remove('opacity-70');
+          } else {
+            quantity.title = 'Jumlah mengikuti takaran bahan acuan dan tidak dapat diubah.';
+            quantity.classList.add('opacity-70');
+          }
+        }
+        if (remove) remove.disabled = true;
+      });
+      controller.updateControls();
+      const addButton = repeater.querySelector('[data-add-line]');
+      if (addButton) {
+        addButton.disabled = true;
+        addButton.classList.add('opacity-50');
+      }
+      controls.forEach(({ remove }) => {
+        if (remove) remove.disabled = true;
+      });
+    };
+    const applyRecipe = () => {
+      activeRecipe = recipesById.get(String(select.value)) || null;
+      if (!activeRecipe) {
+        baseLines = new Map();
+        if (manualWrap) manualWrap.hidden = false;
+        if (estimateWrap) estimateWrap.hidden = true;
+        controller.replaceRows([{}]);
+        applyLocks();
+        return;
+      }
+      baseLines = new Map(activeRecipe.lines.map((line) => [String(line.material_id), String(line.quantity)]));
+      if (manualWrap) manualWrap.hidden = true;
+      if (estimateWrap) estimateWrap.hidden = false;
+      controller.replaceRows(activeRecipe.lines.map((line) => ({
+        materialId: line.material_id,
+        quantity: line.quantity,
+      })));
+      applyLocks();
+      updateEstimate();
+    };
+
+    select.addEventListener('change', applyRecipe);
+    controller.list.addEventListener('input', (event) => {
+      if (!activeRecipe) return;
+      const input = event.target.closest('input');
+      if (!input) return;
+      const row = input.closest('[data-repeater-row]');
+      if (String(row?.querySelector('select')?.value) === String(activeRecipe.reference_material_id)) {
+        scaleFromReference();
+      }
+    });
+
+    const initialRecipe = recipesById.get(String(select.value));
+    if (initialRecipe) {
+      activeRecipe = initialRecipe;
+      baseLines = new Map(initialRecipe.lines.map((line) => [String(line.material_id), String(line.quantity)]));
+      if (manualWrap) manualWrap.hidden = true;
+      if (estimateWrap) estimateWrap.hidden = false;
+      applyLocks();
+      updateEstimate();
+    }
   });
 }
 
@@ -522,6 +731,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initializeModals(document);
   initializeToasts(document);
   initializeRepeaters(document);
+  initializeMixingRecipePickers(document);
   initializePreviewFilters(document);
   updateToastHost();
   document.querySelectorAll('dialog.mp-form-dialog[data-open-on-load="true"]').forEach((dialog) => {
@@ -538,6 +748,7 @@ document.addEventListener('htmx:afterSwap', (event) => {
   initializeModals(event.detail.target);
   initializeToasts(event.detail.target);
   initializeRepeaters(event.detail.target);
+  initializeMixingRecipePickers(event.detail.target);
   initializePreviewFilters(event.detail.target);
 });
 

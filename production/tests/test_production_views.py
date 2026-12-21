@@ -12,6 +12,8 @@ from production.models import (
     InoculationAllocation,
     InoculationRun,
     MixingBatch,
+    MixingRecipe,
+    MixingRecipeVersion,
     SterilizationRun,
     Variety,
 )
@@ -633,3 +635,371 @@ def test_batch_tenant_lain_dan_sumber_tidak_tampil_di_pilihan(client, tenant, ow
     response = client.get(reverse("production-logging"))
     assert other_batch.batch_number not in response.content.decode()
     assert other_batch not in response.context["form"].fields["mixing_batch"].queryset
+
+
+def test_resep_mixing_lewat_view_dipilih_dan_menghitung_estimasi_batch(
+    client, tenant, owner
+):
+    items = _production_materials(tenant, owner)
+    today = timezone.localdate()
+    client.force_login(owner)
+
+    page = client.get(reverse("production-mixing"))
+    assert page.status_code == 200
+    html = page.content.decode()
+    assert "Pengaturan Resep Mixing" in html
+    assert 'id="mixing-recipe-modal"' in html
+    assert 'id="mixing-recipe-data"' in html
+    assert 'name="recipe_version"' in html
+    assert "data-mixing-recipe-form" in html
+
+    response = client.post(
+        reverse("production-mixing-recipe-create"),
+        {
+            "name": "Resep Tiram",
+            "standard_baglog_count": "30",
+            "reference_material": items["serbuk"].pk,
+            "recipe-lines-0-material": items["serbuk"].pk,
+            "recipe-lines-0-quantity": "3",
+        },
+    )
+    assert response.status_code == 302
+    recipe = MixingRecipe.objects.get(tenant=tenant, name="Resep Tiram")
+    version = MixingRecipeVersion.objects.get(recipe=recipe, version=1)
+    assert version.standard_baglog_count == 30
+    assert version.reference_material == items["serbuk"]
+    assert version.lines.get().quantity == Decimal("3.0000")
+
+    page = client.get(reverse("production-mixing"))
+    assert page.status_code == 200
+    html = page.content.decode()
+    assert "Resep Tiram" in html
+    assert "v1" in html
+    assert page.context["recipe_versions_data"] == [
+        {
+            "id": version.pk,
+            "name": "Resep Tiram",
+            "version": 1,
+            "reference_material_id": items["serbuk"].pk,
+            "standard_baglog_count": 30,
+            "lines": [
+                {
+                    "material_id": items["serbuk"].pk,
+                    "quantity": "3.0000",
+                }
+            ],
+        }
+    ]
+    assert list(page.context["form"].fields["recipe_version"].queryset) == [version]
+
+    manual_error = client.post(
+        reverse("production-mixing-create"),
+        {
+            "process_date": today.isoformat(),
+            "recipe_version": "",
+            "estimated_baglog_count": "",
+            "note": "",
+            "lines-0-material": items["serbuk"].pk,
+            "lines-0-quantity": "1",
+        },
+    )
+    assert manual_error.status_code == 200
+    assert "Isi estimasi jumlah baglog untuk mode manual." in manual_error.content.decode()
+    assert not MixingBatch.objects.filter(tenant=tenant).exists()
+
+    response = client.post(
+        reverse("production-mixing-create"),
+        {
+            "process_date": today.isoformat(),
+            "recipe_version": str(version.pk),
+            "estimated_baglog_count": "",
+            "note": "Batch dari resep",
+            "lines-0-material": items["serbuk"].pk,
+            "lines-0-quantity": "5",
+        },
+    )
+    assert response.status_code == 302
+    batch = MixingBatch.objects.get(tenant=tenant)
+    assert batch.recipe_version == version
+    assert batch.estimated_baglog_count == 50
+    assert batch.material_cost == Decimal("50000.0000")
+    assert batch.estimated_cost_per_baglog == Decimal("1000.0000")
+    assert batch.note == "Batch dari resep"
+
+    page = client.get(reverse("production-mixing"))
+    html = page.content.decode()
+    assert batch.batch_number in html
+    assert "Batch dari resep" in html
+    assert "Resep Tiram" in html
+    assert "v1" in html
+
+    manual = client.post(
+        reverse("production-mixing-create"),
+        {
+            "process_date": today.isoformat(),
+            "recipe_version": "",
+            "estimated_baglog_count": "12",
+            "note": "Batch manual",
+            "lines-0-material": items["serbuk"].pk,
+            "lines-0-quantity": "1",
+        },
+    )
+    assert manual.status_code == 302
+    manual_batch = MixingBatch.objects.get(tenant=tenant, note="Batch manual")
+    assert manual_batch.recipe_version is None
+    assert manual_batch.estimated_baglog_count == 12
+    assert "Manual (tanpa resep)" in client.get(reverse("production-mixing")).content.decode()
+
+
+def test_resep_mixing_validasi_isolasi_peran_dan_fitur(
+    client, tenant, owner, other_tenant, make_member, features
+):
+    items = _production_materials(tenant, owner)
+    other, other_owner = other_tenant
+    other_items = _production_materials(other, other_owner)
+    client.force_login(owner)
+
+    response = client.post(
+        reverse("production-mixing-recipe-create"),
+        {
+            "name": "Resep Lintas Tenant",
+            "standard_baglog_count": "30",
+            "reference_material": other_items["serbuk"].pk,
+            "recipe-lines-0-material": other_items["serbuk"].pk,
+            "recipe-lines-0-quantity": "2",
+        },
+    )
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert 'data-open-on-load="true"' in html
+    assert "Bahan tidak tersedia untuk resep Mixing tenant ini." in html
+    assert not MixingRecipe.objects.filter(tenant=tenant).exists()
+
+    dedak = _material(
+        tenant, "Dedak Campur", production_phase=Material.ProductionPhase.ALL
+    )
+    response = client.post(
+        reverse("production-mixing-recipe-create"),
+        {
+            "name": "Resep Tanpa Acuan",
+            "standard_baglog_count": "30",
+            "reference_material": dedak.pk,
+            "recipe-lines-0-material": items["serbuk"].pk,
+            "recipe-lines-0-quantity": "2",
+        },
+    )
+    assert response.status_code == 200
+    assert "Bahan acuan harus termasuk dalam daftar bahan resep." in response.content.decode()
+    assert not MixingRecipe.objects.filter(tenant=tenant).exists()
+
+    response = client.post(
+        reverse("production-mixing-recipe-create"),
+        {
+            "name": "Resep Rahasia Tenant",
+            "standard_baglog_count": "30",
+            "reference_material": items["serbuk"].pk,
+            "recipe-lines-0-material": items["serbuk"].pk,
+            "recipe-lines-0-quantity": "2",
+        },
+    )
+    assert response.status_code == 302
+    recipe = MixingRecipe.objects.get(tenant=tenant)
+    version = recipe.versions.get()
+
+    duplicate = client.post(
+        reverse("production-mixing-recipe-create"),
+        {
+            "name": "resep rahasia tenant",
+            "standard_baglog_count": "30",
+            "reference_material": items["serbuk"].pk,
+            "recipe-lines-0-material": items["serbuk"].pk,
+            "recipe-lines-0-quantity": "2",
+        },
+    )
+    assert duplicate.status_code == 200
+    assert "Nama resep ini sudah digunakan pada tenant ini." in duplicate.content.decode()
+    assert MixingRecipe.objects.filter(tenant=tenant).count() == 1
+
+    bad_line = client.post(
+        reverse("production-mixing-recipe-create"),
+        {
+            "name": "Resep Bahan Salah Tahap",
+            "standard_baglog_count": "30",
+            "reference_material": items["serbuk"].pk,
+            "recipe-lines-0-material": items["plastik"].pk,
+            "recipe-lines-0-quantity": "2",
+        },
+    )
+    assert bad_line.status_code == 200
+    assert "Bahan tidak tersedia untuk tahap produksi tenant ini." in bad_line.content.decode()
+    assert not MixingRecipe.objects.filter(
+        tenant=tenant, name="Resep Bahan Salah Tahap"
+    ).exists()
+
+    operator = make_member("operator-resep@hifa", Membership.Role.OPERATOR)
+    client.force_login(operator)
+    forbidden = client.post(
+        reverse("production-mixing-recipe-create"),
+        {
+            "name": "Resep Operator",
+            "standard_baglog_count": "30",
+            "reference_material": items["serbuk"].pk,
+            "recipe-lines-0-material": items["serbuk"].pk,
+            "recipe-lines-0-quantity": "2",
+        },
+    )
+    assert forbidden.status_code == 403
+    assert not MixingRecipe.objects.filter(name="Resep Operator").exists()
+
+    manager = make_member("manajer-resep@hifa", Membership.Role.MANAGER)
+    client.force_login(manager)
+    allowed = client.post(
+        reverse("production-mixing-recipe-create"),
+        {
+            "name": "Resep Manajer",
+            "standard_baglog_count": "20",
+            "reference_material": items["serbuk"].pk,
+            "recipe-lines-0-material": items["serbuk"].pk,
+            "recipe-lines-0-quantity": "2",
+        },
+    )
+    assert allowed.status_code == 302
+    assert MixingRecipe.objects.filter(tenant=tenant, name="Resep Manajer").exists()
+
+    client.logout()
+    client.force_login(other_owner)
+    other_page = client.get(reverse("production-mixing"))
+    assert other_page.status_code == 200
+    other_html = other_page.content.decode()
+    assert "Resep Rahasia Tenant" not in other_html
+    assert "Resep Manajer" not in other_html
+    assert "Bahan Tenant Lain" not in other_html
+    assert list(other_page.context["form"].fields["recipe_version"].queryset) == []
+
+    today = timezone.localdate()
+    cross_recipe = client.post(
+        reverse("production-mixing-create"),
+        {
+            "process_date": today.isoformat(),
+            "recipe_version": str(version.pk),
+            "note": "Lintas tenant",
+            "lines-0-material": other_items["serbuk"].pk,
+            "lines-0-quantity": "1",
+        },
+    )
+    assert cross_recipe.status_code == 200
+    assert "Resep tidak tersedia untuk tenant ini." in cross_recipe.content.decode()
+    assert not MixingBatch.objects.filter(tenant=other).exists()
+
+    client.force_login(owner)
+    features["mixing"].is_active = False
+    features["mixing"].save(update_fields=["is_active"])
+    assert client.get(reverse("production-mixing")).status_code == 403
+    denied = client.post(
+        reverse("production-mixing-recipe-create"),
+        {
+            "name": "Resep Fitur Mati",
+            "standard_baglog_count": "20",
+            "reference_material": items["serbuk"].pk,
+            "recipe-lines-0-material": items["serbuk"].pk,
+            "recipe-lines-0-quantity": "2",
+        },
+    )
+    assert denied.status_code == 403
+
+
+def test_resep_mixing_dapat_dinonaktifkan_dan_batch_memakai_bahan_resep(
+    client, tenant, owner, other_tenant, make_member
+):
+    items = _production_materials(tenant, owner)
+    today = timezone.localdate()
+    client.force_login(owner)
+    response = client.post(
+        reverse("production-mixing-recipe-create"),
+        {
+            "name": "Resep Otomatis",
+            "standard_baglog_count": "20",
+            "reference_material": items["serbuk"].pk,
+            "recipe-lines-0-material": items["serbuk"].pk,
+            "recipe-lines-0-quantity": "2",
+        },
+    )
+    assert response.status_code == 302
+    recipe = MixingRecipe.objects.get(tenant=tenant, name="Resep Otomatis")
+    version = recipe.versions.get()
+
+    # Tanpa baris bahan yang dikirim, server memakai komposisi resep.
+    response = client.post(
+        reverse("production-mixing-create"),
+        {
+            "process_date": today.isoformat(),
+            "recipe_version": str(version.pk),
+            "note": "Bahan dari resep",
+        },
+    )
+    assert response.status_code == 302
+    batch = MixingBatch.objects.get(tenant=tenant)
+    assert batch.recipe_version == version
+    assert batch.estimated_baglog_count == 20
+    assert batch.materials.get().material == items["serbuk"]
+    assert batch.materials.get().quantity == Decimal("2.0000")
+    assert batch.material_cost == Decimal("20000.0000")
+
+    response = client.post(
+        reverse("production-mixing-recipe-toggle", args=[recipe.pk])
+    )
+    assert response.status_code == 302
+    recipe.refresh_from_db()
+    assert recipe.is_active is False
+    page = client.get(reverse("production-mixing"))
+    html = page.content.decode()
+    assert "Nonaktif" in html
+    assert "Aktifkan" in html
+    assert list(page.context["form"].fields["recipe_version"].queryset) == []
+
+    inactive_batch = client.post(
+        reverse("production-mixing-create"),
+        {
+            "process_date": today.isoformat(),
+            "recipe_version": str(version.pk),
+            "note": "Resep nonaktif",
+            "lines-0-material": items["serbuk"].pk,
+            "lines-0-quantity": "1",
+        },
+    )
+    assert inactive_batch.status_code == 200
+    assert "Resep tidak tersedia untuk tenant ini." in inactive_batch.content.decode()
+    assert MixingBatch.objects.filter(tenant=tenant).count() == 1
+
+    response = client.post(
+        reverse("production-mixing-recipe-toggle", args=[recipe.pk])
+    )
+    assert response.status_code == 302
+    recipe.refresh_from_db()
+    assert recipe.is_active is True
+    page = client.get(reverse("production-mixing"))
+    assert list(page.context["form"].fields["recipe_version"].queryset) == [version]
+
+    operator = make_member("operator-toggle@hifa", Membership.Role.OPERATOR)
+    client.force_login(operator)
+    assert (
+        client.post(
+            reverse("production-mixing-recipe-toggle", args=[recipe.pk])
+        ).status_code
+        == 403
+    )
+    recipe.refresh_from_db()
+    assert recipe.is_active is True
+
+    other, other_owner = other_tenant
+    client.logout()
+    client.force_login(other_owner)
+    assert (
+        client.post(
+            reverse("production-mixing-recipe-toggle", args=[recipe.pk])
+        ).status_code
+        == 404
+    )
+    recipe.refresh_from_db()
+    assert recipe.is_active is True
+    assert not MixingRecipe.objects.filter(tenant=other).exists()

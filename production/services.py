@@ -21,6 +21,9 @@ from .models import (
     InoculationRunSource,
     MixingBatch,
     MixingBatchMaterial,
+    MixingRecipe,
+    MixingRecipeLine,
+    MixingRecipeVersion,
     SterilizationInput,
     SterilizationRun,
     SterilizationRunMaterial,
@@ -129,6 +132,28 @@ def production_materials(tenant, phase, *, kinds=None):
 
 def mixing_materials(tenant):
     return production_materials(tenant, Material.ProductionPhase.MIXING, kinds=MIXING_KINDS)
+
+
+def latest_mixing_recipe_versions(tenant):
+    """Versi terbaru dari setiap resep Mixing aktif milik tenant."""
+    if tenant is None:
+        return []
+    versions = (
+        MixingRecipeVersion.objects.filter(
+            recipe__tenant=tenant, recipe__is_active=True
+        )
+        .select_related("recipe")
+        .prefetch_related("lines")
+        .order_by("recipe__name", "-version", "-id")
+    )
+    latest = {}
+    ordered = []
+    for version in versions:
+        if version.recipe_id in latest:
+            continue
+        latest[version.recipe_id] = version
+        ordered.append(version)
+    return ordered
 
 
 def logging_materials(tenant):
@@ -259,18 +284,92 @@ def _consume(material, quantity, note, user):
 
 
 @transaction.atomic
+def create_mixing_recipe(
+    *,
+    tenant,
+    user=None,
+    name,
+    standard_baglog_count,
+    reference_material,
+    material_lines,
+):
+    """Simpan resep Mixing tenant beserta versi pertama dan takaran bahannya."""
+    _lock_tenant(tenant)
+    clean_name = (name or "").strip()
+    if not clean_name:
+        raise ValueError("Nama resep wajib diisi.")
+    if MixingRecipe.objects.filter(tenant=tenant, name__iexact=clean_name).exists():
+        raise ValueError("Nama resep ini sudah digunakan pada tenant ini.")
+    standard_count = _positive_int(standard_baglog_count, "Jumlah baglog standar")
+    lines = _prepare_material_lines(
+        tenant,
+        material_lines,
+        phase=Material.ProductionPhase.MIXING,
+        kinds=MIXING_KINDS,
+        context="resep Mixing",
+    )
+    if not lines:
+        raise ValueError("Tambahkan minimal satu bahan ke resep.")
+    try:
+        reference_id = int(getattr(reference_material, "pk", reference_material))
+    except (TypeError, ValueError):
+        raise ValueError("Bahan acuan resep tidak valid.") from None
+    locked_materials = {material.pk: material for material, _quantity in lines}
+    locked_reference = locked_materials.get(reference_id)
+    if locked_reference is None:
+        raise ValueError("Bahan acuan harus termasuk dalam daftar bahan resep.")
+    recipe = MixingRecipe.objects.create(
+        tenant=tenant,
+        name=clean_name,
+        created_by=user,
+    )
+    version = MixingRecipeVersion.objects.create(
+        recipe=recipe,
+        version=1,
+        standard_baglog_count=standard_count,
+        reference_material=locked_reference,
+        created_by=user,
+    )
+    for material, quantity in lines:
+        MixingRecipeLine.objects.create(
+            version=version,
+            material=material,
+            quantity=quantity,
+        )
+    return recipe
+
+
+@transaction.atomic
 def create_mixing_batch(
     *,
     tenant,
     user,
     process_date,
-    estimated_baglog_count,
     material_lines,
+    estimated_baglog_count=None,
+    recipe_version_id=None,
     note="",
 ):
     """Catat batch Mixing, konsumsi bahan baku, dan snapshot biaya."""
     _lock_tenant(tenant)
-    estimated = _positive_int(estimated_baglog_count, "Estimasi jumlah baglog")
+    version = None
+    if recipe_version_id not in (None, ""):
+        try:
+            version_id = int(recipe_version_id)
+        except (TypeError, ValueError):
+            raise ValueError("Resep tidak tersedia untuk tenant aktif.") from None
+        version = (
+            MixingRecipeVersion.objects.select_for_update(of=("self",))
+            .select_related("recipe", "reference_material")
+            .filter(
+                pk=version_id,
+                recipe__tenant=tenant,
+                recipe__is_active=True,
+            )
+            .first()
+        )
+        if version is None:
+            raise ValueError("Resep tidak tersedia untuk tenant aktif.")
     lines = _prepare_material_lines(
         tenant,
         material_lines,
@@ -280,6 +379,31 @@ def create_mixing_batch(
     )
     if not lines:
         raise ValueError("Tambahkan minimal satu bahan untuk batch Mixing.")
+    if version is not None:
+        recipe_lines = {
+            line.material_id: line for line in version.lines.all()
+        }
+        reference = version.reference_material
+        reference_line = recipe_lines.get(reference.pk)
+        if reference_line is None:
+            raise ValueError("Resep tidak memiliki takaran bahan acuan yang valid.")
+        submitted = {material.pk: quantity for material, quantity in lines}
+        if reference.pk not in submitted:
+            raise ValueError("Bahan acuan resep wajib disertakan dalam pemakaian bahan.")
+        if not any(material_id in submitted for material_id in recipe_lines):
+            raise ValueError("Pemakaian bahan harus mengikuti resep yang dipilih.")
+        estimate = (
+            Decimal(version.standard_baglog_count)
+            * submitted[reference.pk]
+            / reference_line.quantity
+        )
+        estimated = max(
+            1, int(estimate.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        )
+    else:
+        if estimated_baglog_count in (None, ""):
+            raise ValueError("Isi estimasi jumlah baglog untuk mode manual.")
+        estimated = _positive_int(estimated_baglog_count, "Estimasi jumlah baglog")
     snapshots, material_cost = _stock_snapshots(tenant, lines, context="Mixing")
     total_cost = material_cost
     batch = MixingBatch.objects.create(
@@ -288,6 +412,7 @@ def create_mixing_batch(
             MixingBatch, "batch_number", "MX", tenant, process_date
         ),
         process_date=process_date,
+        recipe_version=version,
         estimated_baglog_count=estimated,
         material_cost=material_cost,
         total_cost=total_cost,

@@ -52,6 +52,138 @@ class Variety(models.Model):
         super().save(*args, **kwargs)
 
 
+class MixingRecipe(models.Model):
+    """Resep standar campuran bahan baku Mixing untuk tenant."""
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant", on_delete=models.CASCADE, related_name="mixing_recipes"
+    )
+    name = models.CharField("nama resep", max_length=120)
+    is_active = models.BooleanField("aktif", default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="mixing_recipes_created",
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = "Resep Mixing"
+        verbose_name_plural = "Resep Mixing"
+        ordering = ["name", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "name"], name="uniq_prod_mixing_recipe_name"
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "is_active"], name="prod_recipe_tenant_active"
+            )
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        self.name = (self.name or "").strip()
+        if not self.name:
+            raise ValueError("Nama resep wajib diisi.")
+        super().save(*args, **kwargs)
+
+
+class MixingRecipeVersion(models.Model):
+    """Versi takaran resep Mixing beserta bahan acuan penghitung baglog."""
+
+    recipe = models.ForeignKey(
+        MixingRecipe, on_delete=models.CASCADE, related_name="versions"
+    )
+    version = models.PositiveIntegerField("versi")
+    standard_baglog_count = models.PositiveIntegerField(
+        "jumlah baglog standar", validators=[MinValueValidator(1)]
+    )
+    reference_material = models.ForeignKey(
+        "inventory.Material",
+        on_delete=models.PROTECT,
+        related_name="mixing_recipe_reference_versions",
+        verbose_name="bahan acuan",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="mixing_recipe_versions_created",
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = "Versi Resep Mixing"
+        verbose_name_plural = "Versi Resep Mixing"
+        ordering = ["-version", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["recipe", "version"], name="uniq_prod_mixing_recipe_version"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(standard_baglog_count__gt=0),
+                name="prod_mixing_recipe_yield_positive",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.recipe} v{self.version}"
+
+    def save(self, *args, **kwargs):
+        if self.recipe_id and self.reference_material_id:
+            if self.reference_material.tenant_id != self.recipe.tenant_id:
+                raise ValueError("Bahan acuan resep harus berasal dari tenant yang sama.")
+            if not self.reference_material.is_active:
+                raise ValueError("Bahan acuan resep harus aktif.")
+        super().save(*args, **kwargs)
+
+
+class MixingRecipeLine(models.Model):
+    """Satu baris takaran bahan pada versi resep Mixing."""
+
+    version = models.ForeignKey(
+        MixingRecipeVersion, on_delete=models.CASCADE, related_name="lines"
+    )
+    material = models.ForeignKey(
+        "inventory.Material",
+        on_delete=models.PROTECT,
+        related_name="mixing_recipe_lines",
+    )
+    quantity = models.DecimalField(
+        "jumlah", max_digits=15, decimal_places=4, validators=[MinValueValidator(0)]
+    )
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["version", "material"], name="uniq_prod_mixing_recipe_line_material"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity__gt=0),
+                name="prod_mixing_recipe_line_qty_positive",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.version} · {self.material}"
+
+    def save(self, *args, **kwargs):
+        if self.version_id and self.material_id:
+            if self.material.tenant_id != self.version.recipe.tenant_id:
+                raise ValueError("Bahan resep harus berasal dari tenant yang sama.")
+            if not self.material.is_active:
+                raise ValueError("Bahan resep harus aktif.")
+        super().save(*args, **kwargs)
+
+
 class MixingBatch(models.Model):
     """Batch Mixing yang mengonsumsi bahan baku dan menyimpan snapshot biaya."""
 
@@ -60,6 +192,14 @@ class MixingBatch(models.Model):
     )
     batch_number = models.CharField("nomor batch", max_length=32, blank=True, editable=False)
     process_date = models.DateField("tanggal proses", default=timezone.localdate)
+    recipe_version = models.ForeignKey(
+        MixingRecipeVersion,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="mixing_batches",
+        verbose_name="resep",
+    )
     estimated_baglog_count = models.PositiveIntegerField(
         "estimasi jumlah baglog", validators=[MinValueValidator(1)]
     )

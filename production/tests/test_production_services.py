@@ -7,14 +7,21 @@ from django.utils import timezone
 from finance.models import Account, JournalLine
 from inventory.models import Material, MaterialBalance, MaterialMovement
 from inventory.services import ensure_default_units, post_material_movement
-from production.models import InoculationRun, MixingBatch, Variety
+from production.models import (
+    InoculationRun,
+    MixingBatch,
+    MixingRecipeVersion,
+    Variety,
+)
 from production.services import (
     available_logging_queue,
     available_sterilization_queue,
     create_baglog_logging,
     create_inoculation_run,
     create_mixing_batch,
+    create_mixing_recipe,
     create_sterilization_run,
+    latest_mixing_recipe_versions,
     logging_materials,
     mixing_materials,
     phase_materials_queryset,
@@ -755,3 +762,143 @@ def test_fifo_parsial_reject_proporsional_dan_dua_alokasi(tenant, owner):
     ] == [(partial.pk, 2)]
     bibit.refresh_from_db()
     assert bibit.current_stock == Decimal("96")
+
+
+def test_resep_mixing_menyimpan_versi_bahan_estimasi_dan_isolasi_tenant(
+    tenant, owner, other_tenant
+):
+    serbuk = _material(
+        tenant, "Serbuk Resep", production_phase=Material.ProductionPhase.MIXING
+    )
+    dedak = _material(
+        tenant, "Dedak Resep", production_phase=Material.ProductionPhase.ALL
+    )
+    other, other_user = other_tenant
+    other_material = _material(
+        other, "Bahan Tenant Lain", production_phase=Material.ProductionPhase.ALL
+    )
+
+    with pytest.raises(ValueError, match="minimal satu bahan"):
+        create_mixing_recipe(
+            tenant=tenant,
+            user=owner,
+            name="Resep Kosong",
+            standard_baglog_count=35,
+            reference_material=serbuk,
+            material_lines=[],
+        )
+    with pytest.raises(ValueError, match="tidak tersedia"):
+        create_mixing_recipe(
+            tenant=tenant,
+            user=owner,
+            name="Resep Lintas Tenant",
+            standard_baglog_count=35,
+            reference_material=other_material,
+            material_lines=[(other_material, Decimal("1"))],
+        )
+    with pytest.raises(ValueError, match="Bahan acuan harus termasuk"):
+        create_mixing_recipe(
+            tenant=tenant,
+            user=owner,
+            name="Resep Acuan Salah",
+            standard_baglog_count=35,
+            reference_material=dedak,
+            material_lines=[(serbuk, Decimal("2"))],
+        )
+
+    recipe = create_mixing_recipe(
+        tenant=tenant,
+        user=owner,
+        name="Resep Standar",
+        standard_baglog_count=35,
+        reference_material=serbuk,
+        material_lines=[(serbuk, Decimal("2")), (dedak, Decimal("1"))],
+    )
+    version = recipe.versions.get()
+    assert recipe.created_by == owner
+    assert version.version == 1
+    assert version.standard_baglog_count == 35
+    assert version.reference_material == serbuk
+    assert {
+        (line.material_id, line.quantity) for line in version.lines.all()
+    } == {
+        (serbuk.pk, Decimal("2.0000")),
+        (dedak.pk, Decimal("1.0000")),
+    }
+    with pytest.raises(ValueError, match="sudah digunakan"):
+        create_mixing_recipe(
+            tenant=tenant,
+            user=owner,
+            name="resep standar",
+            standard_baglog_count=35,
+            reference_material=serbuk,
+            material_lines=[(serbuk, Decimal("2"))],
+        )
+
+    other_recipe = create_mixing_recipe(
+        tenant=other,
+        user=other_user,
+        name="Resep Standar",
+        standard_baglog_count=20,
+        reference_material=other_material,
+        material_lines=[(other_material, Decimal("1"))],
+    )
+    assert list(latest_mixing_recipe_versions(tenant)) == [version]
+    assert list(latest_mixing_recipe_versions(other)) == [other_recipe.versions.get()]
+    assert list(latest_mixing_recipe_versions(None)) == []
+
+    second_version = MixingRecipeVersion.objects.create(
+        recipe=recipe,
+        version=2,
+        standard_baglog_count=40,
+        reference_material=serbuk,
+        created_by=owner,
+    )
+    assert list(latest_mixing_recipe_versions(tenant)) == [second_version]
+
+    _stock(tenant, owner, serbuk, "10", "3000")
+    _stock(tenant, owner, dedak, "10", "1000")
+    today = timezone.localdate()
+    with pytest.raises(ValueError, match="Bahan acuan resep wajib disertakan"):
+        create_mixing_batch(
+            tenant=tenant,
+            user=owner,
+            process_date=today,
+            recipe_version_id=version.pk,
+            material_lines=[(dedak, Decimal("1"))],
+        )
+    with pytest.raises(ValueError, match="tidak tersedia"):
+        create_mixing_batch(
+            tenant=other,
+            user=other_user,
+            process_date=today,
+            recipe_version_id=version.pk,
+            material_lines=[(other_material, Decimal("1"))],
+        )
+    batch = create_mixing_batch(
+        tenant=tenant,
+        user=owner,
+        process_date=today,
+        recipe_version_id=version.pk,
+        material_lines=[(serbuk, Decimal("4")), (dedak, Decimal("2"))],
+        note="Memakai resep",
+    )
+    assert batch.recipe_version == version
+    assert batch.estimated_baglog_count == 70
+    assert batch.material_cost == Decimal("14000.0000")
+    assert batch.estimated_cost_per_baglog == Decimal("200.0000")
+    serbuk.refresh_from_db()
+    dedak.refresh_from_db()
+    assert serbuk.current_stock == Decimal("6")
+    assert dedak.current_stock == Decimal("8")
+
+    recipe.is_active = False
+    recipe.save(update_fields=["is_active"])
+    with pytest.raises(ValueError, match="tidak tersedia"):
+        create_mixing_batch(
+            tenant=tenant,
+            user=owner,
+            process_date=today,
+            recipe_version_id=version.pk,
+            material_lines=[(serbuk, Decimal("1"))],
+        )

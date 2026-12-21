@@ -11,6 +11,7 @@ from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from core.angka import format_angka
 from inventory.models import Material
 from tenancy.access import (
     is_tenant_manager,
@@ -28,6 +29,7 @@ from .forms import (
     LoggingSourceLineForm,
     MaterialLineForm,
     MixingForm,
+    MixingRecipeForm,
     SterilizationForm,
     VarietyForm,
 )
@@ -36,6 +38,7 @@ from .models import (
     InoculationAllocation,
     InoculationRun,
     MixingBatch,
+    MixingRecipe,
     SterilizationRun,
     Variety,
 )
@@ -49,7 +52,9 @@ from .services import (
     create_baglog_logging,
     create_inoculation_run,
     create_mixing_batch,
+    create_mixing_recipe,
     create_sterilization_run,
+    latest_mixing_recipe_versions,
     production_metrics,
     variety_options,
 )
@@ -259,11 +264,16 @@ def _mixing_context(
     header_form=None,
     line_forms=None,
     modal_open=False,
+    recipe_form=None,
+    recipe_line_forms=None,
+    recipe_modal_open=False,
 ):
     tenant = request.tenant
     query = (
         MixingBatch.objects.filter(tenant=tenant)
-        .select_related("logging_record", "created_by")
+        .select_related(
+            "logging_record", "created_by", "recipe_version__recipe"
+        )
         .prefetch_related("materials__material__unit")
     )
     search = (request.GET.get("q") or "").strip()
@@ -271,6 +281,7 @@ def _mixing_context(
         query = query.filter(
             Q(batch_number__icontains=search)
             | Q(note__icontains=search)
+            | Q(recipe_version__recipe__name__icontains=search)
             | Q(logging_record__log_number__icontains=search)
         )
     page_obj = _paginate(query, request)
@@ -281,7 +292,7 @@ def _mixing_context(
         except BaglogLogging.DoesNotExist:
             linked = None
         batch.logging_record = linked
-    header_form = header_form or MixingForm()
+    header_form = header_form or MixingForm(tenant=tenant)
     if line_forms is None:
         line_forms = [
             MaterialLineForm(
@@ -291,6 +302,30 @@ def _mixing_context(
                 kinds=MIXING_KINDS,
             )
         ]
+    recipe_form = recipe_form or MixingRecipeForm(tenant=tenant)
+    if recipe_line_forms is None:
+        recipe_line_forms = [
+            MaterialLineForm(
+                prefix="recipe-lines-0",
+                tenant=tenant,
+                phase=Material.ProductionPhase.MIXING,
+                kinds=MIXING_KINDS,
+            )
+        ]
+    recipe_versions_data = [
+        {
+            "id": version.pk,
+            "name": version.recipe.name,
+            "version": version.version,
+            "reference_material_id": version.reference_material_id,
+            "standard_baglog_count": version.standard_baglog_count,
+            "lines": [
+                {"material_id": line.material_id, "quantity": str(line.quantity)}
+                for line in version.lines.all()
+            ],
+        }
+        for version in latest_mixing_recipe_versions(tenant)
+    ]
     metrics = production_metrics(tenant)
     metrics["mixing_cost_total"] = (
         MixingBatch.objects.filter(tenant=tenant).aggregate(total=Sum("material_cost"))[
@@ -317,6 +352,26 @@ def _mixing_context(
         "lines_required": True,
         "phase_label": "Mixing",
         "modal_open": modal_open,
+        "recipe_form": recipe_form,
+        "recipe_line_forms": recipe_line_forms,
+        "recipe_line_form_template": MaterialLineForm(
+            prefix="recipe-lines-__prefix__",
+            tenant=tenant,
+            phase=Material.ProductionPhase.MIXING,
+            kinds=MIXING_KINDS,
+        ),
+        "recipe_next_line_index": _next_line_index(recipe_line_forms),
+        "recipe_max_lines": MAX_PRODUCTION_LINES,
+        "recipe_modal_open": recipe_modal_open,
+        "recipe_versions_data": recipe_versions_data,
+        "mixing_recipes": (
+            MixingRecipe.objects.filter(tenant=tenant)
+            .select_related("created_by")
+            .prefetch_related(
+                "versions__reference_material__unit",
+                "versions__lines__material__unit",
+            )
+        ),
         "metrics": metrics,
     }
 
@@ -330,13 +385,24 @@ def mixing_list(request):
 @require_POST
 def mixing_create(request):
     tenant = request.tenant
-    header = MixingForm(request.POST)
+    header = MixingForm(request.POST, tenant=tenant)
     header_valid = header.is_valid()
+    recipe_version = (
+        header.cleaned_data.get("recipe_version") if header_valid else None
+    )
+    line_data = request.POST
+    if recipe_version is not None and not _row_indexes(request.POST, "lines"):
+        # Progressive enhancement: tanpa JavaScript pun pemilihan resep tetap
+        # mengisi bahan standar secara otoritatif di server.
+        line_data = request.POST.copy()
+        for index, line in enumerate(recipe_version.lines.all()):
+            line_data[f"lines-{index}-material"] = str(line.material_id)
+            line_data[f"lines-{index}-quantity"] = format_angka(line.quantity, 4)
     line_forms, rows, line_invalid, limit_exceeded = _line_forms_state(
-        request.POST,
+        line_data,
         "lines",
         lambda prefix: MaterialLineForm(
-            request.POST,
+            line_data,
             prefix=prefix,
             tenant=tenant,
             phase=Material.ProductionPhase.MIXING,
@@ -354,7 +420,10 @@ def mixing_create(request):
                 tenant=tenant,
                 user=request.user,
                 process_date=header.cleaned_data["process_date"],
-                estimated_baglog_count=header.cleaned_data["estimated_baglog_count"],
+                estimated_baglog_count=header.cleaned_data.get(
+                    "estimated_baglog_count"
+                ),
+                recipe_version_id=recipe_version.pk if recipe_version else None,
                 material_lines=_material_lines(rows),
                 note=header.cleaned_data["note"],
             )
@@ -374,6 +443,74 @@ def mixing_create(request):
         "production/mixing.html",
         _mixing_context(
             request, header_form=header, line_forms=line_forms, modal_open=True
+        ),
+    )
+
+
+@production_stage_manager_required("mixing")
+@require_POST
+def mixing_recipe_toggle(request, recipe_id):
+    recipe = get_object_or_404(MixingRecipe, pk=recipe_id, tenant=request.tenant)
+    recipe.is_active = not recipe.is_active
+    recipe.save(update_fields=["is_active"])
+    action = "diaktifkan" if recipe.is_active else "dinonaktifkan"
+    messages.success(
+        request, f'Resep Mixing "{recipe.name}" berhasil {action}.'
+    )
+    return redirect("production-mixing")
+
+
+@production_stage_manager_required("mixing")
+@require_POST
+def mixing_recipe_create(request):
+    tenant = request.tenant
+    header = MixingRecipeForm(request.POST, tenant=tenant)
+    header_valid = header.is_valid()
+    line_forms, rows, line_invalid, limit_exceeded = _line_forms_state(
+        request.POST,
+        "recipe-lines",
+        lambda prefix: MaterialLineForm(
+            request.POST,
+            prefix=prefix,
+            tenant=tenant,
+            phase=Material.ProductionPhase.MIXING,
+            kinds=MIXING_KINDS,
+        ),
+        max_lines=MAX_PRODUCTION_LINES,
+        required=True,
+        empty_message="Tambahkan minimal satu bahan ke resep.",
+    )
+    if limit_exceeded:
+        _limit_error(header, "Resep Mixing")
+    if header_valid and rows and not line_invalid and not limit_exceeded:
+        try:
+            recipe = create_mixing_recipe(
+                tenant=tenant,
+                user=request.user,
+                name=header.cleaned_data["name"],
+                standard_baglog_count=header.cleaned_data["standard_baglog_count"],
+                reference_material=header.cleaned_data["reference_material"],
+                material_lines=_material_lines(rows),
+            )
+        except ValueError as error:
+            header.add_error(None, str(error))
+        else:
+            messages.success(
+                request,
+                f'Resep Mixing "{recipe.name}" berhasil disimpan.',
+            )
+            return redirect("production-mixing")
+    messages.error(
+        request, "Resep Mixing belum tersimpan. Periksa kembali data pada formulir."
+    )
+    return render(
+        request,
+        "production/mixing.html",
+        _mixing_context(
+            request,
+            recipe_form=header,
+            recipe_line_forms=line_forms,
+            recipe_modal_open=True,
         ),
     )
 

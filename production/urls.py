@@ -6,6 +6,16 @@ urlpatterns = [
     path("", views.production_dashboard, name="production-dashboard"),
     path("mixing/", views.mixing_list, name="production-mixing"),
     path("mixing/baru/", views.mixing_create, name="production-mixing-create"),
+    path(
+        "mixing/resep/baru/",
+        views.mixing_recipe_create,
+        name="production-mixing-recipe-create",
+    ),
+    path(
+        "mixing/resep/<int:recipe_id>/status/",
+        views.mixing_recipe_toggle,
+        name="production-mixing-recipe-toggle",
+    ),
     path("logging/", views.logging_list, name="production-logging"),
     path("logging/baru/", views.logging_create, name="production-logging-create"),
     path(

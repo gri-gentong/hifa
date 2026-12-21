@@ -204,6 +204,33 @@ Yang ditambahkan pada pembatasan satuan bahan:
   pilihan form lintas tenant, penolakan satuan lama pada impor, dan label
   ekspor; `STATIC_VERSION` dinaikkan ke `0.1.10`.
 
+Yang ditambahkan pada Resep Mixing Produksi Baglog:
+
+- Model berversi `MixingRecipe`, `MixingRecipeVersion`, dan `MixingRecipeLine`
+  pada migrasi `production/0002_mixingrecipe_mixingrecipeversion_mixingrecipeline_and_more.py`
+  beserta FK opsional `MixingBatch.recipe_version` (`PROTECT`), constraint unik
+  nama/versi/bahan per tenant, validasi bahan acuan dan baris berasal dari
+  tenant yang sama, serta bahan aktif fase Mixing.
+- Layanan `create_mixing_recipe()` dan dukungan `recipe_version_id` pada
+  `create_mixing_batch()`: batch mode resep menghitung estimasi baglog dari
+  takaran bahan acuan (`standard_baglog_count × qty acuan dipakai ÷ qty acuan
+  resep`, dibulatkan half-up minimal 1), tetap mengunci tenant/stok secara
+  atomik, dan menolak resep tenant lain/nonaktif atau tanpa bahan acuan.
+- UI Mixing menampilkan daftar resep, modal “Pengaturan Resep Mixing”, opsi
+  pengaktifan/nonaktifkan resep, pilihan Resep pada modal Batch Mixing, prefill
+  baris bahan, penguncian bahan selain acuan, penskalaan jumlah bahan saat
+  takaran acuan diubah, pratinjau estimasi baglog, serta sumber resep pada
+  riwayat batch. Mode manual tanpa resep tetap tersedia dan wajib estimasi.
+- Penyempurnaan: tanpa JavaScript pun pemilihan resep mengisi bahan standar di
+  server; form bahan memakai pesan validasi lintas tenant/tahap berbahasa
+  Indonesia; resep nonaktif tidak muncul pada pilihan batch tetapi riwayat
+  tetap tersimpan; pengelolaan resep dibatasi fitur `mixing` dan peran
+  owner/admin/manager.
+- Tes layanan dan view untuk penyimpanan resep, versi terbaru, isolasi tenant,
+  validasi bahan acuan/tahap, perhitungan estimasi dan biaya batch resep,
+  fallback server tanpa baris bahan, mode manual, toggle aktif, peran, dan
+  gating fitur. `STATIC_VERSION` dinaikkan ke `0.1.11`.
+
 ## Tahap berikutnya
 
 Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
