@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "tenancy",
     "inventory",
+    "pricing",
     "production",
     "sales",
     "finance",
@@ -176,7 +177,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
-STATIC_VERSION = env("STATIC_VERSION", "0.1.12")
+STATIC_VERSION = env("STATIC_VERSION", "0.1.13")
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Berkas unggahan pengguna tidak dilayani langsung oleh Django di produksi;

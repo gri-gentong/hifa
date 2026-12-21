@@ -5,6 +5,7 @@ from decimal import Decimal
 from django import forms
 from django.utils import timezone
 
+from core.angka import format_angka, format_rupiah
 from tenancy.form_fields import AngkaDecimalField, AngkaInput
 from tenancy.forms import style_fields
 
@@ -177,6 +178,70 @@ class MaterialForm(forms.ModelForm):
         if "opening_stock" in self.fields:
             cleaned["opening_stock"] = cleaned.get("opening_stock") or Decimal("0")
         return cleaned
+
+
+class MaterialPriceCorrectionForm(forms.Form):
+    movement = forms.ModelChoiceField(
+        label="Mutasi masuk sumber",
+        queryset=MaterialMovement.objects.none(),
+        error_messages={"required": "Pilih mutasi masuk yang harganya akan dikoreksi."},
+        help_text=(
+            "Koreksi input/typo berlaku bila belum ada mutasi keluar setelah mutasi ini. "
+            "Bila stok sudah terpakai, sistem otomatis memakai revaluasi persediaan berjalan."
+        ),
+    )
+    new_unit_cost = AngkaDecimalField(
+        label="Harga satuan baru",
+        min_value=Decimal("0"),
+        max_digits=27,
+        decimal_places=8,
+        widget=AngkaInput(preset="tarif", attrs={"placeholder": "0"}),
+        help_text="Harga aktual yang seharusnya tercatat pada mutasi sumber.",
+    )
+    reason = forms.CharField(
+        label="Alasan koreksi",
+        max_length=240,
+        error_messages={
+            "required": "Alasan koreksi harga wajib diisi.",
+        },
+        widget=forms.Textarea(
+            attrs={
+                "rows": 2,
+                "placeholder": "Contoh: salah ketik harga saldo awal seharusnya Rp180",
+            }
+        ),
+    )
+
+    def __init__(self, *args, tenant=None, material=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        style_fields(self)
+        queryset = MaterialMovement.objects.none()
+        if tenant is not None and material is not None:
+            queryset = (
+                MaterialMovement.objects.filter(
+                    tenant=tenant,
+                    material=material,
+                    kind__in=MaterialMovement.INBOUND_KINDS,
+                )
+                .select_related("purchase_line__purchase", "created_by")
+                .order_by("-recorded_at", "-id")
+            )
+        self.fields["movement"].queryset = queryset
+        self.fields["movement"].label_from_instance = (
+            lambda movement: (
+                f"{movement.get_kind_display()} · "
+                f"{timezone.localtime(movement.recorded_at):%d/%m/%Y %H:%M} · "
+                f"{format_angka(abs(movement.quantity_delta))} "
+                f"{movement.material.unit.name} @ "
+                f"{format_rupiah(movement.unit_cost)}"
+            )
+        )
+
+    def clean_reason(self):
+        reason = (self.cleaned_data.get("reason") or "").strip()
+        if not reason:
+            raise forms.ValidationError("Alasan koreksi harga wajib diisi.")
+        return reason
 
 
 class StockMovementForm(forms.Form):

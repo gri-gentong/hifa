@@ -1001,13 +1001,34 @@ def variety_list(request):
         status_filter = ""
     page_obj = _paginate(query, request)
     all_varieties = Variety.objects.filter(tenant=tenant)
+    page_varieties = list(page_obj.object_list)
+    if page_varieties:
+        from django.contrib.contenttypes.models import ContentType
+
+        from pricing.models import PriceSnapshot
+
+        content_type = ContentType.objects.get_for_model(Variety)
+        market_prices = {}
+        for snapshot in (
+            PriceSnapshot.objects.filter(
+                tenant=tenant,
+                content_type=content_type,
+                object_id__in=[variety.pk for variety in page_varieties],
+                price_role=PriceSnapshot.PriceRole.MARKET_PRICE,
+            )
+            .order_by("-effective_at", "-id")
+            .values_list("object_id", "amount")
+        ):
+            market_prices.setdefault(snapshot[0], snapshot[1])
+        for variety in page_varieties:
+            variety.market_price = market_prices.get(variety.pk)
     return render(
         request,
         "production/varieties.html",
         {
             **_base_context(request),
             "page_title": "Jenis Jamur",
-            "varieties": page_obj.object_list,
+            "varieties": page_varieties,
             "page_obj": page_obj,
             "search_query": search,
             "status_filter": status_filter,

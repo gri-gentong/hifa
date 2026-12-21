@@ -3,7 +3,7 @@
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
-from django.db.models import Case, IntegerField, Sum, Value, When
+from django.db.models import Case, IntegerField, Q, Sum, Value, When
 from django.utils import timezone
 
 from core.material_costing import post_stock_change
@@ -20,6 +20,7 @@ from .models import (
 
 COST_SCALE = Decimal("0.00000001")
 MONEY = Decimal("0.01")
+ZERO = Decimal("0")
 
 DEFAULT_UNITS = (
     ("kg", "Kg"),
@@ -212,7 +213,12 @@ def post_material_movement(
     balance.save(
         update_fields=["on_hand", "inventory_value", "average_unit_cost", "updated_at"]
     )
-    if kind in {MaterialMovement.Kind.OPENING, MaterialMovement.Kind.PURCHASE}:
+    old_unit_price = material.unit_price
+    if kind in {
+        MaterialMovement.Kind.OPENING,
+        MaterialMovement.Kind.PURCHASE,
+        MaterialMovement.Kind.ADJUSTMENT_IN,
+    }:
         material.unit_price = cost_snapshot.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
         material.save(update_fields=["unit_price", "updated_at"])
 
@@ -220,19 +226,131 @@ def post_material_movement(
     if journal is not None:
         movement.finance_journal = journal
         movement.save(update_fields=["finance_journal"])
+    _record_movement_snapshots(
+        movement=movement,
+        material=material,
+        new_average=new_average,
+        new_value=new_value,
+        old_unit_price=old_unit_price,
+        journal=journal,
+        user=user,
+    )
     return movement
 
 
-def _post_movement_journal(movement, user):
-    from finance.posting import post_material_consumption, post_material_opening
+def _record_movement_snapshots(
+    *,
+    movement,
+    material,
+    new_average,
+    new_value,
+    old_unit_price,
+    journal,
+    user,
+):
+    """Rekam snapshot harga aktual/rata-rata dan perubahan acuan otomatis."""
+    from pricing.models import PriceSnapshot
+    from pricing.services import record_price_snapshot
 
+    event_map = {
+        MaterialMovement.Kind.OPENING: PriceSnapshot.EventType.OPENING,
+        MaterialMovement.Kind.PURCHASE: PriceSnapshot.EventType.PURCHASE,
+        MaterialMovement.Kind.ADJUSTMENT_IN: PriceSnapshot.EventType.ADJUSTMENT_IN,
+        MaterialMovement.Kind.CONSUMPTION: PriceSnapshot.EventType.CONSUMPTION,
+        MaterialMovement.Kind.ADJUSTMENT_OUT: PriceSnapshot.EventType.ADJUSTMENT_OUT,
+    }
+    inbound = movement.kind in MaterialMovement.INBOUND_KINDS
+    quantity = abs(Decimal(movement.quantity_delta))
+    amount = movement.unit_cost
+    value_delta = quantity * amount if inbound else -(quantity * amount)
+    snapshot_average = Decimal(new_average or 0).quantize(
+        COST_SCALE, rounding=ROUND_HALF_UP
+    )
+    record_price_snapshot(
+        tenant=movement.tenant,
+        subject=material,
+        price_role=(
+            PriceSnapshot.PriceRole.ACTUAL_COST
+            if inbound
+            else PriceSnapshot.PriceRole.AVERAGE_COST
+        ),
+        event_type=event_map[movement.kind],
+        amount=amount,
+        previous_amount=max(old_unit_price or ZERO, ZERO)
+        if inbound
+        else max(amount, ZERO),
+        quantity_affected=quantity,
+        value_delta=value_delta,
+        average_unit_cost=snapshot_average,
+        inventory_value=new_value,
+        effective_at=movement.recorded_at,
+        source_module="inventory",
+        source_type="material_movement",
+        source_id=str(movement.pk),
+        source_key=f"material_movement:{movement.pk}",
+        reason=movement.note,
+        finance_journal=journal,
+        created_by=user,
+        unit_label=material.unit.name,
+        subject_name=material.name,
+    )
+    new_reference = material.unit_price
+    if (
+        movement.kind
+        in {
+            MaterialMovement.Kind.OPENING,
+            MaterialMovement.Kind.PURCHASE,
+            MaterialMovement.Kind.ADJUSTMENT_IN,
+        }
+        and old_unit_price != new_reference
+    ):
+        record_price_snapshot(
+            tenant=movement.tenant,
+            subject=material,
+            price_role=PriceSnapshot.PriceRole.MARKET_PRICE,
+            event_type=PriceSnapshot.EventType.MARKET_CHANGE,
+            amount=new_reference,
+            previous_amount=old_unit_price or ZERO,
+            average_unit_cost=snapshot_average,
+            inventory_value=new_value,
+            effective_at=movement.recorded_at,
+            source_module="inventory",
+            source_type="material_movement_auto",
+            source_id=str(movement.pk),
+            source_key=f"material_market_auto:{movement.pk}",
+            reason=f"Harga acuan otomatis dari {movement.get_kind_display().lower()}",
+            created_by=user,
+            unit_label=material.unit.name,
+            subject_name=material.name,
+        )
+
+
+def _post_movement_journal(movement, user):
+    from finance.posting import (
+        post_material_adjustment_in,
+        post_material_consumption,
+        post_material_opening,
+    )
+
+    date_value = timezone.localdate(movement.recorded_at)
+    total = abs(Decimal(movement.quantity_delta)) * movement.unit_cost
     if movement.kind == MaterialMovement.Kind.OPENING:
         return post_material_opening(
             tenant=movement.tenant,
             movement_id=movement.pk,
             material_name=movement.material.name,
-            date_value=timezone.localdate(movement.recorded_at),
-            total=abs(Decimal(movement.quantity_delta)) * movement.unit_cost,
+            date_value=date_value,
+            total=total,
+            note=movement.note,
+            user=user,
+        )
+    if movement.kind == MaterialMovement.Kind.ADJUSTMENT_IN:
+        return post_material_adjustment_in(
+            tenant=movement.tenant,
+            movement_id=movement.pk,
+            material_name=movement.material.name,
+            date_value=date_value,
+            total=total,
             note=movement.note,
             user=user,
         )
@@ -240,12 +358,303 @@ def _post_movement_journal(movement, user):
         return post_material_consumption(
             tenant=movement.tenant,
             movement_id=movement.pk,
-            date_value=timezone.localdate(movement.recorded_at),
-            total=abs(Decimal(movement.quantity_delta)) * movement.unit_cost,
+            date_value=date_value,
+            total=total,
             note=movement.note,
             user=user,
         )
     return None
+
+
+def _contra_label_for_movement(movement):
+    if movement.kind == MaterialMovement.Kind.OPENING:
+        return "Ekuitas saldo awal"
+    if movement.kind == MaterialMovement.Kind.PURCHASE:
+        purchase = (
+            movement.purchase_line.purchase
+            if movement.purchase_line_id and movement.purchase_line is not None
+            else None
+        )
+        if purchase is not None and purchase.payment_type == MaterialPurchase.PaymentType.CASH:
+            return "Kas"
+        return "Utang usaha"
+    return "Penyesuaian persediaan"
+
+
+def _contra_account_for_movement(movement, mode):
+    if mode == "revaluation":
+        return "6190"
+    if movement.kind == MaterialMovement.Kind.OPENING:
+        return "3290"
+    if movement.kind == MaterialMovement.Kind.PURCHASE:
+        purchase = (
+            movement.purchase_line.purchase
+            if movement.purchase_line_id and movement.purchase_line is not None
+            else None
+        )
+        if purchase is not None and purchase.payment_type == MaterialPurchase.PaymentType.CASH:
+            return "1100"
+        return "2100"
+    return "6190"
+
+
+def _latest_movement_correction(tenant, movement):
+    from pricing.models import PriceSnapshot
+
+    return (
+        PriceSnapshot.objects.filter(
+            tenant=tenant,
+            content_type__app_label="inventory",
+            content_type__model="material",
+            object_id=movement.material_id,
+            event_type=PriceSnapshot.EventType.INPUT_CORRECTION,
+            source_type="material_movement",
+            source_id=str(movement.pk),
+        )
+        .order_by("-recorded_at", "-id")
+        .first()
+    )
+
+
+def _has_later_outbound(movement):
+    return MaterialMovement.objects.filter(
+        tenant_id=movement.tenant_id,
+        material_id=movement.material_id,
+        kind__in=MaterialMovement.OUTBOUND_KINDS,
+    ).filter(
+        Q(recorded_at__gt=movement.recorded_at)
+        | Q(recorded_at=movement.recorded_at, pk__gt=movement.pk)
+    ).exists()
+
+
+def _build_price_correction_plan(*, tenant, movement, material, balance, new_unit_cost):
+    if movement.kind not in MaterialMovement.INBOUND_KINDS:
+        raise ValueError(
+            "Koreksi harga hanya berlaku untuk mutasi masuk (saldo awal, "
+            "pembelian, atau penyesuaian masuk)."
+        )
+    try:
+        new_cost = _quantize(new_unit_cost, 8, "harga satuan baru")
+    except ValueError:
+        raise
+    if new_cost < 0:
+        raise ValueError("Harga satuan baru tidak boleh negatif.")
+
+    has_outbound = _has_later_outbound(movement)
+    if not has_outbound:
+        latest = _latest_movement_correction(tenant, movement)
+        old_cost = latest.amount if latest is not None else movement.unit_cost
+        old_cost = _quantize(old_cost, 8, "biaya lama")
+        if new_cost == old_cost:
+            raise ValueError("Harga baru sama dengan biaya tercatat mutasi ini.")
+        quantity = abs(Decimal(movement.quantity_delta))
+        delta = quantity * (new_cost - old_cost)
+        new_value = balance.inventory_value + delta
+        if new_value < 0:
+            raise ValueError(
+                "Nilai persediaan hasil koreksi tidak boleh negatif. "
+                "Gunakan revaluasi bila stok sudah terpakai."
+            )
+        new_average = (
+            (new_value / balance.on_hand).quantize(COST_SCALE, rounding=ROUND_HALF_UP)
+            if balance.on_hand > 0
+            else ZERO
+        )
+        mode = "input_correction"
+        contra_label = _contra_label_for_movement(movement)
+    else:
+        if balance.on_hand <= 0:
+            raise ValueError(
+                "Stok material sudah habis sehingga tidak dapat direvaluasi."
+            )
+        old_cost = _quantize(balance.average_unit_cost, 8, "biaya rata-rata")
+        if new_cost == old_cost:
+            raise ValueError("Harga baru sama dengan biaya rata-rata persediaan saat ini.")
+        quantity = balance.on_hand
+        new_value = (balance.on_hand * new_cost).quantize(
+            COST_SCALE, rounding=ROUND_HALF_UP
+        )
+        delta = new_value - balance.inventory_value
+        if delta == 0:
+            raise ValueError("Nilai persediaan sudah sesuai dengan harga baru.")
+        new_average = new_cost
+        mode = "revaluation"
+        contra_label = "Penyesuaian persediaan"
+
+    return {
+        "movement": movement,
+        "material": material,
+        "mode": mode,
+        "mode_label": (
+            "Koreksi input/typo" if mode == "input_correction" else "Revaluasi persediaan"
+        ),
+        "quantity": quantity,
+        "old_price": old_cost,
+        "new_price": new_cost,
+        "on_hand": balance.on_hand,
+        "value_before": balance.inventory_value,
+        "value_after": new_value,
+        "average_before": balance.average_unit_cost,
+        "average_after": new_average,
+        "value_delta": delta,
+        "value_delta_abs": abs(delta),
+        "has_later_outbound": has_outbound,
+        "contra_label": contra_label,
+        "contra_account_code": _contra_account_for_movement(movement, mode),
+        "source_kind": movement.kind,
+    }
+
+
+def preview_material_price_correction(*, tenant, movement_id, new_unit_cost):
+    """Hitung pratinjau koreksi input atau revaluasi tanpa mengubah data."""
+    movement = (
+        MaterialMovement.objects.select_related(
+            "material", "material__unit", "purchase_line__purchase"
+        )
+        .filter(pk=movement_id, tenant=tenant)
+        .first()
+    )
+    if movement is None:
+        raise ValueError("Mutasi stok tidak ditemukan pada tenant aktif.")
+    material = movement.material
+    balance = MaterialBalance.objects.filter(material_id=material.pk).first()
+    if balance is None:
+        balance = MaterialBalance(
+            material=material,
+            on_hand=ZERO,
+            inventory_value=ZERO,
+            average_unit_cost=ZERO,
+        )
+    return _build_price_correction_plan(
+        tenant=tenant,
+        movement=movement,
+        material=material,
+        balance=balance,
+        new_unit_cost=new_unit_cost,
+    )
+
+
+@transaction.atomic
+def correct_material_input_price(
+    *, tenant, movement_id, new_unit_cost, reason, user=None
+):
+    """Terapkan koreksi input/typo atau revaluasi stok dengan jurnal dan snapshot."""
+    clean_reason = (reason or "").strip()
+    if not clean_reason:
+        raise ValueError("Alasan koreksi harga wajib diisi.")
+    movement = (
+        MaterialMovement.objects.select_for_update(of=("self",))
+        .select_related("material", "material__unit", "purchase_line__purchase")
+        .filter(pk=movement_id, tenant=tenant)
+        .first()
+    )
+    if movement is None:
+        raise ValueError("Mutasi stok tidak ditemukan pada tenant aktif.")
+    material = (
+        Material.objects.select_for_update(of=("self",))
+        .filter(pk=movement.material_id, tenant=tenant)
+        .first()
+    )
+    if material is None:
+        raise ValueError("Material tidak ditemukan pada tenant aktif.")
+    balance, _ = MaterialBalance.objects.select_for_update(of=("self",)).get_or_create(
+        material=material
+    )
+    plan = _build_price_correction_plan(
+        tenant=tenant,
+        movement=movement,
+        material=material,
+        balance=balance,
+        new_unit_cost=new_unit_cost,
+    )
+    from pricing.models import PriceSnapshot
+
+    previous_corrections = PriceSnapshot.objects.filter(
+        tenant=tenant,
+        source_type="material_movement",
+        source_id=str(movement.pk),
+        event_type__in=[
+            PriceSnapshot.EventType.INPUT_CORRECTION,
+            PriceSnapshot.EventType.REVALUATION,
+        ],
+    ).count()
+    sequence = previous_corrections + 1
+    correction_id = f"{movement.pk}:{sequence}"
+
+    from finance.posting import post_material_price_adjustment
+
+    purchase = (
+        movement.purchase_line.purchase
+        if movement.purchase_line_id and movement.purchase_line is not None
+        else None
+    )
+    journal = post_material_price_adjustment(
+        tenant=tenant,
+        correction_id=correction_id,
+        movement_id=movement.pk,
+        material_name=material.name,
+        date_value=timezone.localdate(),
+        delta=plan["value_delta"],
+        source_kind=movement.kind,
+        purchase_payment_type=purchase.payment_type if purchase is not None else "",
+        reason=clean_reason,
+        mode=plan["mode"],
+        user=user,
+    )
+
+    balance.inventory_value = plan["value_after"]
+    balance.average_unit_cost = plan["average_after"]
+    balance.save(update_fields=["inventory_value", "average_unit_cost", "updated_at"])
+    if material.unit_price == plan["old_price"]:
+        material.unit_price = plan["new_price"].quantize(
+            Decimal("0.0001"), rounding=ROUND_HALF_UP
+        )
+        material.save(update_fields=["unit_price", "updated_at"])
+
+    source_snapshot = PriceSnapshot.objects.filter(
+        tenant=tenant,
+        content_type__app_label="inventory",
+        content_type__model="material",
+        object_id=material.pk,
+        source_key=f"material_movement:{movement.pk}",
+    ).first()
+    from pricing.services import record_price_snapshot
+
+    event_type = (
+        PriceSnapshot.EventType.INPUT_CORRECTION
+        if plan["mode"] == "input_correction"
+        else PriceSnapshot.EventType.REVALUATION
+    )
+    price_role = (
+        PriceSnapshot.PriceRole.ACTUAL_COST
+        if plan["mode"] == "input_correction"
+        else PriceSnapshot.PriceRole.AVERAGE_COST
+    )
+    snapshot = record_price_snapshot(
+        tenant=tenant,
+        subject=material,
+        price_role=price_role,
+        event_type=event_type,
+        amount=plan["new_price"],
+        previous_amount=plan["old_price"],
+        quantity_affected=plan["quantity"],
+        value_delta=plan["value_delta"],
+        average_unit_cost=plan["average_after"],
+        inventory_value=plan["value_after"],
+        source_module="inventory",
+        source_type="material_movement",
+        source_id=str(movement.pk),
+        source_key=f"material_{event_type}:{movement.pk}:{sequence}",
+        reason=clean_reason,
+        correction_of=source_snapshot,
+        finance_journal=journal,
+        created_by=user,
+        unit_label=material.unit.name,
+        subject_name=material.name,
+    )
+    plan["journal"] = journal
+    plan["snapshot"] = snapshot
+    return plan
 
 
 def allocate_extra_cost(lines, extra_cost):
@@ -466,8 +875,22 @@ def receive_purchase(*, tenant, purchase_id, user):
     if journal is not None:
         purchase.finance_journal = journal
         purchase.save(update_fields=["finance_journal"])
+        movement_ids = list(
+            MaterialMovement.objects.filter(
+                tenant=tenant, purchase_line__purchase=purchase
+            ).values_list("pk", flat=True)
+        )
         MaterialMovement.objects.filter(
             tenant=tenant, purchase_line__purchase=purchase
+        ).update(finance_journal=journal)
+        from pricing.models import PriceSnapshot
+
+        PriceSnapshot.objects.filter(
+            tenant=tenant,
+            content_type__app_label="inventory",
+            content_type__model="material",
+            source_type__in=["material_movement", "material_movement_auto"],
+            source_id__in=[str(movement_id) for movement_id in movement_ids],
         ).update(finance_journal=journal)
     return purchase
 
@@ -525,9 +948,10 @@ def pay_purchase(
         raise ValueError("Jumlah pembayaran harus lebih dari nol.")
     remaining = purchase_remaining(purchase)
     if amount > remaining:
-        display_remaining = f"{remaining:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        from core.angka import format_rupiah
+
         raise ValueError(
-            f"Pembayaran melebihi sisa utang pembelian (sisa Rp {display_remaining})."
+            f"Pembayaran melebihi sisa utang pembelian (sisa {format_rupiah(remaining)})."
         )
     payment = MaterialPurchasePayment.objects.create(
         purchase=purchase,

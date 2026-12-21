@@ -176,7 +176,7 @@ def test_pratinjau_dan_konfirmasi_membuat_bahan_saldo_awal_dan_jurnal(
     assert movement.kind == MaterialMovement.Kind.OPENING
     assert movement.note == "Impor saldo awal dari Excel"
     assert movement.finance_journal is not None
-    assert Account.objects.filter(tenant=tenant).count() == 38
+    assert Account.objects.filter(tenant=tenant).count() == 39
     assert UnitOfMeasure.objects.filter(tenant=tenant).count() == 8
 
     bekatul = Material.objects.get(tenant=tenant, name="Bekatul")
@@ -533,7 +533,8 @@ def test_format_angka_lokal_batas_dan_stok_awal_bahan_nonaktif(client, tenant, o
     assert "Nama material wajib diisi." in html
     # Baris valid tetap diparse dengan format Indonesia dan aktif default Ya.
     assert "Bahan Desimal" in html
-    assert "Rp 12.500,25" in html
+    assert "Rp 12.500" in html
+    assert "12.500,25" not in html
 
     # Pastikan parsing angka lokal dan aktif default tersimpan saat hanya satu baris valid.
     ok = _preview(

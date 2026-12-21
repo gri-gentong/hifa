@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from core.angka import format_angka, parse_angka
+from core.angka import format_angka, format_rupiah, parse_angka
 
 
 @pytest.mark.parametrize(
@@ -45,3 +45,10 @@ def test_format_angka(nilai, expected):
 def test_format_angka_desimal_dan_pembulatan():
     assert format_angka(Decimal("1234.567"), 2) == "1.234,57"
     assert format_angka(Decimal("1000000"), 0) == "1.000.000"
+
+
+def test_format_rupiah_bulat_tanpa_desimal():
+    assert format_rupiah(Decimal("12500.25")) == "Rp 12.500"
+    assert format_rupiah(Decimal("12500.75")) == "Rp 12.501"
+    assert format_rupiah(Decimal("-1500.5")) == "-Rp 1.501"
+    assert format_rupiah(None) == ""

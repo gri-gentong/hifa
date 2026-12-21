@@ -231,6 +231,48 @@ Yang ditambahkan pada Resep Mixing Produksi Baglog:
   fallback server tanpa baris bahan, mode manual, toggle aktif, peran, dan
   gating fitur. `STATIC_VERSION` dinaikkan ke `0.1.11`.
 
+Yang ditambahkan pada snapshot harga global dan koreksi harga persediaan:
+
+- App `pricing` dengan model append-only `PriceSnapshot` generik
+  (`GenericForeignKey` + isolasi tenant, kunci idempotensi `source_key`, dan
+  constraint harga/jumlah nonnegatif) yang reusable untuk bahan baku, bibit
+  (`Material.usage=BIBIT`), dan jamur (`production.Variety`). Registry adapter
+  (`pricing/registry.py`, `pricing/adapters.py`) mendaftarkan `inventory.material`
+  dan `production.variety`.
+- Migrasi `pricing/0001_initial.py` dan `0002_backfill_price_snapshots.py`
+  merekam snapshot aktual/rata-rata dari seluruh `MaterialMovement` lama beserta
+  harga acuan fallback; migrasi `inventory/0005_backfill_adjustment_in_journals.py`
+  melengkapi jurnal `ADJUSTMENT_IN` lama.
+- Layanan `record_price_snapshot()`, `record_market_price_change()`,
+  `price_history()`, dan `latest_price_snapshot()`; seluruh mutasi stok
+  (`OPENING`, `PURCHASE`, `ADJUSTMENT_IN`, `CONSUMPTION`, `ADJUSTMENT_OUT`)
+  mencatat snapshot aktual/rata-rata dan perubahan harga acuan otomatis.
+- Aksi `Catat Perubahan Harga Pasar` via `/harga/<app>/<model>/<id>/ubah-harga/`
+  dan halaman riwayat `/harga/<app>/<model>/<id>/` dengan filter peristiwa/peran;
+  hanya memperbarui harga acuan dan snapshot, tidak mengubah nilai persediaan
+  atau jurnal. Harga pasar jenis jamur diikat ke `production.Variety` dan
+  snapshot pasar terbaru menjadi harga acuan.
+- Koreksi harga bahan di `/inventory/material/<id>/koreksi-harga/` dengan
+  pratinjau server-side: koreksi input/typo hanya untuk mutasi masuk yang belum
+  memiliki mutasi keluar sesudahnya (menghitung ulang saldo rata-rata tertimbang
+  dan `inventory_value` secara atomik), sedangkan stok yang sudah terpakai memakai
+  revaluasi persediaan berjalan tanpa mengubah biaya batch produksi historis.
+  Wajib alasan, membuat snapshot `input_correction`/`revaluation` dan jurnal
+  penyesuaian baru tanpa mengubah/menghapus jurnal lama.
+- Integrasi keuangan: akun `6190 Penyesuaian Persediaan`, mapping
+  `INVENTORY_ADJUSTMENT`, entry type `JournalEntry.EntryType.ADJUSTMENT`, jurnal
+  `ADJUSTMENT_IN`, dan lawan akun koreksi mengikuti sumber (`3290` saldo awal,
+  `1100`/`2100` pembelian tunai/kredit, `6190` penyesuaian/revaluasi); jurnal
+  non-owner draft, owner posted, dan periode tertutup ditolak.
+- Format rupiah bulat tanpa desimal diterapkan di filter `rupiah`, notifikasi,
+  serta template riwayat/form/koreksi. Tautan riwayat harga, koreksi, dan harga
+  pasar ditambahkan di daftar bahan dan jenis jamur; tab modul ikut aktif.
+- Migrasi `finance/0002_alter_accountmapping_key_and_more.py` menambah pilihan
+  akun/mapping/jurnal baru; `ensure_ledger()`/`initialize_tenant()` idempoten
+  menyiapkan akun dan mapping baru untuk tenant lama.
+- Tes layanan/view pricing, koreksi harga, jurnal penyesuaian, backfill, isolasi
+  tenant, peran, dan format rupiah; `STATIC_VERSION` dinaikkan ke `0.1.13`.
+
 ## Tahap berikutnya
 
 Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.

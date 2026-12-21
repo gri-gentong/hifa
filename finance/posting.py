@@ -261,3 +261,127 @@ def post_material_consumption(
         )
     except (ValidationError, ValueError) as error:
         raise ValueError(f"Jurnal pemakaian bahan gagal dibuat: {_error_text(error)}") from error
+
+
+def post_material_adjustment_in(
+    *,
+    tenant,
+    movement_id,
+    material_name,
+    date_value,
+    total,
+    note="",
+    user=None,
+):
+    """Catat penyesuaian masuk: persediaan bertambah, lawan akun penyesuaian."""
+    try:
+        if not _ledger_gate(tenant, user):
+            return None
+        amount = _money(total)
+        if amount <= 0:
+            return None
+        date_value, recognized_note = _ledger_date_with_note(tenant, date_value)
+        inventory = mapping_account(tenant, "RAW_MATERIAL_INVENTORY", date_value)
+        adjustment = mapping_account(tenant, "INVENTORY_ADJUSTMENT", date_value)
+        description = (
+            f"Penyesuaian masuk bahan {material_name}{recognized_note}"
+        )
+        if note:
+            description = f"{description} — {note}"[:255]
+        return create_journal(
+            tenant=tenant,
+            date_value=date_value,
+            description=description[:255],
+            lines=[
+                {"account": inventory, "debit": amount, "memo": "Penyesuaian persediaan"},
+                {
+                    "account": adjustment,
+                    "credit": amount,
+                    "memo": "Penyesuaian persediaan",
+                },
+            ],
+            entry_type=JournalEntry.EntryType.ADJUSTMENT,
+            source_module="inventory",
+            source_type="material_adjustment_in",
+            source_id=str(movement_id),
+            source_key=f"material_adjustment_in:{movement_id}",
+            user=user,
+            status=_journal_status(tenant, user),
+        )
+    except (ValidationError, ValueError) as error:
+        raise ValueError(
+            f"Jurnal penyesuaian masuk bahan gagal dibuat: {_error_text(error)}"
+        ) from error
+
+
+def post_material_price_adjustment(
+    *,
+    tenant,
+    correction_id,
+    movement_id,
+    material_name,
+    date_value,
+    delta,
+    source_kind,
+    purchase_payment_type="",
+    reason="",
+    mode="input_correction",
+    user=None,
+):
+    """Catat jurnal koreksi input/revaluasi persediaan tanpa mengubah jurnal lama."""
+    try:
+        if not _ledger_gate(tenant, user):
+            return None
+        amount = _money(abs(Decimal(delta or 0)))
+        if amount <= 0:
+            return None
+        if mode == "revaluation":
+            contra_key = "INVENTORY_ADJUSTMENT"
+            contra_memo = "Penyesuaian persediaan"
+        elif source_kind == "opening":
+            contra_key = "OPENING_BALANCE_EQUITY"
+            contra_memo = "Ekuitas saldo awal"
+        elif source_kind == "purchase":
+            if str(purchase_payment_type or "") == "cash":
+                contra_key = "CASH"
+                contra_memo = "Kas"
+            else:
+                contra_key = "AP"
+                contra_memo = "Utang usaha"
+        else:
+            contra_key = "INVENTORY_ADJUSTMENT"
+            contra_memo = "Penyesuaian persediaan"
+        date_value, recognized_note = _ledger_date_with_note(tenant, date_value)
+        inventory = mapping_account(tenant, "RAW_MATERIAL_INVENTORY", date_value)
+        contra = mapping_account(tenant, contra_key, date_value)
+        label = "Revaluasi persediaan" if mode == "revaluation" else "Koreksi input harga"
+        description = f"{label} bahan {material_name}{recognized_note}"[:255]
+        if reason:
+            description = f"{description} — {reason}"[:255]
+        if Decimal(delta) > 0:
+            lines = [
+                {"account": inventory, "debit": amount, "memo": "Persediaan bahan"},
+                {"account": contra, "credit": amount, "memo": contra_memo},
+            ]
+        else:
+            lines = [
+                {"account": contra, "debit": amount, "memo": contra_memo},
+                {"account": inventory, "credit": amount, "memo": "Persediaan bahan"},
+            ]
+        return create_journal(
+            tenant=tenant,
+            date_value=date_value,
+            description=description,
+            lines=lines,
+            entry_type=JournalEntry.EntryType.ADJUSTMENT,
+            source_module="inventory",
+            source_type=f"material_{mode}",
+            source_id=str(correction_id),
+            source_key=f"material_price_adjustment:{correction_id}",
+            user=user,
+            status=_journal_status(tenant, user),
+        )
+    except (ValidationError, ValueError) as error:
+        raise ValueError(
+            f"Jurnal koreksi harga bahan gagal dibuat: {_error_text(error)}"
+        ) from error

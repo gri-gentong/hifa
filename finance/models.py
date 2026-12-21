@@ -309,6 +309,7 @@ class JournalEntry(models.Model):
     class EntryType(models.TextChoices):
         MANUAL = "manual", "Manual"
         OPENING = "opening", "Saldo awal"
+        ADJUSTMENT = "adjustment", "Penyesuaian"
         SALES = "sales", "Penjualan"
         PURCHASE = "purchase", "Pembelian"
         PURCHASE_PAYMENT = "purchase_payment", "Pembayaran pembelian"
@@ -517,6 +518,7 @@ MAPPING_RULES = {
     "FINISHED_BAGLOG": ({"asset"}, {"current_asset"}),
     "WIP_KUMBUNG": ({"asset"}, {"current_asset"}),
     "OVERHEAD_CONTROL": ({"asset"}, {"current_asset"}),
+    "INVENTORY_ADJUSTMENT": ({"expense"}, {"operating_expense"}),
     "MUSHROOM_INVENTORY": ({"asset"}, {"current_asset"}),
     "SALES_REVENUE_BAGLOG": ({"revenue"}, {"revenue"}),
     "COGS_BAGLOG": ({"cogs"}, {"cogs"}),
@@ -545,6 +547,7 @@ class AccountMapping(models.Model):
         FINISHED_BAGLOG = "FINISHED_BAGLOG", "Persediaan baglog siap jual"
         WIP_KUMBUNG = "WIP_KUMBUNG", "WIP kumbung"
         OVERHEAD_CONTROL = "OVERHEAD_CONTROL", "Kendali overhead produksi"
+        INVENTORY_ADJUSTMENT = "INVENTORY_ADJUSTMENT", "Penyesuaian persediaan"
         MUSHROOM_INVENTORY = "MUSHROOM_INVENTORY", "Persediaan jamur segar"
         SALES_REVENUE_BAGLOG = "SALES_REVENUE_BAGLOG", "Penjualan baglog"
         COGS_BAGLOG = "COGS_BAGLOG", "HPP baglog"

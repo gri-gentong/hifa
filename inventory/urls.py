@@ -23,6 +23,11 @@ urlpatterns = [
         name="material-import-error",
     ),
     path("material/<int:material_id>/ubah/", views.material_edit, name="material-edit"),
+    path(
+        "material/<int:material_id>/koreksi-harga/",
+        views.material_price_correction,
+        name="material-price-correction",
+    ),
     path("mutasi/", views.material_movement, name="material-movement"),
     path("pemasok/", views.supplier_list, name="supplier-list"),
     path("pemasok/baru/", views.supplier_create, name="supplier-create"),

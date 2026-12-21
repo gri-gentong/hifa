@@ -103,11 +103,13 @@
               {% endif %}
             </td>
             <td>
-              {% if can_manage %}
-                <a class="font-semibold text-primary hover:underline" href="{% url 'material-edit' item.id %}">Edit</a>
-              {% else %}
-                <span class="text-xs text-fg-subtle">—</span>
-              {% endif %}
+              <div class="flex flex-wrap items-center gap-2">
+                <a class="font-semibold text-primary hover:underline" href="{% url 'pricing-history' 'inventory' 'material' item.id %}">Riwayat harga</a>
+                {% if can_manage %}
+                  <a class="font-semibold text-primary hover:underline" href="{% url 'material-edit' item.id %}">Edit</a>
+                  <a class="font-semibold text-primary hover:underline" href="{% url 'material-price-correction' item.id %}">Koreksi harga</a>
+                {% endif %}
+              </div>
             </td>
           </tr>
         {% empty %}

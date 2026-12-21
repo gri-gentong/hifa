@@ -372,6 +372,15 @@ COA_TEMPLATE = [
         'group': 'operating_expense',
         'cash': False,
     },
+    {
+        'code': '6190',
+        'name': 'Penyesuaian Persediaan',
+        'type': 'expense',
+        'parent': '6000',
+        'postable': True,
+        'group': 'operating_expense',
+        'cash': False,
+    },
 ]
 
 MAPPING_TEMPLATE = {
@@ -385,6 +394,7 @@ MAPPING_TEMPLATE = {
     "FINISHED_BAGLOG": "1320",
     "WIP_KUMBUNG": "1330",
     "OVERHEAD_CONTROL": "1340",
+    "INVENTORY_ADJUSTMENT": "6190",
     "MUSHROOM_INVENTORY": "1330",
     "SALES_REVENUE_BAGLOG": "4100",
     "COGS_BAGLOG": "5100",

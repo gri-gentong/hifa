@@ -1,7 +1,7 @@
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.test_settings"
 python_files = ["test_*.py", "*_test.py", "tests.py"]
-testpaths = ["core", "tenancy", "inventory", "production", "sales", "finance", "portal", "hr", "iot", "reporting", "api"]
+testpaths = ["core", "tenancy", "inventory", "pricing", "production", "sales", "finance", "portal", "hr", "iot", "reporting", "api"]
 addopts = "-q"
 filterwarnings = ["error::DeprecationWarning"]
 

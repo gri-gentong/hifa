@@ -15,6 +15,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from core.angka import format_rupiah
 from tenancy.access import (
     is_tenant_manager,
     tenant_access_required,
@@ -27,6 +28,7 @@ from .forms import (
     MAX_PURCHASE_LINES,
     MaterialForm,
     MaterialImportForm,
+    MaterialPriceCorrectionForm,
     MaterialPurchaseForm,
     MaterialPurchaseLineForm,
     MaterialPurchasePaymentForm,
@@ -54,12 +56,14 @@ from .models import (
     Supplier,
 )
 from .services import (
+    correct_material_input_price,
     create_purchase_draft,
     delete_purchase_draft,
     ensure_default_units,
     material_metrics,
     pay_purchase,
     post_material_movement,
+    preview_material_price_correction,
     purchase_paid,
     purchase_remaining,
     purchase_total,
@@ -305,6 +309,83 @@ def material_movement(request):
             "form": form,
             "submit_label": "Catat mutasi",
             "cancel_url": "material-list",
+        },
+    )
+
+
+@inventory_manager_required
+def material_price_correction(request, material_id):
+    tenant = request.tenant
+    material = get_object_or_404(
+        Material.objects.select_related("unit", "balance"), pk=material_id, tenant=tenant
+    )
+    initial = {}
+    movement_id = request.GET.get("movement", "")
+    if str(movement_id).isdigit():
+        initial["movement"] = movement_id
+    form = MaterialPriceCorrectionForm(
+        request.POST or None, tenant=tenant, material=material, initial=initial
+    )
+    action = request.POST.get("action", "preview") if request.method == "POST" else "preview"
+    preview = None
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        try:
+            plan = preview_material_price_correction(
+                tenant=tenant,
+                movement_id=data["movement"].pk,
+                new_unit_cost=data["new_unit_cost"],
+            )
+        except ValueError as error:
+            form.add_error(None, str(error))
+        else:
+            if action == "apply":
+                try:
+                    result = correct_material_input_price(
+                        tenant=tenant,
+                        movement_id=data["movement"].pk,
+                        new_unit_cost=data["new_unit_cost"],
+                        reason=data["reason"],
+                        user=request.user,
+                    )
+                except ValueError as error:
+                    form.add_error(None, str(error))
+                else:
+                    journal = result.get("journal")
+                    if journal is None:
+                        journal_note = " tanpa jurnal keuangan."
+                    elif journal.status == "posted":
+                        journal_note = f" dan jurnal {journal.number} diposting."
+                    else:
+                        journal_note = (
+                            f". Jurnal {journal.number} berstatus draft menunggu posting owner."
+                        )
+                    messages.success(
+                        request,
+                        f"{result['mode_label']} {material.name} diterapkan: "
+                        f"nilai persediaan {format_rupiah(result['value_before'])} → "
+                        f"{format_rupiah(result['value_after'])}"
+                        f"{journal_note}",
+                    )
+                    return redirect(
+                        "pricing-history",
+                        app_label="inventory",
+                        model_name="material",
+                        object_id=material.pk,
+                    )
+            else:
+                preview = plan
+    return render(
+        request,
+        "inventory/price_correction.html",
+        {
+            "page_title": f"Koreksi Harga {material.name}",
+            "form": form,
+            "material": material,
+            "preview": preview,
+            "cancel_url": "material-list",
+            "module": "inventory",
+            "can_manage": is_tenant_manager(request.user, tenant),
         },
     )
 

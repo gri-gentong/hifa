@@ -2,7 +2,7 @@ from decimal import Decimal, InvalidOperation
 
 from django import template
 
-from core.angka import format_angka
+from core.angka import format_angka, format_rupiah
 
 register = template.Library()
 
@@ -21,17 +21,11 @@ def angka_ringkas(value):
 
 @register.filter
 def rupiah(value):
-    """Format rupiah ringkas: Rp 1.500 atau Rp 1.500,50 bila ada pecahan."""
+    """Format rupiah bulat tanpa angka desimal: Rp 1.500."""
     if value is None or value == "":
         return ""
     try:
         number = value if isinstance(value, Decimal) else Decimal(str(value))
     except (InvalidOperation, ValueError, TypeError):
         return value
-    formatted = format_angka(number, 2)
-    if "," in formatted:
-        formatted = formatted.rstrip("0").rstrip(",")
-    sign = ""
-    if formatted.startswith("-"):
-        sign, formatted = "-", formatted[1:]
-    return f"{sign}Rp {formatted}"
+    return format_rupiah(number)

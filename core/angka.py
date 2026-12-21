@@ -77,3 +77,13 @@ def format_angka(nilai, desimal: int | None = None) -> str:
         integer = integer[:-3]
     formatted = f"{sign}{'.'.join(reversed(groups)) or '0'}"
     return f"{formatted},{fraction}" if fraction else formatted
+
+
+def format_rupiah(nilai) -> str:
+    """Format nilai rupiah bulat tanpa angka desimal."""
+    if nilai is None or nilai == "":
+        return ""
+    formatted = format_angka(nilai, 0)
+    if formatted.startswith("-"):
+        return f"-Rp {formatted[1:]}"
+    return f"Rp {formatted}"

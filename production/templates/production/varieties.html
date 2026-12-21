@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load number_format %}
 {% block title %}Jenis Jamur · Hifa{% endblock %}
 {% block content %}
 {% include 'tenancy/partials/page_header.html' with eyebrow='Produksi baglog · Referensi' title='Jenis Jamur' description='Kelola jenis jamur dan masa inkubasi yang dipakai saat alokasi Inokulasi.' %}
@@ -48,6 +49,7 @@
           <th>Nama jenis jamur</th>
           <th>Kode</th>
           <th>Masa inkubasi</th>
+          <th>Harga pasar acuan</th>
           <th>Status</th>
           <th>Aksi</th>
         </tr>
@@ -58,6 +60,7 @@
             <td class="font-semibold">{{ variety.name }}</td>
             <td class="font-mono">{{ variety.code }}</td>
             <td>{% if variety.incubation_days is not None %}{{ variety.incubation_days }} hari{% else %}—{% endif %}</td>
+            <td>{% if variety.market_price is not None %}{{ variety.market_price|rupiah }} <span class="text-[11px] text-fg-subtle">/ Kg</span>{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
             <td>
               {% if variety.is_active %}
                 <span class="rounded-full bg-success-soft px-2.5 py-1 text-[10px] font-semibold text-success">Aktif</span>
@@ -66,16 +69,18 @@
               {% endif %}
             </td>
             <td>
-              {% if can_manage %}
-                <a class="font-semibold text-primary hover:underline" href="{% url 'production-variety-edit' variety.id %}">Edit</a>
-              {% else %}
-                <span class="text-xs text-fg-subtle">—</span>
-              {% endif %}
+              <div class="flex flex-wrap items-center gap-2">
+                <a class="font-semibold text-primary hover:underline" href="{% url 'pricing-history' 'production' 'variety' variety.id %}">Riwayat harga</a>
+                {% if can_manage %}
+                  <a class="font-semibold text-primary hover:underline" href="{% url 'pricing-market-price' 'production' 'variety' variety.id %}">Harga pasar</a>
+                  <a class="font-semibold text-primary hover:underline" href="{% url 'production-variety-edit' variety.id %}">Edit</a>
+                {% endif %}
+              </div>
             </td>
           </tr>
         {% empty %}
           <tr>
-            <td colspan="5" class="p-0">
+            <td colspan="6" class="p-0">
               {% include 'tenancy/partials/empty_state.html' with title='Belum ada jenis jamur' description='Tambahkan jenis jamur pertama agar baglog hasil Inokulasi dapat dialokasikan.' %}
             </td>
           </tr>
