@@ -98,12 +98,13 @@ class SupplierForm(forms.ModelForm):
 class MaterialForm(forms.ModelForm):
     field_spans = {
         "name": "half",
-        "kind": "third",
+        "kind": "half",
         "usage": "third",
         "production_phase": "third",
-        "unit": "quarter",
+        "unit": "third",
         "minimum_stock": "quarter",
         "unit_price": "quarter",
+        "opening_stock": "half",
         "is_active": "full",
     }
 
@@ -177,8 +178,28 @@ class MaterialForm(forms.ModelForm):
         )
         if not self.instance.pk:
             self.fields["opening_stock"].initial = Decimal("0")
+            self.order_fields(
+                [
+                    "name",
+                    "kind",
+                    "usage",
+                    "production_phase",
+                    "unit",
+                    "minimum_stock",
+                    "unit_price",
+                    "opening_stock",
+                    "is_active",
+                ]
+            )
         else:
             self.fields.pop("opening_stock")
+            self.field_spans = {
+                **self.field_spans,
+                "name": "two-thirds",
+                "kind": "third",
+                "minimum_stock": "half",
+                "unit_price": "half",
+            }
 
     def clean_name(self):
         name = (self.cleaned_data.get("name") or "").strip()
