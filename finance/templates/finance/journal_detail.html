@@ -136,8 +136,8 @@
 </section>
 
 {% if entry.status == 'draft' and is_owner %}
-  <dialog id="post-modal" class="mp-form-dialog" aria-labelledby="post-title">
-    <form method="post" action="{% url 'finance-journal-post' entry.pk %}" class="mp-form-dialog__body">{% csrf_token %}
+  <dialog id="post-modal" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="post-title">
+    <form method="post" action="{% url 'finance-journal-post' entry.pk %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
       <div class="mp-form-dialog__header" data-modal-header>
         <div>
           <h2 id="post-title" class="text-lg font-bold">Posting jurnal</h2>
@@ -157,7 +157,7 @@
 {% endif %}
 
 {% if entry.status == 'posted' and is_owner and entry.entry_type != 'opening' %}
-  <dialog id="reverse-modal" class="mp-form-dialog" aria-labelledby="reverse-title">
+  <dialog id="reverse-modal" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="reverse-title">
     <form method="post" action="{% url 'finance-journal-reverse' entry.pk %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
       <div class="mp-form-dialog__header" data-modal-header>
         <div>
@@ -167,7 +167,7 @@
         <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
       </div>
       <div class="mp-form-dialog__scroll-body">
-        <div class="grid gap-4 sm:grid-cols-2">
+        <div class="form-grid">
           {% include 'tenancy/partials/form_field.html' with field=reverse_form.date %}
           {% include 'tenancy/partials/form_field.html' with field=reverse_form.reason %}
         </div>

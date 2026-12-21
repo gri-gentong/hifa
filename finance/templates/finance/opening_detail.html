@@ -118,8 +118,8 @@
 {% if can_manage and batch.status == 'draft' %}
   {% include 'tenancy/partials/danger_zone.html' with title='Hapus draft saldo awal' description='Draft yang dihapus tidak dapat dikembalikan. Anda dapat membuat ulang batch saldo awal setelahnya.' button_label='Hapus draft' modal_id='delete-opening-modal' %}
 
-  <dialog id="approve-modal" class="mp-form-dialog" aria-labelledby="approve-title">
-    <form method="post" action="{% url 'finance-opening-approve' batch.pk %}" class="mp-form-dialog__body">{% csrf_token %}
+  <dialog id="approve-modal" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="approve-title">
+    <form method="post" action="{% url 'finance-opening-approve' batch.pk %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
       <div class="mp-form-dialog__header" data-modal-header>
         <div>
           <h2 id="approve-title" class="text-lg font-bold">Setujui saldo awal</h2>
@@ -137,8 +137,8 @@
     </form>
   </dialog>
 
-  <dialog id="delete-opening-modal" class="mp-form-dialog" aria-labelledby="delete-opening-title">
-    <form method="post" action="{% url 'finance-opening-delete' batch.pk %}" class="mp-form-dialog__body">{% csrf_token %}
+  <dialog id="delete-opening-modal" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="delete-opening-title">
+    <form method="post" action="{% url 'finance-opening-delete' batch.pk %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
       <div class="mp-form-dialog__header" data-modal-header>
         <div>
           <h2 id="delete-opening-title" class="text-lg font-bold">Hapus draft saldo awal</h2>
@@ -158,8 +158,8 @@
 {% endif %}
 
 {% if can_manage and batch.status == 'approved' %}
-  <dialog id="post-opening-modal" class="mp-form-dialog" aria-labelledby="post-opening-title">
-    <form method="post" action="{% url 'finance-opening-post' batch.pk %}" class="mp-form-dialog__body">{% csrf_token %}
+  <dialog id="post-opening-modal" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="post-opening-title">
+    <form method="post" action="{% url 'finance-opening-post' batch.pk %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
       <div class="mp-form-dialog__header" data-modal-header>
         <div>
           <h2 id="post-opening-title" class="text-lg font-bold">Posting saldo awal</h2>
@@ -179,8 +179,8 @@
 {% endif %}
 
 {% if can_manage and batch.status == 'posted' %}
-  <dialog id="lock-opening-modal" class="mp-form-dialog" aria-labelledby="lock-opening-title">
-    <form method="post" action="{% url 'finance-opening-lock' batch.pk %}" class="mp-form-dialog__body">{% csrf_token %}
+  <dialog id="lock-opening-modal" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="lock-opening-title">
+    <form method="post" action="{% url 'finance-opening-lock' batch.pk %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
       <div class="mp-form-dialog__header" data-modal-header>
         <div>
           <h2 id="lock-opening-title" class="text-lg font-bold">Kunci saldo awal</h2>

@@ -56,6 +56,14 @@ class MaterialImportForm(forms.Form):
 
 
 class SupplierForm(forms.ModelForm):
+    field_spans = {
+        "name": "half",
+        "phone": "half",
+        "email": "half",
+        "address": "full",
+        "is_active": "full",
+    }
+
     email = forms.EmailField(label="Email", required=False, widget=forms.EmailInput())
 
     class Meta:
@@ -88,6 +96,17 @@ class SupplierForm(forms.ModelForm):
 
 
 class MaterialForm(forms.ModelForm):
+    field_spans = {
+        "name": "half",
+        "kind": "third",
+        "usage": "third",
+        "production_phase": "third",
+        "unit": "quarter",
+        "minimum_stock": "quarter",
+        "unit_price": "quarter",
+        "is_active": "full",
+    }
+
     minimum_stock = AngkaDecimalField(
         label="Stok minimum",
         required=False,
@@ -181,6 +200,12 @@ class MaterialForm(forms.ModelForm):
 
 
 class MaterialPriceCorrectionForm(forms.Form):
+    field_spans = {
+        "movement": "full",
+        "new_unit_cost": "half",
+        "reason": "full",
+    }
+
     movement = forms.ModelChoiceField(
         label="Mutasi masuk sumber",
         queryset=MaterialMovement.objects.none(),
@@ -245,6 +270,14 @@ class MaterialPriceCorrectionForm(forms.Form):
 
 
 class StockMovementForm(forms.Form):
+    field_spans = {
+        "material": "half",
+        "kind": "half",
+        "quantity": "half",
+        "unit_cost": "half",
+        "note": "full",
+    }
+
     KIND_CHOICES = (
         (MaterialMovement.Kind.ADJUSTMENT_IN, "Penyesuaian masuk"),
         (MaterialMovement.Kind.ADJUSTMENT_OUT, "Penyesuaian keluar"),
@@ -303,6 +336,14 @@ class StockMovementForm(forms.Form):
 
 
 class MaterialPurchaseForm(forms.Form):
+    field_spans = {
+        "purchase_date": "quarter",
+        "supplier": "half",
+        "payment_type": "quarter",
+        "extra_cost": "third",
+        "note": "two-thirds",
+    }
+
     purchase_date = forms.DateField(
         label="Tanggal pembelian",
         initial=timezone.localdate,
@@ -406,6 +447,14 @@ class MaterialPurchaseLineForm(forms.Form):
 
 
 class MaterialPurchasePaymentForm(forms.Form):
+    field_spans = {
+        "purchase": "full",
+        "payment_date": "half",
+        "amount": "half",
+        "reference": "half",
+        "note": "full",
+    }
+
     purchase = forms.ModelChoiceField(
         label="Pembelian kredit",
         queryset=MaterialPurchase.objects.none(),

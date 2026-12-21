@@ -486,6 +486,74 @@ html.dark .danger-zone {
   margin-top: 0.625rem;
 }
 
+/* ===== FORM GRID GLOBAL ===== */
+.form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem 1.25rem;
+}
+.form-grid > * {
+  min-width: 0;
+}
+.form-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.form-row > * {
+  min-width: 0;
+}
+.form-row__action {
+  align-self: end;
+}
+@media (min-width: 640px) {
+  .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .form-grid__cell--full,
+  .form-grid__cell--two-thirds {
+    grid-column: 1 / -1;
+  }
+  .form-row--material {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: end;
+  }
+  .form-row--source {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+    align-items: end;
+  }
+  .form-row--allocation {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+}
+@media (min-width: 1024px) {
+  .form-row--allocation {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.7fr) minmax(0, 0.6fr) minmax(0, 1.1fr) minmax(0, 0.7fr) auto;
+    align-items: end;
+  }
+}
+@media (min-width: 768px) {
+  .form-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+  .form-grid__cell--full {
+    grid-column: span 12 / span 12;
+  }
+  .form-grid__cell--two-thirds {
+    grid-column: span 8 / span 8;
+  }
+  .form-grid__cell--half {
+    grid-column: span 6 / span 6;
+  }
+  .form-grid__cell--third {
+    grid-column: span 4 / span 4;
+  }
+  .form-grid__cell--quarter {
+    grid-column: span 3 / span 3;
+  }
+}
+
 /* ===== MODAL FORMULIR GLOBAL (900px di desktop) ===== */
 .mp-form-dialog {
   position: fixed;
@@ -504,6 +572,14 @@ html.dark .danger-zone {
   background: var(--surface-raised);
   color: var(--fg);
   box-shadow: 0 25px 50px -12px color-mix(in oklab, black calc(25% * var(--hifa-shadow-intensity)), transparent);
+}
+.mp-form-dialog--compact {
+  width: min(92vw, 640px);
+  max-width: min(92vw, 640px);
+}
+.mp-form-dialog--wide {
+  width: min(94vw, 1040px);
+  max-width: min(94vw, 1040px);
 }
 .mp-form-dialog[open] {
   display: flex;
@@ -778,8 +854,84 @@ html.dark .danger-zone {
   .btn-sm {
     @apply px-2.5 py-1.5 text-xs;
   }
+  .form-alert {
+    @apply mb-4 block w-fit max-w-full rounded-lg bg-rose-600 px-3 py-2 text-xs text-rose-50 shadow-lg;
+  }
+  .form-alert p + p {
+    margin-top: 0.2rem;
+  }
+  .form-field-control {
+    position: relative;
+    min-width: 0;
+  }
   .field-error-tooltip {
-    @apply mt-1 block w-fit max-w-full rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs text-rose-50 shadow-lg;
+    position: absolute;
+    z-index: 40;
+    top: calc(100% + 0.45rem);
+    left: 0;
+    width: max-content;
+    max-width: min(18rem, calc(100vw - 3rem));
+    margin: 0;
+    padding: 0.4rem 0.65rem;
+    border-radius: calc(0.5rem * var(--hifa-radius-scale));
+    background: var(--danger);
+    color: var(--on-danger);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: left;
+    white-space: normal;
+    box-shadow: 0 12px 28px -14px color-mix(in oklab, var(--danger) 65%, transparent);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(-0.2rem);
+    transition:
+      opacity calc(150ms * var(--hifa-motion-scale)) ease,
+      transform calc(150ms * var(--hifa-motion-scale)) ease,
+      visibility calc(150ms * var(--hifa-motion-scale)) ease;
+  }
+  .field-error-tooltip p + p {
+    margin-top: 0.2rem;
+  }
+  .field-error-tooltip::before {
+    content: "";
+    position: absolute;
+    left: 0.85rem;
+    bottom: 100%;
+    width: 0;
+    height: 0;
+    border: 0.3125rem solid transparent;
+    border-top-width: 0;
+    border-bottom-color: var(--danger);
+  }
+  .field-error-tooltip--end {
+    left: auto;
+    right: 0;
+  }
+  .field-error-tooltip--end::before {
+    left: auto;
+    right: 0.85rem;
+  }
+  .field-error-tooltip--above {
+    top: auto;
+    bottom: calc(100% + 0.45rem);
+    transform: translateY(0.2rem);
+  }
+  .field-error-tooltip--above::before {
+    top: 100%;
+    bottom: auto;
+    border-top-width: 0.3125rem;
+    border-top-color: var(--danger);
+    border-bottom-width: 0;
+    border-bottom-color: transparent;
+  }
+  .form-field-control:hover > .field-error-tooltip,
+  .form-field-control:focus-within > .field-error-tooltip {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0);
   }
   .field-invalid {
     @apply border-rose-500 ring-2 ring-rose-500/20;

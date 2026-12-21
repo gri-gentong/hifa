@@ -635,6 +635,76 @@ function prepareModalLayout(dialog, form) {
   }
 }
 
+function initializeFormErrors(root) {
+  if (!root) root = document;
+  const forms = [];
+  if (root.matches?.('form')) forms.push(root);
+  if (root.querySelectorAll) forms.push(...root.querySelectorAll('form'));
+  forms.forEach((form, index) => {
+    if (form.dataset.hifaErrorsAnnotated === 'true') return;
+    form.dataset.hifaErrorsAnnotated = 'true';
+    const errors = [...form.querySelectorAll('.field-error-tooltip[role="alert"], .form-alert[role="alert"], .errorlist')]
+      .filter((error) => !error.closest('template') && !error.hidden && error.textContent.trim());
+    errors.forEach((error, errorIndex) => {
+      if (!error.classList.contains('field-error-tooltip') && !error.classList.contains('errorlist')) return;
+      const container = error.parentElement;
+      const fields = container ? [...container.querySelectorAll('input:not([type=hidden]), select, textarea')] : [];
+      if (fields.length === 0) return;
+      error.classList.add('field-error-tooltip');
+      error.setAttribute('role', 'alert');
+      const firstField = fields[0];
+      const fieldId = firstField.id || `hifa-field-${index}-${errorIndex}`;
+      firstField.id = fieldId;
+      if (!error.id) {
+        const referencedId = fields
+          .flatMap((field) => (field.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean))
+          .find((id) => id === `${fieldId}_error` || id === `${fieldId}-error`);
+        error.id = referencedId || `${fieldId}-error`;
+      }
+      fields.forEach((field, fieldIndex) => {
+        if (!field.id) field.id = `${fieldId}-${fieldIndex}`;
+        field.setAttribute('aria-invalid', 'true');
+        const describedBy = new Set((field.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
+        describedBy.add(error.id);
+        field.setAttribute('aria-describedby', [...describedBy].join(' '));
+        field.classList.add('field-invalid');
+      });
+    });
+  });
+}
+
+function focusValidationErrors(root) {
+  if (!root) root = document;
+  const openDialog = root.closest?.('dialog[open]') || document.querySelector('dialog[open]');
+  if (openDialog) {
+    const firstInvalid = openDialog.querySelector('[aria-invalid="true"]');
+    const firstControl = openDialog.querySelector('input:not([type=hidden]), select, textarea, button');
+    (firstInvalid || firstControl)?.focus();
+    return;
+  }
+  const firstInvalid = [...(root.querySelectorAll?.('[aria-invalid="true"]') || [])]
+    .find((field) => !field.closest('dialog') && field.offsetParent !== null);
+  firstInvalid?.focus();
+}
+
+function positionFieldTooltip(control) {
+  const tooltip = control?.querySelector(':scope > .field-error-tooltip');
+  if (!tooltip || tooltip.offsetParent === null) return;
+  tooltip.classList.remove('field-error-tooltip--above', 'field-error-tooltip--end');
+  const scroller = control.closest('.mp-form-dialog__scroll-body');
+  const bounds = scroller
+    ? scroller.getBoundingClientRect()
+    : { top: 8, left: 8, right: window.innerWidth - 8, bottom: window.innerHeight - 8 };
+  const tipRect = tooltip.getBoundingClientRect();
+  const controlRect = control.getBoundingClientRect();
+  if (tipRect.bottom > bounds.bottom - 8 && controlRect.top - bounds.top > tipRect.height + 16) {
+    tooltip.classList.add('field-error-tooltip--above');
+  }
+  if (tipRect.right > bounds.right - 8) {
+    tooltip.classList.add('field-error-tooltip--end');
+  }
+}
+
 function initializeModals(root) {
   if (!root) root = document;
   const app = root.querySelector('[data-authenticated-app]');
@@ -647,24 +717,8 @@ function initializeModals(root) {
     if (!dialog && !hasFormFields) return;
     const shouldWrap = !dialog;
     const submit = form.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
-    const errors = [...form.querySelectorAll('.field-error-tooltip[role="alert"], .errorlist')]
+    const errors = [...form.querySelectorAll('.field-error-tooltip[role="alert"], .form-alert[role="alert"], .errorlist')]
       .filter((error) => !error.closest('template') && !error.hidden && error.textContent.trim());
-    errors.forEach((error, errorIndex) => {
-      const container = error.parentElement;
-      const fields = container ? [...container.querySelectorAll('input:not([type=hidden]), select, textarea')] : [];
-      const field = fields.length === 1 ? fields[0] : null;
-      if (!field) return;
-      error.classList.add('field-error-tooltip');
-      error.setAttribute('role', 'alert');
-      const fieldId = field.id || `hifa-field-${index}-${errorIndex}`;
-      field.id = fieldId;
-      error.id = error.id || `${fieldId}-error`;
-      field.setAttribute('aria-invalid', 'true');
-      const describedBy = new Set((field.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
-      describedBy.add(error.id);
-      field.setAttribute('aria-describedby', [...describedBy].join(' '));
-      field.classList.add('field-invalid');
-    });
     if (shouldWrap) {
       dialog = document.createElement('dialog');
       dialog.className = 'mp-form-dialog';
@@ -728,6 +782,7 @@ function initializeModals(root) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  initializeFormErrors(document);
   initializeModals(document);
   initializeToasts(document);
   initializeRepeaters(document);
@@ -737,19 +792,27 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('dialog.mp-form-dialog[data-open-on-load="true"]').forEach((dialog) => {
     if (!dialog.open) dialog.showModal();
   });
-  document.querySelectorAll('dialog[open]').forEach((dialog) => {
-    const firstInvalid = dialog.querySelector('[aria-invalid="true"]');
-    const firstControl = dialog.querySelector('input:not([type=hidden]), select, textarea, button');
-    (firstInvalid || firstControl)?.focus();
-  });
+  focusValidationErrors(document);
 });
 
 document.addEventListener('htmx:afterSwap', (event) => {
+  initializeFormErrors(event.detail.target);
   initializeModals(event.detail.target);
   initializeToasts(event.detail.target);
   initializeRepeaters(event.detail.target);
   initializeMixingRecipePickers(event.detail.target);
   initializePreviewFilters(event.detail.target);
+  focusValidationErrors(event.detail.target);
+});
+
+document.addEventListener('pointerover', (event) => {
+  const control = event.target.closest?.('.form-field-control');
+  if (control) positionFieldTooltip(control);
+});
+
+document.addEventListener('focusin', (event) => {
+  const control = event.target.closest?.('.form-field-control');
+  if (control) positionFieldTooltip(control);
 });
 
 document.addEventListener('click', (event) => {

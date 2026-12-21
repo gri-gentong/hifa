@@ -32,15 +32,15 @@
   {% for item in tenants %}
     {% if item.status == 'active' %}
     <dialog id="subscription-modal-{{ item.id }}" class="mp-form-dialog" aria-labelledby="subscription-modal-title-{{ item.id }}">
-      <form method="post" action="{% url 'subscription-update' item.id %}" class="mp-form-dialog__body">{% csrf_token %}
+      <form method="post" action="{% url 'subscription-update' item.id %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
         <div class="mp-form-dialog__header" data-modal-header><div><h2 id="subscription-modal-title-{{ item.id }}" class="text-lg font-bold">Ubah paket langganan {{ item.name }}</h2><p class="mt-1 text-sm text-fg-muted">Paket baru berlaku segera.</p></div><button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>
         <div class="mp-form-dialog__scroll-body">
-          <div class="grid gap-4 sm:grid-cols-2">
-            <div>
+          <div class="form-grid">
+            <div class="form-grid__cell form-grid__cell--half">
               <label for="sub-plan-{{ item.id }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Paket</label>
               <select id="sub-plan-{{ item.id }}" name="plan" class="form-field">{% for plan in plans %}<option value="{{ plan.id }}" {% if item.current_plan.id == plan.id %}selected{% endif %}>{{ plan.name }}</option>{% endfor %}</select>
             </div>
-            <div>
+            <div class="form-grid__cell form-grid__cell--half">
               <label for="sub-status-{{ item.id }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Status langganan</label>
               <select id="sub-status-{{ item.id }}" name="subscription_status" class="form-field">{% for value,label in subscription_status_choices %}<option value="{{ value }}" {% if item.active_subscription.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
             </div>
@@ -54,23 +54,29 @@
       <form method="post" action="{% url 'tenant-review' item.id %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
         <div class="mp-form-dialog__header" data-modal-header><div><h2 id="tenant-review-modal-title-{{ item.id }}" class="text-lg font-bold">Tinjau tenant {{ item.name }}</h2><p class="mt-1 text-sm text-fg-muted">Putuskan status tenant. Penangguhan, penolakan, dan arsip menyimpan seluruh data untuk audit.</p></div><button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>
         <div class="mp-form-dialog__scroll-body">
-          {% if item.review_form.non_field_errors %}<div class="field-error-tooltip mb-4" role="alert">{% for error in item.review_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
-          <div class="grid gap-4">
-            <div class="relative sm:col-span-2">
+          {% if item.review_form.non_field_errors %}<div class="form-alert mb-4" role="alert">{% for error in item.review_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+          <div class="form-grid">
+            <div class="form-grid__cell form-grid__cell--half">
               <label for="{{ item.review_form.status.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Status tenant</label>
-              {{ item.review_form.status }}
-              {% for error in item.review_form.status.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
+              <div class="form-field-control relative">
+                {{ item.review_form.status }}
+                {% if item.review_form.status.errors %}<div class="field-error-tooltip" id="{{ item.review_form.status.auto_id }}_error" role="alert">{% for error in item.review_form.status.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+              </div>
             </div>
-            <div class="relative sm:col-span-2">
+            <div class="form-grid__cell form-grid__cell--half">
               <label for="{{ item.review_form.plan.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Paket langganan</label>
-              {{ item.review_form.plan }}
+              <div class="form-field-control relative">
+                {{ item.review_form.plan }}
+                {% if item.review_form.plan.errors %}<div class="field-error-tooltip" id="{{ item.review_form.plan.auto_id }}_error" role="alert">{% for error in item.review_form.plan.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+              </div>
               <p class="mt-1 text-[11px] text-fg-subtle">Wajib dipilih saat menyetujui tenant (status Aktif). Status lain tidak mengubah paket.</p>
-              {% for error in item.review_form.plan.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
             </div>
-            <div class="relative sm:col-span-2">
+            <div class="form-grid__cell form-grid__cell--full">
               <label for="{{ item.review_form.review_note.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Catatan</label>
-              {{ item.review_form.review_note }}
-              {% for error in item.review_form.review_note.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
+              <div class="form-field-control relative">
+                {{ item.review_form.review_note }}
+                {% if item.review_form.review_note.errors %}<div class="field-error-tooltip" id="{{ item.review_form.review_note.auto_id }}_error" role="alert">{% for error in item.review_form.review_note.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+              </div>
             </div>
           </div>
         </div>
@@ -78,9 +84,9 @@
       </form>
     </dialog>
     <dialog id="tenant-edit-modal-{{ item.id }}" class="mp-form-dialog" aria-labelledby="tenant-edit-title-{{ item.id }}"{% if open_modal == 'edit-tenant' and edit_tenant_id == item.id %} data-open-on-load="true"{% endif %}>
-      <form method="post" action="{% url 'tenant-edit' item.id %}" class="mp-form-dialog__body">{% csrf_token %}
+      <form method="post" action="{% url 'tenant-edit' item.id %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
         <div class="mp-form-dialog__header" data-modal-header><div><h2 id="tenant-edit-title-{{ item.id }}" class="text-lg font-bold">Edit tenant {{ item.name }}</h2><p class="mt-1 text-sm text-fg-muted">Perbarui identitas dan kontak tenant. Status dan paket diatur lewat Tinjau.</p></div><button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>
-        <div class="mp-form-dialog__scroll-body">{% if item.edit_form.non_field_errors %}<div class="field-error-tooltip mb-4" role="alert">{% for error in item.edit_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}{% include 'tenancy/platform/_tenant_form_fields.html' with form=item.edit_form %}</div>
+        <div class="mp-form-dialog__scroll-body">{% if item.edit_form.non_field_errors %}<div class="form-alert mb-4" role="alert">{% for error in item.edit_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}{% include 'tenancy/platform/_tenant_form_fields.html' with form=item.edit_form %}</div>
         <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Simpan perubahan</button></div>
       </form>
     </dialog>

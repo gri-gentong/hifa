@@ -10,6 +10,12 @@ from tenancy.forms import style_fields
 
 
 class MarketPriceForm(forms.Form):
+    field_spans = {
+        "amount": "half",
+        "effective_date": "half",
+        "reason": "full",
+    }
+
     amount = AngkaDecimalField(
         label="Harga pasar/acuan baru",
         min_value=Decimal("0"),

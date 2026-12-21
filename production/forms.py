@@ -82,6 +82,12 @@ class MaterialLineForm(forms.Form):
 
 
 class MixingRecipeForm(forms.Form):
+    field_spans = {
+        "name": "half",
+        "standard_baglog_count": "half",
+        "reference_material": "full",
+    }
+
     name = forms.CharField(
         label="Nama resep",
         max_length=120,
@@ -124,6 +130,13 @@ class MixingRecipeForm(forms.Form):
 
 
 class MixingForm(forms.Form):
+    field_spans = {
+        "process_date": "half",
+        "recipe_version": "half",
+        "estimated_baglog_count": "half",
+        "note": "full",
+    }
+
     process_date = forms.DateField(
         label="Tanggal proses",
         initial=timezone.localdate,
@@ -181,6 +194,13 @@ class MixingForm(forms.Form):
 
 
 class LoggingForm(forms.Form):
+    field_spans = {
+        "process_date": "half",
+        "mixing_batch": "full",
+        "baglog_count": "half",
+        "note": "full",
+    }
+
     process_date = forms.DateField(
         label="Tanggal proses",
         initial=timezone.localdate,
@@ -327,6 +347,12 @@ class InoculationSourceLineForm(forms.Form):
 
 
 class SterilizationForm(forms.Form):
+    field_spans = {
+        "process_date": "half",
+        "reject_count": "half",
+        "note": "full",
+    }
+
     process_date = forms.DateField(
         label="Tanggal proses",
         initial=timezone.localdate,
@@ -352,6 +378,11 @@ class SterilizationForm(forms.Form):
 
 
 class InoculationForm(forms.Form):
+    field_spans = {
+        "process_date": "half",
+        "note": "full",
+    }
+
     process_date = forms.DateField(
         label="Tanggal proses",
         initial=timezone.localdate,
@@ -459,6 +490,13 @@ class AllocationLineForm(forms.Form):
 
 
 class VarietyForm(forms.ModelForm):
+    field_spans = {
+        "name": "half",
+        "code": "half",
+        "incubation_days": "half",
+        "is_active": "half",
+    }
+
     incubation_days = forms.IntegerField(
         label="Masa inkubasi (hari)",
         required=False,

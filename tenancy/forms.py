@@ -43,6 +43,16 @@ def _email_field(label="Email", **kwargs):
 
 
 class RegistrationForm(forms.Form):
+    field_spans = {
+        "tenant_name": "half",
+        "tenant_slug": "half",
+        "email": "half",
+        "phone": "half",
+        "address": "full",
+        "password1": "half",
+        "password2": "half",
+    }
+
     tenant_name = forms.CharField(max_length=120, label="Nama usaha / tenant")
     tenant_slug = forms.SlugField(
         max_length=50,
@@ -201,12 +211,23 @@ class TenantLoginForm(LoginThrottleMixin, forms.Form):
 
 
 class TenantPasswordChangeForm(PasswordChangeForm):
+    field_spans = {
+        "old_password": "full",
+        "new_password1": "half",
+        "new_password2": "half",
+    }
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         style_fields(self)
 
 
 class TenantSetPasswordForm(SetPasswordForm):
+    field_spans = {
+        "new_password1": "half",
+        "new_password2": "half",
+    }
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         style_fields(self)
@@ -274,6 +295,13 @@ class TenantPasswordResetForm(forms.Form):
 
 
 class MemberCreateForm(forms.Form):
+    field_spans = {
+        "email": "half",
+        "role": "half",
+        "password1": "half",
+        "password2": "half",
+    }
+
     email = _email_field(label="Email")
     role = forms.ChoiceField(choices=Membership.Role.choices, label="Hak akses")
     password1 = forms.CharField(
@@ -318,6 +346,14 @@ class MemberCreateForm(forms.Form):
 
 
 class TenantForm(forms.ModelForm):
+    field_spans = {
+        "name": "half",
+        "slug": "half",
+        "email": "half",
+        "phone": "half",
+        "address": "full",
+    }
+
     class Meta:
         model = Tenant
         fields = ["name", "slug", "email", "phone", "address"]
@@ -332,6 +368,12 @@ class TenantForm(forms.ModelForm):
 
 
 class TenantReviewForm(forms.Form):
+    field_spans = {
+        "status": "half",
+        "plan": "half",
+        "review_note": "full",
+    }
+
     status = forms.ChoiceField(
         choices=[
             (Tenant.Status.ACTIVE, "Setujui dan aktifkan"),
@@ -359,6 +401,17 @@ class TenantReviewForm(forms.Form):
 
 
 class FeatureForm(forms.ModelForm):
+    field_spans = {
+        "code": "half",
+        "name": "half",
+        "description": "full",
+        "parent": "half",
+        "is_core": "half",
+        "is_addon": "half",
+        "is_active": "half",
+        "sort_order": "half",
+    }
+
     sort_order = forms.IntegerField(label="Urutan", min_value=0, initial=0)
 
     class Meta:
@@ -389,6 +442,18 @@ class FeatureForm(forms.ModelForm):
 
 
 class PlanForm(forms.ModelForm):
+    field_spans = {
+        "code": "half",
+        "name": "half",
+        "description": "full",
+        "monthly_price": "half",
+        "yearly_price": "half",
+        "max_users": "half",
+        "is_active": "half",
+        "sort_order": "half",
+        "features": "full",
+    }
+
     max_users = forms.IntegerField(
         label="Batas pengguna", min_value=0, initial=5, help_text="Isi 0 untuk tanpa batas."
     )

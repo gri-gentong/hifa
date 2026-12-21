@@ -1,6 +1,6 @@
 # Status Proyek — Hifa
 
-Diperbarui: 2026-12-20.
+Diperbarui: 2026-12-21.
 
 ## Tahap saat ini
 
@@ -272,6 +272,31 @@ Yang ditambahkan pada snapshot harga global dan koreksi harga persediaan:
   menyiapkan akun dan mapping baru untuk tenant lama.
 - Tes layanan/view pricing, koreksi harga, jurnal penyesuaian, backfill, isolasi
   tenant, peran, dan format rupiah; `STATIC_VERSION` dinaikkan ke `0.1.13`.
+
+Yang ditambahkan pada penyeragaman grid modal dan tooltip validasi:
+
+- Sistem grid modal 12 kolom semantik `.form-grid` dengan ukuran sel
+  `.form-grid__cell--quarter` (3), `--third` (4), `--half` (6),
+  `--two-thirds` (8), dan `--full` (12). Responsif: 1 kolom di ponsel, 2 kolom
+  pada `640–767px`, dan 12 kolom pada `≥768px`. Ukuran field ditentukan
+  parameter `span`, metadata `form.field_spans`, atau default tipe widget;
+  filter `form_grid_cell` memvalidasi daftar span yang diizinkan.
+- Varian lebar modal `.mp-form-dialog--compact` (±640px), default (±900px), dan
+  `.mp-form-dialog--wide` (±1040px). Baris repeater pembelian dan produksi
+  memakai `.form-row` varian material/source/allocation dengan gap dan alignment
+  selaras grid utama.
+- Peringatan validasi field diganti menjadi tooltip absolut
+  `.field-error-tooltip` di dalam `.form-field-control`, dengan panah, flip
+  otomatis ke atas/kanan, serta tampil saat hover/focus. Error non-field tetap
+  memakai `.form-alert`. Semua form modal diberi `novalidate` agar validasi
+  server-side tampil konsisten; JS menandai `aria-invalid`/`aria-describedby`,
+  memfokuskan field invalid pertama, dan membuka kembali modal beserta toast
+  saat submit gagal.
+- Audit Playwright 96 kombinasi (24 halaman/modal × viewport 390, 700, 768,
+  dan 1280px) lolos tanpa overflow grid/dialog, serta audit perilaku tooltip
+  pada form login, registrasi, impor bahan, fitur, paket, pembelian, mixing,
+  dan resep lolos (tooltip dalam viewport, `aria-describedby` valid, modal
+  otomatis terbuka, dan toast tampil). `STATIC_VERSION` dinaikkan ke `0.1.14`.
 
 ## Tahap berikutnya
 

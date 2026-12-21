@@ -129,7 +129,7 @@
 </section>
 
 {% if can_manage %}
-<dialog id="purchase-modal" class="mp-form-dialog" aria-labelledby="purchase-title"{% if purchase_modal_open %} data-open-on-load="true"{% endif %}>
+<dialog id="purchase-modal" class="mp-form-dialog mp-form-dialog--wide" aria-labelledby="purchase-title"{% if purchase_modal_open %} data-open-on-load="true"{% endif %}>
   <form method="post" action="{% url 'material-purchase-create' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
     <div class="mp-form-dialog__header" data-modal-header>
       <div>
@@ -140,36 +140,14 @@
     </div>
     <div class="mp-form-dialog__scroll-body">
       {% if purchase_form.non_field_errors %}
-        <div class="field-error-tooltip mb-4" role="alert">{% for error in purchase_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+        <div class="form-alert mb-4" role="alert">{% for error in purchase_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
       {% endif %}
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {% for field in purchase_form %}
-          {% if field.name != 'note' and field.name != 'extra_cost' %}
-            <div class="relative">
-              <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-rose-500"> *</span>{% endif %}</label>
-              {{ field }}
-              {% if field.help_text %}<p class="mt-1 text-[11px] text-fg-subtle">{{ field.help_text }}</p>{% endif %}
-              {% for error in field.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
-            </div>
-          {% endif %}
-        {% endfor %}
-      </div>
-      <div class="mt-4 grid gap-4 sm:grid-cols-2">
-        {% for field in purchase_form %}
-          {% if field.name == 'extra_cost' %}
-            <div class="relative">
-              <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}</label>
-              {{ field }}
-              {% if field.help_text %}<p class="mt-1 text-[11px] text-fg-subtle">{{ field.help_text }}</p>{% endif %}
-              {% for error in field.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
-            </div>
-          {% endif %}
-        {% endfor %}
-        <div class="relative">
-          <label for="{{ purchase_form.note.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ purchase_form.note.label }}</label>
-          {{ purchase_form.note }}
-          {% for error in purchase_form.note.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
-        </div>
+      <div class="form-grid">
+        {% include 'tenancy/partials/form_field.html' with field=purchase_form.supplier %}
+        {% include 'tenancy/partials/form_field.html' with field=purchase_form.purchase_date %}
+        {% include 'tenancy/partials/form_field.html' with field=purchase_form.payment_type %}
+        {% include 'tenancy/partials/form_field.html' with field=purchase_form.extra_cost %}
+        {% include 'tenancy/partials/form_field.html' with field=purchase_form.note %}
       </div>
       <div class="mt-5" data-line-repeater data-max-lines="{{ max_purchase_lines }}" data-next-index="{{ next_line_index }}">
         <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -182,30 +160,32 @@
         <div class="space-y-3" data-repeater-rows>
           {% for line_form in purchase_line_forms %}
             <div class="rounded-xl border border-line p-3" data-repeater-row>
-              {% if line_form.non_field_errors %}<p class="field-error-tooltip mb-2" role="alert">{{ line_form.non_field_errors|join:', ' }}</p>{% endif %}
-              <div class="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">
+              {% if line_form.non_field_errors %}<p class="form-alert mb-2" role="alert">{{ line_form.non_field_errors|join:', ' }}</p>{% endif %}
+              <div class="form-row form-row--material">
                 {% for field in line_form %}
                   <div class="relative">
                     <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-rose-500"> *</span>{% endif %}</label>
-                    {{ field }}
-                    {% for error in field.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
+                    <div class="form-field-control relative">
+                      {{ field }}
+                      {% if field.errors %}<div class="field-error-tooltip" id="{{ field.auto_id }}_error" role="alert">{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+                    </div>
                   </div>
                 {% endfor %}
-                <button type="button" class="btn-secondary btn-sm" data-remove-line>Hapus</button>
+                <button type="button" class="btn-secondary btn-sm form-row__action" data-remove-line>Hapus</button>
               </div>
             </div>
           {% endfor %}
         </div>
         <template data-line-template>
           <div class="rounded-xl border border-line p-3" data-repeater-row>
-            <div class="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">
+            <div class="form-row form-row--material">
               {% for field in purchase_line_template %}
                 <div class="relative">
                   <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}</label>
                   {{ field }}
                 </div>
               {% endfor %}
-              <button type="button" class="btn-secondary btn-sm" data-remove-line>Hapus</button>
+              <button type="button" class="btn-secondary btn-sm form-row__action" data-remove-line>Hapus</button>
             </div>
           </div>
         </template>
@@ -219,7 +199,7 @@
   </form>
 </dialog>
 
-<dialog id="payment-modal" class="mp-form-dialog" aria-labelledby="payment-title"{% if payment_modal_open %} data-open-on-load="true"{% endif %}>
+<dialog id="payment-modal" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="payment-title"{% if payment_modal_open %} data-open-on-load="true"{% endif %}>
   <form method="post" action="{% url 'material-purchase-pay' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
     <input type="hidden" name="origin" value="list">
     <input type="hidden" name="next" value="list">
@@ -232,28 +212,12 @@
     </div>
     <div class="mp-form-dialog__scroll-body">
       {% if payment_form.non_field_errors %}
-        <div class="field-error-tooltip mb-4" role="alert">{% for error in payment_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+        <div class="form-alert mb-4" role="alert">{% for error in payment_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
       {% endif %}
-      <div class="grid gap-4 sm:grid-cols-2">
-        <div class="relative sm:col-span-2">
-          <label for="{{ payment_form.purchase.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ payment_form.purchase.label }} <span class="text-rose-500">*</span></label>
-          {{ payment_form.purchase }}
-          {% for error in payment_form.purchase.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
-        </div>
+      <div class="form-grid">
         {% for field in payment_form %}
-          {% if field.name != 'purchase' and field.name != 'note' %}
-            <div class="relative">
-              <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-rose-500"> *</span>{% endif %}</label>
-              {{ field }}
-              {% for error in field.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
-            </div>
-          {% endif %}
+          {% include 'tenancy/partials/form_field.html' with field=field %}
         {% endfor %}
-      </div>
-      <div class="relative mt-4">
-        <label for="{{ payment_form.note.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ payment_form.note.label }}</label>
-        {{ payment_form.note }}
-        {% for error in payment_form.note.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
       </div>
     </div>
     <div class="mp-form-dialog__footer" data-modal-footer>
@@ -266,7 +230,7 @@
 {% for purchase in purchases %}
   {% if purchase.status == 'draft' %}
     <dialog id="receive-modal-{{ purchase.pk }}" class="mp-form-dialog" aria-labelledby="receive-title-{{ purchase.pk }}">
-      <form method="post" action="{% url 'material-purchase-receive' purchase.pk %}" class="mp-form-dialog__body">{% csrf_token %}
+      <form method="post" action="{% url 'material-purchase-receive' purchase.pk %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
         <input type="hidden" name="next" value="list">
         <div class="mp-form-dialog__header" data-modal-header>
           <div>

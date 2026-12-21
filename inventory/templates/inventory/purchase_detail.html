@@ -166,8 +166,8 @@
 {% if can_manage and purchase.status == 'draft' %}
   {% include 'tenancy/partials/danger_zone.html' with title='Hapus draft pembelian' description='Draft yang dihapus tidak dapat dikembalikan. Stok belum terpengaruh karena pembelian belum diterima.' button_label='Hapus draft' modal_id='delete-modal' %}
 
-  <dialog id="receive-modal" class="mp-form-dialog" aria-labelledby="receive-title">
-    <form method="post" action="{% url 'material-purchase-receive' purchase.pk %}" class="mp-form-dialog__body">{% csrf_token %}
+  <dialog id="receive-modal" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="receive-title">
+    <form method="post" action="{% url 'material-purchase-receive' purchase.pk %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
       <div class="mp-form-dialog__header" data-modal-header>
         <div>
           <h2 id="receive-title" class="text-lg font-bold">Konfirmasi penerimaan</h2>
@@ -185,8 +185,8 @@
     </form>
   </dialog>
 
-  <dialog id="delete-modal" class="mp-form-dialog" aria-labelledby="delete-title">
-    <form method="post" action="{% url 'material-purchase-delete' purchase.pk %}" class="mp-form-dialog__body">{% csrf_token %}
+  <dialog id="delete-modal" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="delete-title">
+    <form method="post" action="{% url 'material-purchase-delete' purchase.pk %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
       <div class="mp-form-dialog__header" data-modal-header>
         <div>
           <h2 id="delete-title" class="text-lg font-bold">Hapus draft pembelian</h2>
@@ -206,7 +206,7 @@
 {% endif %}
 
 {% if can_manage and purchase.status == 'received' and purchase.payment_type == 'credit' and purchase.remaining > 0 %}
-  <dialog id="payment-modal" class="mp-form-dialog" aria-labelledby="payment-title"{% if payment_modal_open %} data-open-on-load="true"{% endif %}>
+  <dialog id="payment-modal" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="payment-title"{% if payment_modal_open %} data-open-on-load="true"{% endif %}>
     <form method="post" action="{% url 'material-purchase-pay' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
       <input type="hidden" name="origin" value="detail">
       {{ payment_form.purchase }}
@@ -219,24 +219,15 @@
       </div>
       <div class="mp-form-dialog__scroll-body">
         {% if payment_form.non_field_errors %}
-          <div class="field-error-tooltip mb-4" role="alert">{% for error in payment_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+          <div class="form-alert mb-4" role="alert">{% for error in payment_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
         {% endif %}
-        {% for error in payment_form.purchase.errors %}<p class="field-error-tooltip mb-4" role="alert">{{ error }}</p>{% endfor %}
-        <div class="grid gap-4 sm:grid-cols-2">
+        {% if payment_form.purchase.errors %}<div class="form-alert" role="alert">{% for error in payment_form.purchase.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+        <div class="form-grid">
           {% for field in payment_form %}
-            {% if field.name != 'purchase' and field.name != 'note' %}
-              <div class="relative">
-                <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-rose-500"> *</span>{% endif %}</label>
-                {{ field }}
-                {% for error in field.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
-              </div>
+            {% if field.name != 'purchase' %}
+              {% include 'tenancy/partials/form_field.html' with field=field %}
             {% endif %}
           {% endfor %}
-        </div>
-        <div class="relative mt-4">
-          <label for="{{ payment_form.note.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ payment_form.note.label }}</label>
-          {{ payment_form.note }}
-          {% for error in payment_form.note.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
         </div>
       </div>
       <div class="mp-form-dialog__footer" data-modal-footer>

@@ -36,13 +36,15 @@
       <tbody>
         {% for row in catalog %}
           <dialog id="addon-modal-{{ row.feature.id }}" class="mp-form-dialog" aria-labelledby="addon-modal-title-{{ row.feature.id }}">
-            <form method="post" class="mp-form-dialog__body">{% csrf_token %}
+            <form method="post" class="mp-form-dialog__body" novalidate>{% csrf_token %}
               <input type="hidden" name="feature_id" value="{{ row.feature.id }}">
               <div class="mp-form-dialog__header" data-modal-header><div><h2 id="addon-modal-title-{{ row.feature.id }}" class="text-lg font-bold">{% if row.grant and row.grant.is_enabled %}Nonaktifkan{% else %}Aktifkan{% endif %} add-on {{ row.feature.name }}</h2><p class="mt-1 text-sm text-fg-muted">{% if row.feature.parent %}Subfitur dari {{ row.feature.parent.name }}. {% endif %}{% if row.included %}Fitur ini sudah termasuk dalam paket tenant.{% else %}Fitur ini hanya tersedia sebagai add-on.{% endif %}</p></div><button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>
               <div class="mp-form-dialog__scroll-body">
-                <div class="relative">
-                  <label for="addon-enabled-{{ row.feature.id }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Status add-on</label>
-                  <select id="addon-enabled-{{ row.feature.id }}" name="is_enabled" class="form-field"><option value="1" {% if row.grant and row.grant.is_enabled %}selected{% endif %}>Aktifkan</option><option value="0" {% if not row.grant or not row.grant.is_enabled %}selected{% endif %}>Nonaktifkan</option></select>
+                <div class="form-grid">
+                  <div class="form-grid__cell form-grid__cell--full">
+                    <label for="addon-enabled-{{ row.feature.id }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Status add-on</label>
+                    <select id="addon-enabled-{{ row.feature.id }}" name="is_enabled" class="form-field"><option value="1" {% if row.grant and row.grant.is_enabled %}selected{% endif %}>Aktifkan</option><option value="0" {% if not row.grant or not row.grant.is_enabled %}selected{% endif %}>Nonaktifkan</option></select>
+                  </div>
                 </div>
               </div>
               <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Simpan</button></div>

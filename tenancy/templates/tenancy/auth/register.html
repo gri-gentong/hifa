@@ -12,15 +12,15 @@
     {% if registration_throttled %}<div class="mb-4 rounded-xl border border-rose-400/30 bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-200" role="alert">Terlalu banyak percobaan registrasi dari jaringan ini. Coba lagi beberapa saat lagi.</div>{% endif %}
     <form method="post" class="space-y-5" novalidate>
       {% csrf_token %}
-      {% if form.non_field_errors %}<div class="field-error-tooltip" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
-      <div class="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+      {% if form.non_field_errors %}<div class="form-alert" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+      <div class="form-grid">
         {% include 'tenancy/partials/form_field.html' with field=form.tenant_name %}
         {% include 'tenancy/partials/form_field.html' with field=form.tenant_slug %}
         {% include 'tenancy/partials/form_field.html' with field=form.email %}
         {% include 'tenancy/partials/form_field.html' with field=form.phone %}
         {% include 'tenancy/partials/form_field.html' with field=form.password1 %}
         {% include 'tenancy/partials/form_field.html' with field=form.password2 %}
-        <div class="sm:col-span-2">{% include 'tenancy/partials/form_field.html' with field=form.address %}</div>
+        {% include 'tenancy/partials/form_field.html' with field=form.address %}
       </div>
       <button type="submit" class="btn-primary w-full py-3">Kirim registrasi</button>
     </form>

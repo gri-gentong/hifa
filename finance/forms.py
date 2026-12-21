@@ -11,6 +11,12 @@ from .models import Account
 
 
 class AccountForm(forms.ModelForm):
+    field_spans = {
+        "name": "half",
+        "report_group": "half",
+        "is_active": "full",
+    }
+
     class Meta:
         model = Account
         fields = ["name", "report_group", "is_active"]
@@ -40,6 +46,11 @@ class AccountForm(forms.ModelForm):
 
 
 class JournalForm(forms.Form):
+    field_spans = {
+        "date": "quarter",
+        "description": "two-thirds",
+    }
+
     date = forms.DateField(
         label="Tanggal",
         widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
@@ -58,6 +69,11 @@ class JournalForm(forms.Form):
 
 
 class OpeningForm(forms.Form):
+    field_spans = {
+        "cutover_date": "quarter",
+        "notes": "two-thirds",
+    }
+
     cutover_date = forms.DateField(
         label="Tanggal cutover",
         widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
@@ -81,6 +97,11 @@ class OpeningForm(forms.Form):
 
 
 class ReverseForm(forms.Form):
+    field_spans = {
+        "date": "quarter",
+        "reason": "two-thirds",
+    }
+
     date = forms.DateField(
         label="Tanggal pembalik",
         widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),

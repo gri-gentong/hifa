@@ -1,20 +1,27 @@
-{% load l10n %}
-<div class="relative {% if field.name == 'address' or field.field.widget.allow_multiple_selected %}sm:col-span-2{% endif %}">
+{% load l10n form_grid %}
+{% firstof span "" as resolved_span %}
+<div class="form-grid__cell relative {{ field|form_grid_cell:resolved_span }}">
   {% if field.field.widget.allow_multiple_selected %}
-    <fieldset class="min-w-0">
+    <fieldset class="form-field-control relative min-w-0">
       <legend class="mb-1.5 text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-rose-500"> *</span>{% endif %}</legend>
       <div class="grid gap-2 sm:grid-cols-2">
         {% for choice in field %}
           <label class="flex items-start gap-2 rounded-lg border border-line bg-surface-raised px-3 py-2 text-sm">{{ choice.tag }}<span class="min-w-0">{{ choice.choice_label }}</span></label>
         {% endfor %}
       </div>
+      {% if field.errors %}<div class="field-error-tooltip" id="{{ field.auto_id }}_error" role="alert">{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
     </fieldset>
   {% elif field.field.widget.input_type == 'checkbox' %}
-    <label class="flex items-center gap-2 text-sm">{{ field }}<span class="font-semibold">{{ field.label }}</span></label>
+    <div class="form-field-control relative">
+      <label class="flex items-center gap-2 text-sm">{{ field }}<span class="font-semibold">{{ field.label }}</span></label>
+      {% if field.errors %}<div class="field-error-tooltip" id="{{ field.auto_id }}_error" role="alert">{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+    </div>
   {% else %}
     <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-rose-500"> *</span>{% endif %}</label>
-    {{ field }}
+    <div class="form-field-control relative">
+      {{ field }}
+      {% if field.errors %}<div class="field-error-tooltip" id="{{ field.auto_id }}_error" role="alert">{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+    </div>
   {% endif %}
-  {% if field.help_text %}<p class="mt-1 text-[11px] text-fg-subtle">{{ field.help_text }}</p>{% endif %}
-  {% for error in field.errors %}<p class="field-error-tooltip" role="alert">{{ error }}</p>{% endfor %}
+  {% if field.help_text %}<p class="mt-1 text-[11px] text-fg-subtle" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
 </div>
