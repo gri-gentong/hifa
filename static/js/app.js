@@ -350,6 +350,9 @@ function initializeRepeaters(root) {
     repeater.dataset.repeaterReady = 'true';
     const maxLines = Number(repeater.dataset.maxLines || 20);
     let nextIndex = Number(repeater.dataset.nextIndex || list.querySelectorAll('[data-repeater-row]').length);
+    const syncUniqueOptions = () => {
+      window.HifaRepeaterOptions?.syncRepeater?.(repeater);
+    };
     const updateControls = () => {
       const rows = list.querySelectorAll('[data-repeater-row]');
       rows.forEach((row) => {
@@ -361,6 +364,7 @@ function initializeRepeaters(root) {
       });
       addButton.disabled = rows.length >= maxLines;
       addButton.classList.toggle('opacity-50', addButton.disabled);
+      syncUniqueOptions();
     };
     const buildRow = (values = {}) => {
       const html = template.innerHTML.replaceAll('__prefix__', String(nextIndex++));
@@ -408,6 +412,9 @@ function initializeRepeaters(root) {
       if (!button || list.querySelectorAll('[data-repeater-row]').length <= 1) return;
       button.closest('[data-repeater-row]')?.remove();
       updateControls();
+    });
+    list.addEventListener('change', (event) => {
+      if (event.target.matches?.('select[data-unique-select]')) syncUniqueOptions();
     });
     updateControls();
   });

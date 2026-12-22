@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 from decimal import Decimal
 
@@ -124,6 +125,35 @@ def test_dashboard_dan_modul_tabs_produksi(client, tenant, owner):
     html = response.content.decode()
     assert reverse("production-dashboard") in html
     assert "Produksi baglog" in html
+
+
+def test_dropdown_bahan_dalam_repeater_ditandai_unik_dan_utilitas_global_dimuat(
+    client, tenant, owner
+):
+    client.force_login(owner)
+    checks = {
+        "production-mixing": ("recipe-lines-0-material", "lines-0-material"),
+        "production-logging": ("lines-0-material",),
+        "production-sterilization": ("sources-0-logging", "lines-0-material"),
+        "production-inoculation": (
+            "sources-0-run",
+            "alloc-0-variety",
+            "alloc-0-seed_material",
+            "lines-0-material",
+        ),
+        "production-bibit": ("lines-0-material",),
+    }
+    for url_name, names in checks.items():
+        response = client.get(reverse(url_name))
+        assert response.status_code == 200
+        html = response.content.decode()
+        assert "js/repeater-options.js" in html
+        for name in names:
+            tag = re.search(
+                rf'<select\b[^>]*\bname="{re.escape(name)}"[^>]*>', html
+            )
+            assert tag, (url_name, name)
+            assert "data-unique-select" in tag.group(0), (url_name, name)
 
 
 def test_sidebar_produksi_baglog_tanpa_submenu_tahap(client, tenant, owner):

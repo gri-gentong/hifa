@@ -28,6 +28,11 @@ from .services import (
 )
 
 
+def _mark_unique_select(field):
+    """Aktifkan penyaringan opsi unik global untuk select baris repeater."""
+    field.widget.attrs["data-unique-select"] = "true"
+
+
 class MaterialLineForm(forms.Form):
     """Satu baris pemakaian bahan pada form tahap produksi."""
 
@@ -58,6 +63,7 @@ class MaterialLineForm(forms.Form):
         self.fields["material"].label_from_instance = (
             lambda material: f"{material.name} ({material.unit.name})"
         )
+        _mark_unique_select(self.fields["material"])
         style_fields(self)
 
     def clean(self):
@@ -271,6 +277,7 @@ class LoggingSourceLineForm(forms.Form):
                 f"sisa {self.remaining.get(record.pk, 0)} baglog"
             )
         )
+        _mark_unique_select(self.fields["logging"])
         style_fields(self)
 
     def clean(self):
@@ -325,6 +332,7 @@ class InoculationSourceLineForm(forms.Form):
                 f"sisa {self.remaining.get(record.pk, 0)} baglog baik"
             )
         )
+        _mark_unique_select(self.fields["run"])
         style_fields(self)
 
     def clean(self):
@@ -442,6 +450,8 @@ class AllocationLineForm(forms.Form):
         self.fields["seed_material"].label_from_instance = (
             lambda material: f"{material.name} ({material.unit.name})"
         )
+        _mark_unique_select(self.fields["variety"])
+        _mark_unique_select(self.fields["seed_material"])
         style_fields(self)
         if not self.is_bound:
             self.fields["reject_count"].initial = 0
@@ -640,6 +650,7 @@ class BibitMaterialLineForm(forms.Form):
         self.fields["material"].label_from_instance = (
             lambda material: f"{material.name} ({material.unit.name})"
         )
+        _mark_unique_select(self.fields["material"])
         style_fields(self)
 
     def clean(self):

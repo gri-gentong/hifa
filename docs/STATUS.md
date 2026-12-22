@@ -340,10 +340,16 @@ Yang ditambahkan pada modul Produksi Bibit dan Pengaturan Usaha:
   katalog `seed_catalog` (paket Pro/Premium), menu terpisah, dan modul tabs.
 - Audit trail memantau model app `production` sehingga perubahan status dan
   pembatalan `BibitBatch` tercatat otomatis lewat sinyal audit yang sudah ada.
+- Utilitas JS global `static/js/repeater-options.js` menyaring opsi `select`
+  bertanda `data-unique-select` di repeater agar bahan/pilihan yang sudah
+  dipakai baris lain tidak muncul lagi; opsi pulih saat baris dihapus atau
+  pilihan diubah. Dipakai pada modal resep dan fase produksi, lot sumber,
+  alokasi jenis jamur, serta bahan Produksi Bibit, dengan tes Node
+  `npm run test:js`.
 - Tes layanan/view Produksi Bibit, Pengaturan Usaha, tampilan bibit di
   Persediaan Bahan, backfill migrasi, serta tes regresi terkait. Katalog bibit,
   peringatan, dan pengaturan usaha memakai `data-open-on-load`, `form-grid`,
-  dan komponen UI yang ada. `STATIC_VERSION` dinaikkan ke `0.1.15`.
+  dan komponen UI yang ada. `STATIC_VERSION` dinaikkan ke `0.1.16`.
 
 ## Tahap berikutnya
 

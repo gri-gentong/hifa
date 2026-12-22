@@ -55,6 +55,8 @@ jobs:
         run: npm ci
       - name: Tes engine tema
         run: npm run test:theme
+      - name: Tes utilitas JS
+        run: npm run test:js
       - name: Cek drift build CSS
         run: |
           npm run build:css

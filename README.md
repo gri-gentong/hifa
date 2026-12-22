@@ -77,6 +77,7 @@ npm install
 npm run build:css      # build static/css/app.css (Tailwind v4 CLI)
 npm run watch:css      # mode pantau saat mengembangkan UI
 npm run test:theme     # tes unit engine tema (Node test runner)
+npm run test:js        # tes utilitas JS global (dropdown unik repeater)
 ```
 
 `static/css/app.css` adalah hasil build dan di-commit; jangan disunting tangan.
