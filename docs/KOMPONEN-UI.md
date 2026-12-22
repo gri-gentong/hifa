@@ -53,8 +53,12 @@ Tab aktif ditandai `aria-current="page"` dan kelas `.module-tabs__link--active`.
 
 ## Filter panel
 
-- Gunakan `.filter-panel` untuk area filter saja: judul/deskripsi singkat
-  (`.filter-panel__intro`) dan form `.filter-form`.
+- Tempatkan judul/deskripsi (`.filter-panel__intro`) di luar dan tepat di atas
+  `.filter-panel`; pindahkan `mt-6` ke intro bila panel sebelumnya memakai
+  `mt-6`. Panel hanya membungkus form `.filter-form`, dengan kontrol rata kiri
+  dan lebar penuh panel agar dapat sejajar; form tetap wrap di layar sempit.
+- `.filter-form` di luar `.filter-panel` (mis. filter riwayat mutasi) tetap
+  rata kanan pada desktop.
 - Tombol submit filter distandarkan berlabel **Terapkan** (`.btn-secondary`);
   bila ada filter aktif, sediakan tautan **Reset** (`.btn-ghost`) ke path dasar.
 - Jangan menaruh tombol aksi utama (tambah/catat/buat) di dalam filter panel;

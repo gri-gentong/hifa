@@ -358,6 +358,13 @@ Yang ditambahkan pada modul Produksi Bibit dan Pengaturan Usaha:
   peringatan, dan pengaturan usaha memakai `data-open-on-load`, `form-grid`,
   dan komponen UI yang ada. `STATIC_VERSION` dinaikkan ke `0.1.19`.
 
+Semua halaman yang memakai filter panel—termasuk Bagan Akun (COA)—kini
+menempatkan `.filter-panel__intro` di luar `.filter-panel`; panel hanya berisi
+`.filter-form` yang rata kiri dan lebar penuh sehingga kontrol filter dapat
+tampil sejajar dan tetap wrap di layar sempit. Filter `.filter-form` di luar
+panel (mis. riwayat mutasi stok) tetap rata kanan. `STATIC_VERSION` dinaikkan
+ke `0.1.20`.
+
 ## Tahap berikutnya
 
 Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
