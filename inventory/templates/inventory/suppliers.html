@@ -26,11 +26,11 @@
   {% include 'tenancy/partials/metric.html' with label='Pemasok nonaktif' value=metrics.inactive detail='Tetap tersimpan untuk riwayat pembelian' icon='alert' %}
 </section>
 
-<section class="filter-panel mt-6">
-  <div class="filter-panel__intro">
-    <h2 class="filter-panel__title">Saring pemasok</h2>
-    <p class="filter-panel__description">Cari nama, telepon, atau email pemasok.</p>
-  </div>
+<div class="filter-panel__intro mt-6">
+  <h2 class="filter-panel__title">Saring pemasok</h2>
+  <p class="filter-panel__description">Cari nama, telepon, atau email pemasok.</p>
+</div>
+<section class="filter-panel">
   <form method="get" class="filter-form">
     <input name="q" value="{{ search_query }}" placeholder="Cari pemasok..." class="form-field filter-form__search" aria-label="Cari pemasok">
     <select name="status" class="form-field filter-form__select" aria-label="Saring status pemasok">

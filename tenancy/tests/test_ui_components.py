@@ -1,7 +1,9 @@
 import re
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
+from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -26,6 +28,52 @@ def _assert_module_tabs(html, labels):
         assert label in html
 
 
+def test_filter_panel_intro_berada_di_luar_panel_di_semua_template():
+    template_root = Path(settings.BASE_DIR)
+    checked = 0
+    for path in sorted(template_root.glob("*/templates/**/*.html")):
+        content = path.read_text(encoding="utf-8")
+        if "filter-panel__intro" not in content:
+            continue
+        checked += 1
+        panels = re.findall(
+            r'<section class="filter-panel[^"]*">(.*?)</section>', content, re.S
+        )
+        assert panels, f"panel filter tidak ditemukan di {path}"
+        assert all("filter-panel__intro" not in panel for panel in panels), path
+        assert '<section class="filter-panel mt-6">' not in content, path
+        assert '<section class="filter-panel">' in content, path
+        assert content.index("filter-panel__intro") < content.index(
+            '<section class="filter-panel">'
+        ), path
+        intro_classes = re.findall(
+            r'<div class="(filter-panel__intro(?: mt-6)?)">', content
+        )
+        assert intro_classes, path
+    assert checked >= 22
+
+
+def test_css_filter_panel_memisahkan_intro_dan_form():
+    css = (Path(settings.BASE_DIR) / "static/css/input.css").read_text(
+        encoding="utf-8"
+    )
+    assert ".filter-panel__intro {\n  min-width: 0;\n  margin-bottom: 0.75rem;\n}" in css
+    assert (
+        "  .filter-panel .filter-form {\n"
+        "    width: 100%;\n"
+        "    justify-content: flex-start;\n"
+        "  }"
+    ) in css
+    assert (
+        "  .filter-form {\n"
+        "    width: auto;\n"
+        "    flex-wrap: wrap;\n"
+        "    justify-content: flex-end;\n"
+        "  }"
+    ) in css
+    assert "@media (min-width: 1024px) {\n  .filter-panel {" not in css
+
+
 def test_header_aksi_tab_dan_filter_pada_inventori(client, tenant, user):
     client.force_login(user)
     unit = ensure_default_units(tenant)["kg"]
@@ -43,7 +91,8 @@ def test_header_aksi_tab_dan_filter_pada_inventori(client, tenant, user):
     assert 'class="page-header"' in html
     _assert_module_tabs(html, ("Persediaan", "Mutasi", "Pemasok", "Pembelian"))
     assert 'class="page-actions"' in html
-    assert 'class="filter-panel mt-6"' in html
+    assert 'class="filter-panel__intro mt-6"' in html
+    assert 'class="filter-panel"' in html
     assert ">Terapkan</button>" in html
     assert ">Filter</button>" not in html
     assert html.count('class="btn-primary"') == 1
@@ -60,7 +109,8 @@ def test_header_aksi_tab_dan_filter_pada_inventori(client, tenant, user):
     assert purchases.status_code == 200
     purchase_html = purchases.content.decode()
     _assert_module_tabs(purchase_html, ("Persediaan", "Mutasi", "Pemasok", "Pembelian"))
-    assert 'class="filter-panel mt-6"' in purchase_html
+    assert 'class="filter-panel__intro mt-6"' in purchase_html
+    assert 'class="filter-panel"' in purchase_html
     assert ">Terapkan</button>" in purchase_html
     assert "Catat pembelian" in purchase_html
     assert "empty-state" in purchase_html
@@ -106,7 +156,8 @@ def test_header_aksi_tab_dan_filter_pada_workspace_dan_platform(client, tenant, 
     assert audit.status_code == 200
     audit_html = audit.content.decode()
     _assert_module_tabs(audit_html, ("Pengguna", "Riwayat Perubahan", "Tema Tampilan"))
-    assert 'class="filter-panel mt-6"' in audit_html
+    assert 'class="filter-panel__intro mt-6"' in audit_html
+    assert 'class="filter-panel"' in audit_html
     assert ">Terapkan</button>" in audit_html
 
     audit_empty = client.get(reverse("audit-trail"), {"q": "tidak-ada-yang-cocok"})
@@ -133,5 +184,6 @@ def test_header_aksi_tab_dan_filter_pada_workspace_dan_platform(client, tenant, 
         assert marker in html
         assert 'class="page-header"' in html
         _assert_module_tabs(html, ("Admin Tenant", "Paket Langganan", "Katalog Fitur"))
-        assert 'class="filter-panel mt-6"' in html
+        assert 'class="filter-panel__intro mt-6"' in html
+        assert 'class="filter-panel"' in html
         assert ">Terapkan</button>" in html

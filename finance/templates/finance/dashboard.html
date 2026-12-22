@@ -57,11 +57,11 @@
   </article>
 </section>
 
-<section class="filter-panel mt-6">
-  <div class="filter-panel__intro">
-    <h2 class="filter-panel__title">Posisi laporan</h2>
-    <p class="filter-panel__description">Pilih tanggal untuk menghitung saldo dan laba berjalan.</p>
-  </div>
+<div class="filter-panel__intro mt-6">
+  <h2 class="filter-panel__title">Posisi laporan</h2>
+  <p class="filter-panel__description">Pilih tanggal untuk menghitung saldo dan laba berjalan.</p>
+</div>
+<section class="filter-panel">
   <form method="get" class="filter-form">
     <input id="as_of" type="date" name="as_of" value="{{ as_of|date:'Y-m-d' }}" class="form-field" aria-label="Posisi per tanggal">
     <button type="submit" class="btn-secondary">Terapkan</button>

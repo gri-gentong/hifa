@@ -18,11 +18,11 @@
   {% include 'tenancy/partials/metric.html' with label='Cakupan' value='Data bisnis' detail='Model tenancy dan keuangan' icon='layers' %}
   {% include 'tenancy/partials/metric.html' with label='Pelaku' value='Web, API, sistem' detail='Sumber perubahan yang tercatat' icon='users' %}
 </section>
-<section class="filter-panel mt-6">
-  <div class="filter-panel__intro">
-    <h2 class="filter-panel__title">Saring catatan</h2>
-    <p class="filter-panel__description">Filter jenis aksi atau cari objek dan pelaku.</p>
-  </div>
+<div class="filter-panel__intro mt-6">
+  <h2 class="filter-panel__title">Saring catatan</h2>
+  <p class="filter-panel__description">Filter jenis aksi atau cari objek dan pelaku.</p>
+</div>
+<section class="filter-panel">
   <form method="get" class="filter-form">
     <input name="q" value="{{ search_query }}" placeholder="Cari objek atau pelaku..." class="form-field filter-form__search" aria-label="Cari catatan audit">
     <select name="action" class="form-field filter-form__select" aria-label="Saring jenis aksi">

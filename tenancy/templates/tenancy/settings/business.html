@@ -20,11 +20,11 @@
   {% include 'tenancy/partials/metric.html' with label='Nonaktif' value=metrics.inactive detail='Tidak muncul pada pilihan Inokulasi baru' icon='clock' %}
 </section>
 
-<section class="filter-panel mt-6">
-  <div class="filter-panel__intro">
-    <h2 class="filter-panel__title">Saring jenis jamur</h2>
-    <p class="filter-panel__description">Cari nama atau kode, lalu saring status aktif.</p>
-  </div>
+<div class="filter-panel__intro mt-6">
+  <h2 class="filter-panel__title">Saring jenis jamur</h2>
+  <p class="filter-panel__description">Cari nama atau kode, lalu saring status aktif.</p>
+</div>
+<section class="filter-panel">
   <form method="get" class="filter-form">
     <input name="q" value="{{ search_query }}" placeholder="Cari jenis jamur..." class="form-field filter-form__search" aria-label="Cari jenis jamur">
     <select name="status" class="form-field filter-form__select" aria-label="Saring status jenis jamur">

@@ -19,11 +19,11 @@
   {% include 'tenancy/partials/metric.html' with label='Add-on terpisah' value='Fleksibel' detail='Dikelola per tenant melalui hak fitur' icon='sparkles' %}
 </section>
 
-<section class="filter-panel mt-6">
-  <div class="filter-panel__intro">
-    <h2 class="filter-panel__title">Saring paket</h2>
-    <p class="filter-panel__description">Perubahan fitur paket memengaruhi hak akses langganan yang masih aktif. Fitur diatur per modul lewat modal.</p>
-  </div>
+<div class="filter-panel__intro mt-6">
+  <h2 class="filter-panel__title">Saring paket</h2>
+  <p class="filter-panel__description">Perubahan fitur paket memengaruhi hak akses langganan yang masih aktif. Fitur diatur per modul lewat modal.</p>
+</div>
+<section class="filter-panel">
   <form method="get" class="filter-form">
     <input name="q" value="{{ search_query }}" placeholder="Cari paket..." class="form-field filter-form__search" aria-label="Cari paket">
     <button class="btn-secondary" type="submit">Terapkan</button>

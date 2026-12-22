@@ -676,7 +676,8 @@ def test_konvensi_tab_aksi_filter_dan_danger_zone_keuangan(client, tenant, owner
     assert "module-tabs" in dashboard_html
     for label in finance_tabs:
         assert label in dashboard_html
-    assert 'class="filter-panel mt-6"' in dashboard_html
+    assert 'class="filter-panel__intro mt-6"' in dashboard_html
+    assert 'class="filter-panel"' in dashboard_html
     assert ">Terapkan</button>" in dashboard_html
     assert 'href="' + reverse("finance-report-income") in dashboard_html
     assert "Laporan utama" in dashboard_html
@@ -695,6 +696,7 @@ def test_konvensi_tab_aksi_filter_dan_danger_zone_keuangan(client, tenant, owner
     accounts_html = accounts.content.decode()
     assert "module-tabs" in accounts_html
     assert 'class="filter-panel"' in accounts_html
+    assert 'class="filter-panel__intro"' in accounts_html
     assert ">Terapkan</button>" in accounts_html
 
     for name, marker in (
@@ -711,6 +713,7 @@ def test_konvensi_tab_aksi_filter_dan_danger_zone_keuangan(client, tenant, owner
         for label in ("Neraca Saldo", "Laba Rugi", "Neraca", "Buku Besar"):
             assert label in html
         assert 'class="filter-panel"' in html
+        assert 'class="filter-panel__intro"' in html
         assert ">Terapkan</button>" in html
         assert "Kembali" not in html
 

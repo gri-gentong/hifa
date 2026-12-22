@@ -5,11 +5,11 @@
 
 {% include 'tenancy/partials/module_tabs.html' with module='finance' %}
 
+<div class="filter-panel__intro">
+  <h2 class="filter-panel__title">Cari akun</h2>
+  <p class="filter-panel__description">Telusuri berdasarkan kode atau nama akun.</p>
+</div>
 <section class="filter-panel">
-  <div class="filter-panel__intro">
-    <h2 class="filter-panel__title">Cari akun</h2>
-    <p class="filter-panel__description">Telusuri berdasarkan kode atau nama akun.</p>
-  </div>
   <form method="get" class="filter-form">
     <input name="q" value="{{ query }}" placeholder="Cari kode atau nama..." class="form-field filter-form__search" aria-label="Cari akun">
     <button type="submit" class="btn-secondary">Terapkan</button>

@@ -17,11 +17,11 @@
   {% include 'tenancy/partials/metric.html' with label='Paket aktif' value=tenant_item.current_subscription.plan.name|default:'—' detail='Entitlement yang berasal dari paket' icon='layers' %}
   {% include 'tenancy/partials/metric.html' with label='Status tenant' value=tenant_item.get_status_display detail=tenant_item.slug icon='warehouse' %}
 </section>
-<section class="filter-panel mt-6">
-  <div class="filter-panel__intro">
-    <h2 class="filter-panel__title">Saring hak fitur</h2>
-    <p class="filter-panel__description">Fitur paket tetap tersedia; add-on di bawah dapat diberikan secara independen.</p>
-  </div>
+<div class="filter-panel__intro mt-6">
+  <h2 class="filter-panel__title">Saring hak fitur</h2>
+  <p class="filter-panel__description">Fitur paket tetap tersedia; add-on di bawah dapat diberikan secara independen.</p>
+</div>
+<section class="filter-panel">
   <form method="get" class="filter-form">
     <input name="q" value="{{ search_query }}" placeholder="Cari modul/subfitur..." class="form-field filter-form__search" aria-label="Cari modul atau subfitur">
     <button class="btn-secondary" type="submit">Terapkan</button>

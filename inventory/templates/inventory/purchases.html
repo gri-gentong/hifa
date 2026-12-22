@@ -27,11 +27,11 @@
   </article>
 </section>
 
-<section class="filter-panel mt-6">
-  <div class="filter-panel__intro">
-    <h2 class="filter-panel__title">Saring pembelian</h2>
-    <p class="filter-panel__description">Cari referensi atau pemasok, lalu saring berdasarkan status.</p>
-  </div>
+<div class="filter-panel__intro mt-6">
+  <h2 class="filter-panel__title">Saring pembelian</h2>
+  <p class="filter-panel__description">Cari referensi atau pemasok, lalu saring berdasarkan status.</p>
+</div>
+<section class="filter-panel">
   <form method="get" class="filter-form">
     <input name="q" value="{{ search_query }}" placeholder="Cari referensi atau pemasok..." class="form-field filter-form__search" aria-label="Cari pembelian">
     <select name="status" class="form-field filter-form__select" aria-label="Saring status pembelian">

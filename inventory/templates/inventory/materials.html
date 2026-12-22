@@ -72,11 +72,11 @@
 </section>
 {% endif %}
 
-<section class="filter-panel mt-6">
-  <div class="filter-panel__intro">
-    <h2 class="filter-panel__title">Saring material</h2>
-    <p class="filter-panel__description">Cari nama material atau saring kondisi stok.</p>
-  </div>
+<div class="filter-panel__intro mt-6">
+  <h2 class="filter-panel__title">Saring material</h2>
+  <p class="filter-panel__description">Cari nama material atau saring kondisi stok.</p>
+</div>
+<section class="filter-panel">
   <form method="get" class="filter-form">
     <input name="q" value="{{ search_query }}" placeholder="Cari material..." class="form-field filter-form__search" aria-label="Cari material">
     <select name="stock" class="form-field filter-form__select" aria-label="Saring kondisi stok">

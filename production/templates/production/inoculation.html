@@ -20,11 +20,11 @@
   {% include 'tenancy/partials/metric.html' with label='Baglog Sterilisasi antre' value=metrics.sterilization_remaining detail='Siap dialokasikan ke jenis jamur' icon='package' %}
 </section>
 
-<section class="filter-panel mt-6">
-  <div class="filter-panel__intro">
-    <h2 class="filter-panel__title">Saring run Inokulasi</h2>
-    <p class="filter-panel__description">Cari nomor run, nomor lot baglog, jenis jamur, atau catatan.</p>
-  </div>
+<div class="filter-panel__intro mt-6">
+  <h2 class="filter-panel__title">Saring run Inokulasi</h2>
+  <p class="filter-panel__description">Cari nomor run, nomor lot baglog, jenis jamur, atau catatan.</p>
+</div>
+<section class="filter-panel">
   <form method="get" class="filter-form">
     <input name="q" value="{{ search_query }}" placeholder="Cari nomor run atau lot..." class="form-field filter-form__search" aria-label="Cari Inokulasi">
     <button class="btn-secondary" type="submit">Terapkan</button>

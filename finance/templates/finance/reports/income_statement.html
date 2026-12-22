@@ -13,11 +13,11 @@
 {% include 'tenancy/partials/module_tabs.html' with module='finance' %}
 {% include 'tenancy/partials/report_tabs.html' %}
 
+<div class="filter-panel__intro">
+  <h2 class="filter-panel__title">Periode laporan</h2>
+  <p class="filter-panel__description">Pilih rentang tanggal mulai dan akhir.</p>
+</div>
 <section class="filter-panel">
-  <div class="filter-panel__intro">
-    <h2 class="filter-panel__title">Periode laporan</h2>
-    <p class="filter-panel__description">Pilih rentang tanggal mulai dan akhir.</p>
-  </div>
   <form method="get" class="filter-form">
     <input type="date" name="start" value="{{ start|date:'Y-m-d' }}" class="form-field" aria-label="Tanggal mulai">
     <input type="date" name="end" value="{{ end|date:'Y-m-d' }}" class="form-field" aria-label="Tanggal akhir">
