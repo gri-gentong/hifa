@@ -3,9 +3,12 @@
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
+
+from inventory.models import Material
 
 
 class Variety(models.Model):
@@ -658,3 +661,278 @@ class InoculationAllocation(models.Model):
 
     def __str__(self):
         return self.lot_number or f"Alokasi Inokulasi #{self.pk}"
+
+
+class BibitProduct(models.Model):
+    """Katalog bibit per varietas dan filial; stok tetap tersimpan di Material."""
+
+    class Filial(models.TextChoices):
+        F0 = "F0", "F0"
+        F1 = "F1", "F1"
+        F2 = "F2", "F2"
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant", on_delete=models.CASCADE, related_name="bibit_products"
+    )
+    variety = models.ForeignKey(
+        Variety, on_delete=models.PROTECT, related_name="bibit_products"
+    )
+    filial = models.CharField("filial", max_length=2, choices=Filial.choices)
+    material = models.OneToOneField(
+        "inventory.Material",
+        on_delete=models.PROTECT,
+        related_name="bibit_product",
+        verbose_name="material bibit",
+    )
+    is_active = models.BooleanField("aktif", default=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Produk Bibit"
+        verbose_name_plural = "Produk Bibit"
+        ordering = ["variety__name", "filial", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "variety", "filial"],
+                name="uniq_prod_bibit_product_variety_filial",
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "material"], name="uniq_prod_bibit_product_material"
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "is_active"], name="prod_bibit_prod_tenant_active"
+            )
+        ]
+
+    def __str__(self):
+        return f"Bibit {self.variety.name} {self.filial}"
+
+    def clean(self):
+        errors = {}
+        if self.variety_id and self.tenant_id and self.variety.tenant_id != self.tenant_id:
+            errors["variety"] = "Varietas harus berasal dari tenant yang sama."
+        if self.material_id and self.tenant_id and self.material.tenant_id != self.tenant_id:
+            errors["material"] = "Material harus berasal dari tenant yang sama."
+        if errors:
+            raise ValidationError(errors)
+
+
+class BibitBatch(models.Model):
+    """Satu batch Produksi Bibit yang menyelesaikan seluruh fase sekaligus."""
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        RUNNING = "running", "Berjalan"
+        COMPLETED = "completed", "Selesai"
+        CANCELLED = "cancelled", "Dibatalkan"
+
+    class TargetFilial(models.TextChoices):
+        F1 = "F1", "F1"
+        F2 = "F2", "F2"
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant", on_delete=models.CASCADE, related_name="bibit_batches"
+    )
+    batch_number = models.CharField(
+        "nomor batch", max_length=32, blank=True, editable=False
+    )
+    process_date = models.DateField("tanggal proses", default=timezone.localdate)
+    variety = models.ForeignKey(
+        Variety, on_delete=models.PROTECT, related_name="bibit_batches"
+    )
+    target_filial = models.CharField(
+        "target filial", max_length=2, choices=TargetFilial.choices
+    )
+    source_product = models.ForeignKey(
+        BibitProduct,
+        on_delete=models.PROTECT,
+        related_name="source_batches",
+        verbose_name="produk sumber",
+    )
+    output_product = models.ForeignKey(
+        BibitProduct,
+        on_delete=models.PROTECT,
+        related_name="output_batches",
+        verbose_name="produk hasil",
+    )
+    status = models.CharField(
+        "status", max_length=12, choices=Status.choices, default=Status.DRAFT
+    )
+    bottle_count = models.PositiveIntegerField(
+        "jumlah botol", validators=[MinValueValidator(1)]
+    )
+    source_quantity = models.DecimalField(
+        "jumlah bibit induk", max_digits=15, decimal_places=4
+    )
+    reject_sterilization = models.PositiveIntegerField(
+        "reject Sterilisasi", default=0
+    )
+    reject_inoculation = models.PositiveIntegerField("reject Inokulasi", default=0)
+    reject_incubation = models.PositiveIntegerField("reject Inkubasi", default=0)
+    source_cost = models.DecimalField(
+        "biaya bibit induk", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    material_cost = models.DecimalField(
+        "biaya bahan", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    total_cost = models.DecimalField(
+        "total biaya", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    cost_per_bottle = models.DecimalField(
+        "HPP per botol baik", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    reject_memo = models.DecimalField(
+        "memo reject", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    write_off_value = models.DecimalField(
+        "nilai write-off", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    note = models.CharField("catatan", max_length=240, blank=True)
+    started_at = models.DateTimeField("mulai berjalan", null=True, blank=True)
+    completed_at = models.DateTimeField("selesai", null=True, blank=True)
+    cancelled_at = models.DateTimeField("dibatalkan", null=True, blank=True)
+    cancel_reason = models.CharField("alasan pembatalan", max_length=240, blank=True)
+    started_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="bibit_batches_started",
+    )
+    completed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="bibit_batches_completed",
+    )
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="bibit_batches_cancelled",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="bibit_batches_created",
+    )
+    output_movement = models.OneToOneField(
+        "inventory.MaterialMovement",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="bibit_output_batch",
+        verbose_name="mutasi hasil",
+    )
+    write_off_journal = models.ForeignKey(
+        "finance.JournalEntry",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="bibit_write_off_batches",
+        verbose_name="jurnal write-off",
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Batch Produksi Bibit"
+        verbose_name_plural = "Batch Produksi Bibit"
+        ordering = ["-process_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "batch_number"],
+                name="uniq_prod_bibit_batch_number",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(bottle_count__gt=0),
+                name="prod_bibit_batch_bottles_pos",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(source_quantity__gt=0),
+                name="prod_bibit_batch_src_qty_pos",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(target_filial__in=["F1", "F2"]),
+                name="prod_bibit_batch_target_valid",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "process_date"], name="prod_bibit_batch_tenant_date"
+            ),
+            models.Index(
+                fields=["tenant", "status"], name="prod_bibit_batch_tenant_status"
+            ),
+        ]
+
+    def __str__(self):
+        return self.batch_number or f"Batch Bibit #{self.pk}"
+
+    @property
+    def total_reject(self):
+        return (
+            (self.reject_sterilization or 0)
+            + (self.reject_inoculation or 0)
+            + (self.reject_incubation or 0)
+        )
+
+    @property
+    def good_count(self):
+        return max(self.bottle_count - self.total_reject, 0)
+
+
+class BibitBatchMaterial(models.Model):
+    """Rincian bahan yang dikonsumsi satu batch Produksi Bibit."""
+
+    batch = models.ForeignKey(
+        BibitBatch, on_delete=models.CASCADE, related_name="materials"
+    )
+    phase = models.CharField(
+        "fase",
+        max_length=20,
+        choices=Material.ProductionPhase.choices,
+        default=Material.ProductionPhase.MIXING,
+    )
+    material = models.ForeignKey(
+        "inventory.Material",
+        on_delete=models.PROTECT,
+        related_name="bibit_batch_lines",
+    )
+    quantity = models.DecimalField("jumlah", max_digits=15, decimal_places=4)
+    unit_cost = models.DecimalField(
+        "biaya per unit", max_digits=27, decimal_places=8, default=Decimal("0")
+    )
+    line_cost = models.DecimalField(
+        "biaya baris", max_digits=19, decimal_places=4, default=Decimal("0")
+    )
+    movement = models.OneToOneField(
+        "inventory.MaterialMovement",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="bibit_batch_line",
+    )
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["batch", "material", "phase"],
+                name="uniq_prod_bibit_batch_material_phase",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity__gt=0),
+                name="prod_bibit_line_qty_pos",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.batch} · {self.material}"

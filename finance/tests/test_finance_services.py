@@ -89,8 +89,8 @@ def test_ensure_ledger_menyiapkan_coa_mapping_periode_dan_isolasi_tenant(
     status = ensure_ledger(tenant, user=owner)
     assert status["ready"] is True
     assert status["missing"] == []
-    assert Account.objects.filter(tenant=tenant).count() == 39
-    assert AccountMapping.objects.filter(tenant=tenant).count() == 24
+    assert Account.objects.filter(tenant=tenant).count() == 40
+    assert AccountMapping.objects.filter(tenant=tenant).count() == 25
     assert AccountingPeriod.objects.filter(tenant=tenant).count() == 12
     header = _account(tenant, "1000")
     assert header.is_postable is False
@@ -99,7 +99,7 @@ def test_ensure_ledger_menyiapkan_coa_mapping_periode_dan_isolasi_tenant(
 
     first_account = _account(tenant, "1100")
     ensure_ledger(tenant, user=owner)
-    assert Account.objects.filter(tenant=tenant).count() == 39
+    assert Account.objects.filter(tenant=tenant).count() == 40
     assert _account(tenant, "1100").pk == first_account.pk
     assert ledger_setup_status(tenant)["ready"] is True
 
@@ -109,8 +109,8 @@ def test_ensure_ledger_menyiapkan_coa_mapping_periode_dan_isolasi_tenant(
     Membership.objects.create(user=owner, tenant=other, role=Membership.Role.OWNER)
     Subscription.objects.create(tenant=other, plan=plan, status=Subscription.Status.ACTIVE)
     ensure_ledger(other, user=owner)
-    assert Account.objects.filter(tenant=other).count() == 39
-    assert Account.objects.filter(tenant=tenant).count() == 39
+    assert Account.objects.filter(tenant=other).count() == 40
+    assert Account.objects.filter(tenant=tenant).count() == 40
     assert _account(other, "1100").pk != first_account.pk
     assert not AccountMapping.objects.filter(
         tenant=other, account=first_account

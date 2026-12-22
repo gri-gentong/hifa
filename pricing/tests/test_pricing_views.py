@@ -187,12 +187,12 @@ def test_harga_pasar_jenis_jamur_lewat_view_dan_tampil_di_daftar(
         },
     )
     assert posted.status_code == 302
-    assert posted.url == reverse("production-variety-list")
+    assert posted.url == reverse("business-settings")
     snapshot = PriceSnapshot.objects.get(tenant=tenant, object_id=variety.pk)
     assert snapshot.amount == Decimal("15000")
     assert snapshot.event_type == PriceSnapshot.EventType.MARKET_CHANGE
 
-    list_response = client.get(reverse("production-variety-list"))
+    list_response = client.get(reverse("business-settings"))
     assert list_response.status_code == 200
     list_html = list_response.content.decode()
     assert "Rp 15.000" in list_html

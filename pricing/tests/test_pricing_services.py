@@ -427,4 +427,4 @@ def test_registry_adapter_subjek_harga_bawaan_terdaftar():
     assert adapter_by_key("inventory.material") is not None
     assert adapter_by_key("production.variety") is not None
     assert adapter_by_key("inventory.material").feature_code == "stock-material"
-    assert adapter_by_key("production.variety").feature_code == "production-baglog"
+    assert adapter_by_key("production.variety").feature_code == "settings"

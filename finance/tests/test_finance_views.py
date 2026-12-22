@@ -98,11 +98,11 @@ def test_halaman_keuangan_dan_auto_setup_buku_besar(client, tenant, owner):
     assert "Piutang usaha" in html
     assert "Utang usaha" in html
     assert "Laba periode berjalan" in html
-    assert Account.objects.filter(tenant=tenant).count() == 39
+    assert Account.objects.filter(tenant=tenant).count() == 40
 
     # Permintaan berulang tidak menggandakan COA/mapping/periode.
     assert client.get(reverse("finance-dashboard")).status_code == 200
-    assert Account.objects.filter(tenant=tenant).count() == 39
+    assert Account.objects.filter(tenant=tenant).count() == 40
 
     response = client.get(reverse("finance-accounts"))
     assert response.status_code == 200
@@ -629,8 +629,8 @@ def test_isolasi_tenant_lewat_view_keuangan(client, tenant, owner, make_member, 
     client.force_login(second_owner)
 
     assert client.get(reverse("finance-dashboard")).status_code == 200
-    assert Account.objects.filter(tenant=second).count() == 39
-    assert Account.objects.filter(tenant=tenant).count() == 39
+    assert Account.objects.filter(tenant=second).count() == 40
+    assert Account.objects.filter(tenant=tenant).count() == 40
     assert client.get(reverse("finance-journal-detail", args=[entry.pk])).status_code == 404
     assert client.get(reverse("finance-account-edit", args=[first_account.pk])).status_code == 404
     list_html = client.get(reverse("finance-journals")).content.decode()

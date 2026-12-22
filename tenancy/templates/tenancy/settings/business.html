@@ -1,15 +1,15 @@
 {% extends 'base.html' %}
 {% load number_format %}
-{% block title %}Jenis Jamur · Hifa{% endblock %}
+{% block title %}Pengaturan Usaha · Hifa{% endblock %}
 {% block content %}
-{% include 'tenancy/partials/page_header.html' with eyebrow='Produksi baglog · Referensi' title='Jenis Jamur' description='Kelola jenis jamur dan masa inkubasi yang dipakai saat alokasi Inokulasi.' %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Pengaturan usaha' title='Pengaturan Usaha' description='Atur referensi usaha yang dipakai lintas modul, dimulai dari jenis jamur dan katalog bibit F0/F1/F2.' %}
 
-{% include 'tenancy/partials/module_tabs.html' with module='production' %}
+{% include 'tenancy/partials/module_tabs.html' with module='settings' %}
 
 {% if can_manage %}
 <div class="page-actions">
   <div class="page-actions__group page-actions__group--end">
-    <a href="{% url 'production-variety-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah jenis jamur</a>
+    <a href="{% url 'business-variety-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah jenis jamur</a>
   </div>
 </div>
 {% endif %}
@@ -39,7 +39,7 @@
 
 <section class="mt-7">
   <div class="mb-3">
-    <h2 class="text-base font-bold">Daftar jenis jamur</h2>
+    <h2 class="text-base font-bold">Jenis Jamur</h2>
     <p class="mt-1 text-xs text-fg-muted">Kode unik dipakai pada identifikasi lot dan laporan HPP.</p>
   </div>
   <div class="table-wrap">
@@ -73,7 +73,7 @@
                 <a class="font-semibold text-primary hover:underline" href="{% url 'pricing-history' 'production' 'variety' variety.id %}">Riwayat harga</a>
                 {% if can_manage %}
                   <a class="font-semibold text-primary hover:underline" href="{% url 'pricing-market-price' 'production' 'variety' variety.id %}">Harga pasar</a>
-                  <a class="font-semibold text-primary hover:underline" href="{% url 'production-variety-edit' variety.id %}">Edit</a>
+                  <a class="font-semibold text-primary hover:underline" href="{% url 'business-variety-edit' variety.id %}">Edit</a>
                 {% endif %}
               </div>
             </td>
@@ -81,7 +81,7 @@
         {% empty %}
           <tr>
             <td colspan="6" class="p-0">
-              {% include 'tenancy/partials/empty_state.html' with title='Belum ada jenis jamur' description='Tambahkan jenis jamur pertama agar baglog hasil Inokulasi dapat dialokasikan.' %}
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada jenis jamur' description='Tambahkan jenis jamur pertama; katalog bibit F0/F1/F2 dan material Botol akan dibuat otomatis.' %}
             </td>
           </tr>
         {% endfor %}

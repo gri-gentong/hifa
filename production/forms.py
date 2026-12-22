@@ -20,7 +20,7 @@ from .models import (
     Variety,
 )
 from .services import (
-    INOCULATION_SEED_KINDS,
+    bibit_seed_materials,
     latest_mixing_recipe_versions,
     mixing_materials,
     phase_materials_queryset,
@@ -438,9 +438,7 @@ class AllocationLineForm(forms.Form):
             self.fields["variety"].queryset = Variety.objects.filter(
                 tenant=tenant, is_active=True
             ).order_by("name", "id")
-        self.fields["seed_material"].queryset = phase_materials_queryset(
-            tenant, "inoculation", kinds=INOCULATION_SEED_KINDS
-        )
+        self.fields["seed_material"].queryset = bibit_seed_materials(tenant)
         self.fields["seed_material"].label_from_instance = (
             lambda material: f"{material.name} ({material.unit.name})"
         )
@@ -550,3 +548,225 @@ class VarietyForm(forms.ModelForm):
             )
         except ValidationError as error:
             raise forms.ValidationError(error.messages) from error
+
+
+# ===== Produksi Bibit =====
+
+
+class BibitBatchForm(forms.Form):
+    field_spans = {
+        "process_date": "half",
+        "variety": "half",
+        "target_filial": "half",
+        "source_quantity": "half",
+        "bottle_count": "half",
+        "note": "full",
+    }
+
+    process_date = forms.DateField(
+        label="Tanggal proses",
+        initial=timezone.localdate,
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    variety = forms.ModelChoiceField(
+        label="Jenis jamur",
+        queryset=Variety.objects.none(),
+        empty_label="Pilih jenis jamur",
+    )
+    target_filial = forms.ChoiceField(
+        label="Target filial",
+        choices=(("F1", "F1 (dari F0)"), ("F2", "F2 (dari F1)")),
+    )
+    source_quantity = AngkaDecimalField(
+        label="Jumlah bibit induk",
+        min_value=Decimal("0.0001"),
+        max_digits=15,
+        decimal_places=4,
+        widget=AngkaInput(preset="qty", attrs={"placeholder": "0"}),
+    )
+    bottle_count = AngkaIntegerField(
+        label="Jumlah botol",
+        min_value=1,
+        widget=AngkaInput(preset="int", attrs={"placeholder": "0"}),
+    )
+    note = forms.CharField(label="Catatan", required=False, max_length=240)
+
+    def __init__(self, *args, tenant=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if tenant is not None:
+            self.fields["variety"].queryset = Variety.objects.filter(
+                tenant=tenant, is_active=True
+            ).order_by("name", "id")
+        style_fields(self)
+
+
+class BibitMaterialLineForm(forms.Form):
+    """Satu baris bahan Produksi Bibit beserta fasenya."""
+
+    phase = forms.ChoiceField(
+        label="Fase",
+        required=False,
+        choices=(
+            ("", "Pilih fase"),
+            (Material.ProductionPhase.MIXING, "Mixing"),
+            (Material.ProductionPhase.LOGGING, "Logging"),
+            (Material.ProductionPhase.STERILIZATION, "Sterilisasi"),
+            (Material.ProductionPhase.INOCULATION, "Inokulasi"),
+        ),
+    )
+    material = forms.ModelChoiceField(
+        label="Bahan",
+        queryset=Material.objects.none(),
+        required=False,
+        error_messages={
+            "invalid_choice": "Bahan tidak tersedia untuk Produksi Bibit tenant ini."
+        },
+    )
+    quantity = AngkaDecimalField(
+        label="Jumlah",
+        required=False,
+        min_value=Decimal("0.0001"),
+        max_digits=15,
+        decimal_places=4,
+        widget=AngkaInput(preset="qty", attrs={"placeholder": "0"}),
+    )
+
+    def __init__(self, *args, tenant=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        from .services import bibit_input_materials
+
+        self.tenant = tenant
+        self.fields["material"].queryset = bibit_input_materials(tenant)
+        self.fields["material"].label_from_instance = (
+            lambda material: f"{material.name} ({material.unit.name})"
+        )
+        style_fields(self)
+
+    def clean(self):
+        cleaned = super().clean()
+        material = cleaned.get("material")
+        quantity = cleaned.get("quantity")
+        phase = cleaned.get("phase")
+        if material is None and quantity is None and not phase:
+            return {}
+        if not phase:
+            self.add_error("phase", "Pilih fase bahan pada baris ini.")
+        if material is None:
+            self.add_error("material", "Pilih bahan pada baris ini.")
+        if quantity is None:
+            self.add_error("quantity", "Isi jumlah bahan pada baris ini.")
+        elif quantity <= 0:
+            self.add_error("quantity", "Jumlah bahan harus lebih besar dari nol.")
+        return cleaned
+
+    def cleaned_row(self):
+        data = self.cleaned_data
+        if not data or not data.get("material"):
+            return None
+        return {
+            "phase": data.get("phase"),
+            "material": data["material"],
+            "quantity": data["quantity"],
+        }
+
+
+class BibitCompleteForm(forms.Form):
+    field_spans = {
+        "reject_sterilization": "third",
+        "reject_inoculation": "third",
+        "reject_incubation": "third",
+        "note": "full",
+    }
+
+    reject_sterilization = AngkaIntegerField(
+        label="Reject Sterilisasi",
+        required=False,
+        min_value=0,
+        widget=AngkaInput(preset="int", attrs={"placeholder": "0"}),
+    )
+    reject_inoculation = AngkaIntegerField(
+        label="Reject Inokulasi",
+        required=False,
+        min_value=0,
+        widget=AngkaInput(preset="int", attrs={"placeholder": "0"}),
+    )
+    reject_incubation = AngkaIntegerField(
+        label="Reject Inkubasi",
+        required=False,
+        min_value=0,
+        widget=AngkaInput(preset="int", attrs={"placeholder": "0"}),
+    )
+    note = forms.CharField(label="Catatan", required=False, max_length=240)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        style_fields(self)
+        if not self.is_bound:
+            for name in (
+                "reject_sterilization",
+                "reject_inoculation",
+                "reject_incubation",
+            ):
+                self.fields[name].initial = 0
+
+    def clean(self):
+        cleaned = super().clean()
+        for name in (
+            "reject_sterilization",
+            "reject_inoculation",
+            "reject_incubation",
+        ):
+            cleaned[name] = cleaned.get(name) or 0
+        return cleaned
+
+
+class BibitRunningEditForm(forms.Form):
+    """Ubah tanggal, reject per fase, dan catatan batch yang sedang berjalan."""
+
+    field_spans = {
+        "process_date": "half",
+        "reject_sterilization": "half",
+        "reject_inoculation": "half",
+        "reject_incubation": "half",
+        "note": "full",
+    }
+
+    process_date = forms.DateField(
+        label="Tanggal proses",
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    reject_sterilization = AngkaIntegerField(
+        label="Reject Sterilisasi",
+        required=False,
+        min_value=0,
+        widget=AngkaInput(preset="int", attrs={"placeholder": "0"}),
+    )
+    reject_inoculation = AngkaIntegerField(
+        label="Reject Inokulasi",
+        required=False,
+        min_value=0,
+        widget=AngkaInput(preset="int", attrs={"placeholder": "0"}),
+    )
+    reject_incubation = AngkaIntegerField(
+        label="Reject Inkubasi",
+        required=False,
+        min_value=0,
+        widget=AngkaInput(preset="int", attrs={"placeholder": "0"}),
+    )
+    note = forms.CharField(label="Catatan", required=False, max_length=240)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        style_fields(self)
+
+
+class BibitCancelForm(forms.Form):
+    reason = forms.CharField(
+        label="Alasan pembatalan",
+        max_length=240,
+        widget=forms.Textarea(attrs={"rows": 3, "placeholder": "Contoh: kontaminasi berat"}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        style_fields(self)

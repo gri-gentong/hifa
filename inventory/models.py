@@ -189,8 +189,14 @@ class MaterialMovement(models.Model):
         ADJUSTMENT_IN = "adjustment_in", "Penyesuaian masuk"
         CONSUMPTION = "consumption", "Pemakaian"
         ADJUSTMENT_OUT = "adjustment_out", "Penyesuaian keluar"
+        PRODUCTION_IN = "production_in", "Hasil produksi"
 
-    INBOUND_KINDS = {Kind.OPENING, Kind.PURCHASE, Kind.ADJUSTMENT_IN}
+    INBOUND_KINDS = {
+        Kind.OPENING,
+        Kind.PURCHASE,
+        Kind.ADJUSTMENT_IN,
+        Kind.PRODUCTION_IN,
+    }
     OUTBOUND_KINDS = {Kind.CONSUMPTION, Kind.ADJUSTMENT_OUT}
 
     tenant = models.ForeignKey(

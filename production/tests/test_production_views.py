@@ -9,6 +9,7 @@ from inventory.models import Material
 from inventory.services import ensure_default_units, post_material_movement
 from production.models import (
     BaglogLogging,
+    BibitProduct,
     InoculationAllocation,
     InoculationRun,
     MixingBatch,
@@ -57,7 +58,7 @@ def _stock(tenant, user, material, quantity="10", unit_cost="10000"):
     )
 
 
-def _production_materials(tenant, owner):
+def _production_materials(tenant, owner, variety_name="Tiram Putih"):
     serbuk = _material(
         tenant,
         "Serbuk Kayu",
@@ -75,13 +76,15 @@ def _production_materials(tenant, owner):
         production_phase=Material.ProductionPhase.STERILIZATION,
         kind=Material.Kind.ENERGY,
     )
-    bibit = _material(
-        tenant,
-        "Bibit F1",
-        production_phase=Material.ProductionPhase.INOCULATION,
-        usage=Material.Usage.BOTH,
-        kind=Material.Kind.OTHER,
+    variety = Variety.objects.create(
+        tenant=tenant,
+        name=variety_name,
+        code=variety_name.lower().replace(" ", "-"),
+        incubation_days=30,
     )
+    bibit = BibitProduct.objects.get(
+        tenant=tenant, variety=variety, filial=BibitProduct.Filial.F2
+    ).material
     alkohol = _material(
         tenant,
         "Alkohol 70%",
@@ -99,6 +102,7 @@ def _production_materials(tenant, owner):
         "kayu": kayu,
         "bibit": bibit,
         "alkohol": alkohol,
+        "variety": variety,
     }
 
 
@@ -211,9 +215,7 @@ def test_alur_lengkap_lewat_view_dan_modal_gagal_terbuka_kembali(client, tenant,
     assert run.good_count == 16
     assert run.total_cost == Decimal("50000.0000")
 
-    variety = Variety.objects.create(
-        tenant=tenant, name="Tiram Putih", code="tiram-putih", incubation_days=30
-    )
+    variety = items["variety"]
     response = client.post(
         reverse("production-inoculation-create"),
         {
@@ -299,12 +301,12 @@ def test_validasi_stok_dan_sumber_gagal_tanpa_error_500(client, tenant, owner):
 
 def test_jenis_jamur_crud_validasi_dan_isolasi_tenant(client, tenant, owner, other_tenant):
     client.force_login(owner)
-    response = client.get(reverse("production-variety-list"))
+    response = client.get(reverse("business-settings"))
     assert response.status_code == 200
     assert "Jenis Jamur" in response.content.decode()
 
     response = client.post(
-        reverse("production-variety-create"),
+        reverse("business-variety-create"),
         {
             "name": "Jamur Kuping",
             "code": "",
@@ -317,7 +319,7 @@ def test_jenis_jamur_crud_validasi_dan_isolasi_tenant(client, tenant, owner, oth
     assert variety.code == "jamur-kuping"
 
     response = client.post(
-        reverse("production-variety-create"),
+        reverse("business-variety-create"),
         {
             "name": "jamur kuping",
             "code": "lain",
@@ -328,15 +330,15 @@ def test_jenis_jamur_crud_validasi_dan_isolasi_tenant(client, tenant, owner, oth
     assert response.status_code == 200
     assert "Nama jenis jamur sudah dipakai" in response.content.decode()
 
-    response = client.get(reverse("production-variety-create"))
+    response = client.get(reverse("business-variety-create"))
     assert response.status_code == 200
     assert "Tambah Jenis Jamur" in response.content.decode()
-    response = client.get(reverse("production-variety-edit", args=[variety.pk]))
+    response = client.get(reverse("business-variety-edit", args=[variety.pk]))
     assert response.status_code == 200
     assert "Ubah Jenis Jamur" in response.content.decode()
 
     response = client.post(
-        reverse("production-variety-edit", args=[variety.pk]),
+        reverse("business-variety-edit", args=[variety.pk]),
         {
             "name": "Jamur Kuping",
             "code": "kuping",
@@ -349,24 +351,24 @@ def test_jenis_jamur_crud_validasi_dan_isolasi_tenant(client, tenant, owner, oth
     assert variety.code == "kuping"
     assert variety.incubation_days == 25
 
-    response = client.get(reverse("production-variety-list"), {"q": "kuping"})
+    response = client.get(reverse("business-settings"), {"q": "kuping"})
     assert response.status_code == 200
     assert "Jamur Kuping" in response.content.decode()
-    response = client.get(reverse("production-variety-list"), {"status": "inactive"})
+    response = client.get(reverse("business-settings"), {"status": "inactive"})
     assert response.status_code == 200
     assert "Jamur Kuping" not in response.content.decode()
 
     other, other_owner = other_tenant
     client.force_login(other_owner)
-    response = client.get(reverse("production-variety-list"))
+    response = client.get(reverse("business-settings"))
     assert response.status_code == 200
     assert "Jamur Kuping" not in response.content.decode()
-    assert client.get(reverse("production-variety-edit", args=[variety.pk])).status_code == 404
+    assert client.get(reverse("business-variety-edit", args=[variety.pk])).status_code == 404
 
 
 def test_isolasi_data_tenant_lain_lewat_view_dan_post(client, tenant, owner, other_tenant):
     client.force_login(owner)
-    items = _production_materials(tenant, owner)
+    items = _production_materials(tenant, owner, variety_name="Tiram Rahasia")
     batch = create_mixing_batch(
         tenant=tenant,
         user=owner,
@@ -375,7 +377,7 @@ def test_isolasi_data_tenant_lain_lewat_view_dan_post(client, tenant, owner, oth
         material_lines=[(items["serbuk"], Decimal("1"))],
         note="Rahasia tenant",
     )
-    variety = Variety.objects.create(tenant=tenant, name="Tiram Rahasia", code="rahasia")
+    variety = items["variety"]
     today = timezone.localdate()
     logging_record = create_baglog_logging(
         tenant=tenant,
@@ -415,8 +417,8 @@ def test_isolasi_data_tenant_lain_lewat_view_dan_post(client, tenant, owner, oth
     lot_number = inoculation_run.allocations.get().lot_number
 
     other, other_owner = other_tenant
-    other_items = _production_materials(other, other_owner)
-    other_variety = Variety.objects.create(tenant=other, name="Jamur Tenant Lain", code="tenant-lain")
+    other_items = _production_materials(other, other_owner, variety_name="Jamur Tenant Lain")
+    other_variety = other_items["variety"]
     client.force_login(other_owner)
 
     response = client.get(reverse("production-dashboard"))
@@ -531,8 +533,8 @@ def test_peran_dan_fitur_produksi_bertahap(client, tenant, owner, make_member, f
     assert client.get(reverse("production-logging")).status_code == 200
     assert client.get(reverse("production-sterilization")).status_code == 200
     assert client.get(reverse("production-inoculation")).status_code == 200
-    assert client.get(reverse("production-variety-list")).status_code == 200
-    assert client.get(reverse("production-variety-create")).status_code == 403
+    assert client.get(reverse("business-settings")).status_code == 403
+    assert client.get(reverse("business-variety-create")).status_code == 403
     assert (
         client.post(
             reverse("production-mixing-create"),
@@ -547,7 +549,7 @@ def test_peran_dan_fitur_produksi_bertahap(client, tenant, owner, make_member, f
     )
     assert (
         client.post(
-            reverse("production-variety-create"),
+            reverse("business-variety-create"),
             {"name": "Tidak Boleh", "code": "", "is_active": "on"},
         ).status_code
         == 403
@@ -555,10 +557,10 @@ def test_peran_dan_fitur_produksi_bertahap(client, tenant, owner, make_member, f
 
     client.force_login(manager)
     response = client.post(
-        reverse("production-variety-create"),
+        reverse("business-variety-create"),
         {"name": "Tiram Manajer", "code": "", "is_active": "on"},
     )
-    assert response.status_code == 302
+    assert response.status_code == 403
     response = client.post(
         reverse("production-mixing-create"),
         {
@@ -591,10 +593,10 @@ def test_peran_dan_fitur_produksi_bertahap(client, tenant, owner, make_member, f
         "production-logging",
         "production-sterilization",
         "production-inoculation",
-        "production-variety-list",
     ):
         assert client.get(reverse(url_name)).status_code == 403
-    assert client.get(reverse("production-variety-create")).status_code == 403
+    assert client.get(reverse("business-settings")).status_code == 200
+    assert client.get(reverse("business-variety-create")).status_code == 200
 
 
 def test_tenant_tanpa_langganan_produksi_tidak_bisa_diakses(client, tenant, owner):

@@ -21,7 +21,7 @@ FEATURES = [
     ("finance", "Keuangan", False, False, 45, None),
     ("reporting", "Laporan & Analitik", False, True, 47, None),
     ("hr", "SDM / HR", False, False, 50, None),
-    ("seed-production", "Produksi Bibit", False, False, 60, None),
+    ("production-bibit", "Produksi Bibit", False, False, 38, None),
     ("customer", "Pelanggan", False, False, 70, None),
     ("portal-customer", "Portal Pelanggan", False, False, 80, None),
     ("iot", "Monitor IoT", False, True, 85, None),
@@ -36,7 +36,7 @@ BASIC_FEATURES = [
     "audit-trail",
 ]
 PRO_FEATURES = [
-    *BASIC_FEATURES, "hr", "seed-production", "customer", "reporting",
+    *BASIC_FEATURES, "hr", "production-bibit", "customer", "reporting",
 ]
 PLAN_SPECS = {
     Plan.Code.BASIC: (

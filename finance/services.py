@@ -85,6 +85,15 @@ COA_TEMPLATE = [
         'cash': False,
     },
     {
+        'code': '1311',
+        'name': 'WIP Bibit',
+        'type': 'asset',
+        'parent': '1000',
+        'postable': True,
+        'group': 'current_asset',
+        'cash': False,
+    },
+    {
         'code': '1320',
         'name': 'Persediaan Baglog Siap Jual',
         'type': 'asset',
@@ -365,7 +374,7 @@ COA_TEMPLATE = [
     },
     {
         'code': '6180',
-        'name': 'Beban Lain-lain',
+        'name': 'Beban write-off / kerugian produksi',
         'type': 'expense',
         'parent': '6000',
         'postable': True,
@@ -391,6 +400,7 @@ MAPPING_TEMPLATE = {
     "RAW_MATERIAL_INVENTORY": "1300",
     "PRODUCTION_EQUIPMENT": "1500",
     "WIP_BAGLOG": "1310",
+    "WIP_BIBIT": "1311",
     "FINISHED_BAGLOG": "1320",
     "WIP_KUMBUNG": "1330",
     "OVERHEAD_CONTROL": "1340",

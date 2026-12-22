@@ -121,6 +121,7 @@ def test_template_dan_konvensi_halaman_impor(client, tenant, owner):
         "Paket",
         "Tabung",
         "Meter",
+        "Botol",
     ]
     assert "Ya" in [row[4] for row in reference_rows]
 
@@ -157,7 +158,7 @@ def test_pratinjau_dan_konfirmasi_membuat_bahan_saldo_awal_dan_jurnal(
         UnitOfMeasure.objects.filter(tenant=tenant)
         .order_by("id")
         .values_list("code", flat=True)
-    ) == ["kg", "pcs", "pack", "liter", "sak", "paket", "tabung", "meter"]
+    ) == ["kg", "pcs", "pack", "liter", "sak", "paket", "tabung", "meter", "botol"]
     assert MaterialBalance.objects.count() == 0
 
     confirm = client.post(reverse("material-import-confirm"))
@@ -176,8 +177,8 @@ def test_pratinjau_dan_konfirmasi_membuat_bahan_saldo_awal_dan_jurnal(
     assert movement.kind == MaterialMovement.Kind.OPENING
     assert movement.note == "Impor saldo awal dari Excel"
     assert movement.finance_journal is not None
-    assert Account.objects.filter(tenant=tenant).count() == 39
-    assert UnitOfMeasure.objects.filter(tenant=tenant).count() == 8
+    assert Account.objects.filter(tenant=tenant).count() == 40
+    assert UnitOfMeasure.objects.filter(tenant=tenant).count() == 9
 
     bekatul = Material.objects.get(tenant=tenant, name="Bekatul")
     assert bekatul.is_active is False
@@ -737,7 +738,7 @@ def test_ekspor_menghormati_filter_penggunaan_dan_fase(client, tenant, owner):
     ]
 
 
-def test_impor_hanya_menerima_delapan_satuan_baku(client, tenant, owner):
+def test_impor_hanya_menerima_sembilan_satuan_baku(client, tenant, owner):
     client.force_login(owner)
     UnitOfMeasure.objects.create(tenant=tenant, code="g", name="Gram")
     response = _preview(

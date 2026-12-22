@@ -31,6 +31,7 @@ class PriceSnapshot(models.Model):
         ADJUSTMENT_IN = "adjustment_in", "Penyesuaian masuk"
         CONSUMPTION = "consumption", "Pemakaian"
         ADJUSTMENT_OUT = "adjustment_out", "Penyesuaian keluar"
+        PRODUCTION_IN = "production_in", "Hasil produksi"
         SALE = "sale", "Penjualan"
         MARKET_CHANGE = "market_change", "Perubahan harga pasar"
         INPUT_CORRECTION = "input_correction", "Koreksi input"

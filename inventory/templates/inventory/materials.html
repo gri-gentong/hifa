@@ -12,6 +12,16 @@
 
 {% include 'tenancy/partials/module_tabs.html' with module='inventory' %}
 
+{% if bibit_warnings.no_variety %}
+<div class="mb-4 rounded-xl border border-warning bg-warning-soft p-3 text-xs">
+  Jenis jamur belum diatur sehingga katalog bibit F0/F1/F2 belum tersedia. <a href="{% url 'business-settings' %}" class="font-semibold text-primary hover:underline">Buka Settings → Pengaturan Usaha</a> untuk menambahkan jenis jamur.
+</div>
+{% elif bibit_warnings.no_f2_stock %}
+<div class="mb-4 rounded-xl border border-warning bg-warning-soft p-3 text-xs">
+  Stok Bibit F2 masih nol; Inokulasi Baglog memerlukan Bibit F2 dari jenis jamur yang sama. <a href="{% url 'production-bibit' %}" class="font-semibold text-primary hover:underline">Buka Produksi Bibit</a> untuk memproduksi F2.
+</div>
+{% endif %}
+
 <div class="page-actions">
   <div class="page-actions__group page-actions__group--end">
     <a href="{% url 'material-export' %}{{ export_query }}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='download' size='h-4 w-4' %} Ekspor Excel</a>
@@ -36,6 +46,27 @@
   {% include 'tenancy/partials/metric.html' with label='Mutasi tercatat' value=metrics.movement_count detail='Saldo awal, pembelian, dan pemakaian' icon='receipt' %}
 </section>
 
+{% if bibit_summary %}
+<section class="mt-6">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Ringkasan bibit per jenis jamur</h2>
+    <p class="mt-1 text-xs text-fg-muted">Stok F0, F1, dan F2 tetap tersimpan sebagai material Persediaan Bahan.</p>
+  </div>
+  <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    {% for card in bibit_summary %}
+      <article class="rounded-2xl border border-line bg-surface-raised p-4">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-sm font-semibold">{{ card.variety.name }}</h3>
+          <span class="rounded-full bg-surface-muted px-2.5 py-1 text-[10px] font-semibold text-fg-muted">{{ card.filial }}</span>
+        </div>
+        <p class="mt-2 text-xl font-bold">{{ card.stock|angka_ringkas }} <span class="text-xs font-medium text-fg-subtle">{{ card.material.unit.name }}</span></p>
+        <p class="mt-1 text-[11px] text-fg-subtle">{{ card.material.name }}</p>
+      </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
 <section class="filter-panel mt-6">
   <div class="filter-panel__intro">
     <h2 class="filter-panel__title">Saring material</h2>
@@ -59,8 +90,14 @@
         <option value="{{ value }}" {% if phase_filter == value %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>
+    <select name="jenis_bibit" class="form-field filter-form__select" aria-label="Saring jenis bibit">
+      <option value="">Semua jenis bibit</option>
+      {% for value, label in bibit_filial_choices %}
+        <option value="{{ value }}" {% if bibit_filter == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
     <button class="btn-secondary" type="submit">Terapkan</button>
-    {% if search_query or stock_filter or usage_filter or phase_filter %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+    {% if search_query or stock_filter or usage_filter or phase_filter or bibit_filter %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
   </form>
 </section>
 
@@ -74,6 +111,8 @@
       <thead>
         <tr>
           <th>Nama material</th>
+          <th>Varietas</th>
+          <th>Jenis Bibit</th>
           <th>Kategori</th>
           <th>Penggunaan / fase</th>
           <th>Stok tersedia</th>
@@ -87,6 +126,8 @@
         {% for item in materials %}
           <tr>
             <td class="font-semibold">{{ item.name }}</td>
+            <td>{{ item.bibit_variety|default:'—' }}</td>
+            <td>{% if item.bibit_filial %}<span class="rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-fg-muted">{{ item.bibit_filial }}</span>{% else %}—{% endif %}</td>
             <td>{{ item.get_kind_display }}</td>
             <td>
               <div class="font-semibold">{{ item.get_usage_display }}</div>
@@ -114,7 +155,7 @@
           </tr>
         {% empty %}
           <tr>
-            <td colspan="8" class="p-0">
+            <td colspan="10" class="p-0">
               {% include 'tenancy/partials/empty_state.html' with title='Belum ada material' description='Tambahkan material pertama atau impor data bahan dari Excel untuk mulai mencatat persediaan.' %}
             </td>
           </tr>
@@ -136,6 +177,7 @@
       {% if stock_filter %}<input type="hidden" name="stock" value="{{ stock_filter }}">{% endif %}
       {% if usage_filter %}<input type="hidden" name="penggunaan" value="{{ usage_filter }}">{% endif %}
       {% if phase_filter %}<input type="hidden" name="fase" value="{{ phase_filter }}">{% endif %}
+      {% if bibit_filter %}<input type="hidden" name="jenis_bibit" value="{{ bibit_filter }}">{% endif %}
       <select name="movement_kind" class="form-field filter-form__select" aria-label="Saring jenis mutasi">
         <option value="">Semua mutasi</option>
         {% for value, label in movement_kind_choices %}
@@ -143,7 +185,7 @@
         {% endfor %}
       </select>
       <button class="btn-secondary" type="submit">Terapkan</button>
-      {% if movement_kind %}<a href="{{ request.path }}{% if search_query or stock_filter or usage_filter or phase_filter %}?{% if search_query %}q={{ search_query|urlencode }}{% if stock_filter or usage_filter or phase_filter %}&amp;{% endif %}{% endif %}{% if stock_filter %}stock={{ stock_filter|urlencode }}{% if usage_filter or phase_filter %}&amp;{% endif %}{% endif %}{% if usage_filter %}penggunaan={{ usage_filter|urlencode }}{% if phase_filter %}&amp;{% endif %}{% endif %}{% if phase_filter %}fase={{ phase_filter|urlencode }}{% endif %}{% endif %}" class="btn-ghost">Reset</a>{% endif %}
+      {% if movement_kind %}<a href="{{ request.path }}{% if search_query or stock_filter or usage_filter or phase_filter or bibit_filter %}?{% if search_query %}q={{ search_query|urlencode }}{% if stock_filter or usage_filter or phase_filter or bibit_filter %}&amp;{% endif %}{% endif %}{% if stock_filter %}stock={{ stock_filter|urlencode }}{% if usage_filter or phase_filter or bibit_filter %}&amp;{% endif %}{% endif %}{% if usage_filter %}penggunaan={{ usage_filter|urlencode }}{% if phase_filter or bibit_filter %}&amp;{% endif %}{% endif %}{% if phase_filter %}fase={{ phase_filter|urlencode }}{% if bibit_filter %}&amp;{% endif %}{% endif %}{% if bibit_filter %}jenis_bibit={{ bibit_filter|urlencode }}{% endif %}{% endif %}" class="btn-ghost">Reset</a>{% endif %}
     </form>
   </div>
   <div class="table-wrap">
@@ -182,7 +224,7 @@
           </tr>
         {% empty %}
           <tr>
-            <td colspan="8" class="p-0">
+            <td colspan="10" class="p-0">
               {% include 'tenancy/partials/empty_state.html' with title='Belum ada mutasi stok' description='Pergerakan stok dari saldo awal, pembelian, dan pemakaian akan tampil di sini.' %}
             </td>
           </tr>

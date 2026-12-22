@@ -31,6 +31,7 @@ DEFAULT_UNITS = (
     ("paket", "Paket"),
     ("tabung", "Tabung"),
     ("meter", "Meter"),
+    ("botol", "Botol"),
 )
 DEFAULT_UNIT_CODES = tuple(code for code, _ in DEFAULT_UNITS)
 _UNIT_ORDER = Case(
@@ -73,7 +74,7 @@ def standard_units_queryset(tenant, *, active_only=True):
 
 @transaction.atomic
 def ensure_default_units(tenant):
-    """Siapkan delapan satuan baku secara idempoten untuk tenant.
+    """Siapkan sembilan satuan baku secara idempoten untuk tenant.
 
     Satuan non-baku yang tidak lagi dipakai bahan dihapus; bila masih
     direferensikan bahan lama, satuan tersebut dinonaktifkan agar riwayat
@@ -128,6 +129,7 @@ def post_material_movement(
     user=None,
     purchase_line=None,
     recorded_at=None,
+    wip_key=None,
 ):
     """Catat mutasi stok append-only dan perbarui saldo rata-rata tertimbang."""
     valid_kinds = {
@@ -136,6 +138,7 @@ def post_material_movement(
         MaterialMovement.Kind.ADJUSTMENT_IN,
         MaterialMovement.Kind.CONSUMPTION,
         MaterialMovement.Kind.ADJUSTMENT_OUT,
+        MaterialMovement.Kind.PRODUCTION_IN,
     }
     if kind not in valid_kinds:
         raise ValueError("Jenis mutasi stok tidak dikenal.")
@@ -166,9 +169,15 @@ def post_material_movement(
         material=material
     )
     signed_quantity = amount if kind in MaterialMovement.INBOUND_KINDS else -amount
-    if kind in {MaterialMovement.Kind.OPENING, MaterialMovement.Kind.PURCHASE}:
+    if kind in {
+        MaterialMovement.Kind.OPENING,
+        MaterialMovement.Kind.PURCHASE,
+        MaterialMovement.Kind.PRODUCTION_IN,
+    }:
         if unit_cost in (None, ""):
-            raise ValueError("Harga aktual wajib diisi untuk saldo awal atau pembelian.")
+            raise ValueError(
+                "Harga aktual wajib diisi untuk saldo awal, pembelian, atau hasil produksi."
+            )
         incoming_cost = _quantize(unit_cost, 8, "biaya satuan")
         if incoming_cost < 0:
             raise ValueError("Biaya satuan tidak boleh negatif.")
@@ -218,11 +227,12 @@ def post_material_movement(
         MaterialMovement.Kind.OPENING,
         MaterialMovement.Kind.PURCHASE,
         MaterialMovement.Kind.ADJUSTMENT_IN,
+        MaterialMovement.Kind.PRODUCTION_IN,
     }:
         material.unit_price = cost_snapshot.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
         material.save(update_fields=["unit_price", "updated_at"])
 
-    journal = _post_movement_journal(movement, user)
+    journal = _post_movement_journal(movement, user, wip_key=wip_key)
     if journal is not None:
         movement.finance_journal = journal
         movement.save(update_fields=["finance_journal"])
@@ -258,6 +268,7 @@ def _record_movement_snapshots(
         MaterialMovement.Kind.ADJUSTMENT_IN: PriceSnapshot.EventType.ADJUSTMENT_IN,
         MaterialMovement.Kind.CONSUMPTION: PriceSnapshot.EventType.CONSUMPTION,
         MaterialMovement.Kind.ADJUSTMENT_OUT: PriceSnapshot.EventType.ADJUSTMENT_OUT,
+        MaterialMovement.Kind.PRODUCTION_IN: PriceSnapshot.EventType.PRODUCTION_IN,
     }
     inbound = movement.kind in MaterialMovement.INBOUND_KINDS
     quantity = abs(Decimal(movement.quantity_delta))
@@ -301,6 +312,7 @@ def _record_movement_snapshots(
             MaterialMovement.Kind.OPENING,
             MaterialMovement.Kind.PURCHASE,
             MaterialMovement.Kind.ADJUSTMENT_IN,
+            MaterialMovement.Kind.PRODUCTION_IN,
         }
         and old_unit_price != new_reference
     ):
@@ -325,11 +337,12 @@ def _record_movement_snapshots(
         )
 
 
-def _post_movement_journal(movement, user):
+def _post_movement_journal(movement, user, *, wip_key=None):
     from finance.posting import (
         post_material_adjustment_in,
         post_material_consumption,
         post_material_opening,
+        post_material_production_in,
     )
 
     date_value = timezone.localdate(movement.recorded_at)
@@ -361,6 +374,18 @@ def _post_movement_journal(movement, user):
             date_value=date_value,
             total=total,
             note=movement.note,
+            wip_key=wip_key or "WIP_BAGLOG",
+            user=user,
+        )
+    if movement.kind == MaterialMovement.Kind.PRODUCTION_IN:
+        return post_material_production_in(
+            tenant=movement.tenant,
+            movement_id=movement.pk,
+            material_name=movement.material.name,
+            date_value=date_value,
+            total=total,
+            note=movement.note,
+            wip_key=wip_key or "WIP_BIBIT",
             user=user,
         )
     return None

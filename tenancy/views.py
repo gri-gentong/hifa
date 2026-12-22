@@ -17,6 +17,7 @@ from django.contrib.auth.views import (
     PasswordResetView,
 )
 from django.core import signing
+from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
@@ -658,6 +659,150 @@ def audit_trail(request):
             "action_filter": action_filter,
             "search_query": search_query,
             "total_count": TenantAuditLog.objects.filter(tenant_key=tenant.pk).count(),
+        },
+    )
+
+# ===== Pengaturan Usaha =====
+
+
+def _business_settings_required(request):
+    return _role_required(request, Membership.Role.OWNER, Membership.Role.ADMIN)
+
+
+def _business_variety_context(
+    request,
+    *,
+    page_title,
+    varieties=None,
+    metrics=None,
+    search="",
+    status_filter="",
+    page_obj=None,
+):
+    from production.models import Variety
+
+    tenant = request.tenant
+    if varieties is None:
+        query = Variety.objects.filter(tenant=tenant)
+        search = (request.GET.get("q") or "").strip()
+        status_filter = request.GET.get("status", "")
+        if search:
+            query = query.filter(Q(name__icontains=search) | Q(code__icontains=search))
+        if status_filter == "active":
+            query = query.filter(is_active=True)
+        elif status_filter == "inactive":
+            query = query.filter(is_active=False)
+        else:
+            status_filter = ""
+        page_obj = paginate(query, request, page_size=12)
+        varieties = list(page_obj.object_list)
+        if varieties:
+            from django.contrib.contenttypes.models import ContentType
+
+            from pricing.models import PriceSnapshot
+
+            content_type = ContentType.objects.get_for_model(Variety)
+            market_prices = {}
+            for snapshot in (
+                PriceSnapshot.objects.filter(
+                    tenant=tenant,
+                    content_type=content_type,
+                    object_id__in=[variety.pk for variety in varieties],
+                    price_role=PriceSnapshot.PriceRole.MARKET_PRICE,
+                )
+                .order_by("-effective_at", "-id")
+                .values_list("object_id", "amount")
+            ):
+                market_prices.setdefault(snapshot[0], snapshot[1])
+            for variety in varieties:
+                variety.market_price = market_prices.get(variety.pk)
+        all_varieties = Variety.objects.filter(tenant=tenant)
+        metrics = {
+            "total": all_varieties.count(),
+            "active": all_varieties.filter(is_active=True).count(),
+            "inactive": all_varieties.filter(is_active=False).count(),
+        }
+    return {
+        "page_title": page_title,
+        "varieties": varieties,
+        "page_obj": page_obj,
+        "search_query": search,
+        "status_filter": status_filter,
+        "metrics": metrics,
+        "can_manage": True,
+    }
+
+
+@login_required
+def business_settings(request):
+    denied = _business_settings_required(request)
+    if denied is not None:
+        return denied
+    return render(
+        request,
+        "tenancy/settings/business.html",
+        _business_variety_context(request, page_title="Pengaturan Usaha"),
+    )
+
+
+@login_required
+def business_variety_create(request):
+    denied = _business_settings_required(request)
+    if denied is not None:
+        return denied
+    from production.forms import VarietyForm
+
+    tenant = request.tenant
+    form = VarietyForm(request.POST or None, tenant=tenant)
+    if request.method == "POST" and form.is_valid():
+        try:
+            variety = form.save(commit=False)
+            variety.tenant = tenant
+            variety.save()
+        except (ValueError, IntegrityError, ValidationError) as error:
+            form.add_error(None, str(error))
+        else:
+            messages.success(request, f"Jenis jamur {variety.name} ditambahkan.")
+            return redirect("business-settings")
+    return render(
+        request,
+        "tenancy/form_page.html",
+        {
+            "page_title": "Tambah Jenis Jamur",
+            "form": form,
+            "submit_label": "Simpan jenis jamur",
+            "cancel_url": "business-settings",
+        },
+    )
+
+
+@login_required
+def business_variety_edit(request, variety_id):
+    denied = _business_settings_required(request)
+    if denied is not None:
+        return denied
+    from production.forms import VarietyForm
+    from production.models import Variety
+
+    tenant = request.tenant
+    variety = get_object_or_404(Variety, pk=variety_id, tenant=tenant)
+    form = VarietyForm(request.POST or None, instance=variety, tenant=tenant)
+    if request.method == "POST" and form.is_valid():
+        try:
+            variety = form.save()
+        except (ValueError, IntegrityError, ValidationError) as error:
+            form.add_error(None, str(error))
+        else:
+            messages.success(request, f"Jenis jamur {variety.name} diperbarui.")
+            return redirect("business-settings")
+    return render(
+        request,
+        "tenancy/form_page.html",
+        {
+            "page_title": "Ubah Jenis Jamur",
+            "form": form,
+            "submit_label": "Simpan perubahan",
+            "cancel_url": "business-settings",
         },
     )
 

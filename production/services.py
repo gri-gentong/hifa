@@ -5,16 +5,20 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Sum
+from django.utils import timezone
 
 from core.inoculation import inoculation_costs, weighted_source_unit_cost
 from core.sterilization import allocate_reject_proportionally, sterilization_cost
 from inventory.models import Material, MaterialBalance, MaterialMovement
-from inventory.services import post_material_movement
+from inventory.services import ensure_default_units, post_material_movement
 from tenancy.models import Tenant
 
 from .models import (
     BaglogLogging,
     BaglogLoggingMaterial,
+    BibitBatch,
+    BibitBatchMaterial,
+    BibitProduct,
     InoculationAllocation,
     InoculationRun,
     InoculationRunMaterial,
@@ -32,6 +36,7 @@ from .models import (
 
 MONEY = Decimal("0.0001")
 BAGLOG_USAGES = (Material.Usage.BAGLOG, Material.Usage.BOTH)
+BIBIT_USAGES = (Material.Usage.BIBIT, Material.Usage.BOTH)
 # Kontrak filter bahan hanya memakai penggunaan dan fase produksi; kategori
 # material tidak membatasi tahap agar tenant bebas mengelompokkan bahannya.
 _ALL_MATERIAL_KINDS = tuple(Material.Kind.values)
@@ -166,10 +171,62 @@ def sterilization_materials(tenant):
     )
 
 
-def inoculation_seed_materials(tenant):
-    return production_materials(
-        tenant, Material.ProductionPhase.INOCULATION, kinds=INOCULATION_SEED_KINDS
+def bibit_products_queryset(tenant):
+    """Katalog produk bibit aktif beserta material dan varietasnya."""
+    return (
+        BibitProduct.objects.filter(
+            tenant=tenant,
+            is_active=True,
+            variety__is_active=True,
+            variety__tenant=tenant,
+            material__is_active=True,
+        )
+        .select_related("variety", "material", "material__unit", "material__balance")
+        .order_by("variety__name", "filial", "id")
     )
+
+
+def bibit_seed_materials(tenant):
+    """Material F2 aktif yang boleh dipakai sebagai bibit pada Inokulasi Baglog."""
+    if tenant is None:
+        return Material.objects.none()
+    return (
+        Material.objects.filter(
+            tenant=tenant,
+            is_active=True,
+            bibit_product__tenant=tenant,
+            bibit_product__filial=BibitProduct.Filial.F2,
+            bibit_product__is_active=True,
+            bibit_product__variety__is_active=True,
+            bibit_product__variety__tenant=tenant,
+        )
+        .select_related("unit", "balance", "bibit_product__variety")
+        .order_by("name", "id")
+    )
+
+
+def bibit_input_materials(tenant, phase=None):
+    """Bahan aktif Produksi Bibit (penggunaan Bibit/Keduanya), bukan produk bibit."""
+    if tenant is None:
+        return Material.objects.none()
+    queryset = (
+        Material.objects.filter(
+            tenant=tenant,
+            is_active=True,
+            usage__in=BIBIT_USAGES,
+            bibit_product__isnull=True,
+        )
+        .select_related("unit", "balance")
+    )
+    if phase:
+        queryset = queryset.filter(
+            production_phase__in=[phase, Material.ProductionPhase.ALL]
+        )
+    return queryset.order_by("name", "id")
+
+
+def inoculation_seed_materials(tenant):
+    return bibit_seed_materials(tenant)
 
 
 def inoculation_support_materials(tenant):
@@ -272,14 +329,15 @@ def _aggregate_stock_check(lines):
             )
 
 
-def _consume(material, quantity, note, user):
-    post_material_movement(
+def _consume(material, quantity, note, user, *, wip_key=None):
+    return post_material_movement(
         tenant=material.tenant,
         material_id=material.pk,
         kind=MaterialMovement.Kind.CONSUMPTION,
         quantity=quantity,
         note=note,
         user=user,
+        wip_key=wip_key,
     )
 
 
@@ -706,13 +764,29 @@ def create_inoculation_run(
                 f"Alokasi {variety.name} harus memiliki baglog baik; reject lebih kecil "
                 "dari jumlah alokasi."
             )
-        seed = _lock_material(
-            tenant,
-            row.get("seed_material_id"),
-            phase=Material.ProductionPhase.INOCULATION,
-            kinds=INOCULATION_SEED_KINDS,
-            label="bibit",
+        seed_id = getattr(row.get("seed_material_id"), "pk", row.get("seed_material_id"))
+        seed = (
+            Material.objects.select_for_update(of=("self",))
+            .select_related("bibit_product", "bibit_product__variety", "unit")
+            .filter(
+                pk=seed_id,
+                tenant=tenant,
+                is_active=True,
+                bibit_product__tenant=tenant,
+                bibit_product__filial=BibitProduct.Filial.F2,
+                bibit_product__is_active=True,
+                bibit_product__variety_id=variety.pk,
+                bibit_product__variety__is_active=True,
+                bibit_product__variety__tenant=tenant,
+            )
+            .first()
         )
+        if seed is None:
+            raise ValueError(
+                f"Alokasi {variety.name}: bibit harus Bibit F2 aktif dari varietas "
+                "yang sama; F0/F1 atau bibit varietas lain tidak boleh dipakai di "
+                "Inokulasi Baglog."
+            )
         seed_quantity = _decimal(row.get("seed_quantity"), "Jumlah bibit")
         if seed_quantity <= 0:
             raise ValueError(
@@ -892,3 +966,705 @@ def validate_variety_code(tenant, code, *, exclude_pk=None):
     if duplicate.exists():
         raise ValidationError("Kode jenis jamur sudah dipakai pada tenant ini.")
     return code
+
+
+# ===== Produksi Bibit =====
+
+BIBIT_FILIALS = (
+    BibitProduct.Filial.F0,
+    BibitProduct.Filial.F1,
+    BibitProduct.Filial.F2,
+)
+BIBIT_LINE_PHASES = (
+    Material.ProductionPhase.MIXING,
+    Material.ProductionPhase.LOGGING,
+    Material.ProductionPhase.STERILIZATION,
+    Material.ProductionPhase.INOCULATION,
+)
+
+
+@transaction.atomic
+def ensure_bibit_products(variety):
+    """Siapkan katalog F0/F1/F2 dan material Botol untuk satu varietas."""
+    tenant = variety.tenant
+    units = ensure_default_units(tenant)
+    botol = units["botol"]
+    products = []
+    for filial in BIBIT_FILIALS:
+        existing = (
+            BibitProduct.objects.filter(
+                tenant=tenant, variety=variety, filial=filial
+            )
+            .select_related("material")
+            .first()
+        )
+        if existing is not None:
+            MaterialBalance.objects.get_or_create(material=existing.material)
+            products.append(existing)
+            continue
+        name = f"Bibit {variety.name} {filial}"
+        material = Material.objects.filter(tenant=tenant, name__iexact=name).first()
+        if material is None:
+            material = Material.objects.create(
+                tenant=tenant,
+                name=name,
+                kind=Material.Kind.OTHER,
+                usage=Material.Usage.BIBIT,
+                production_phase=Material.ProductionPhase.INOCULATION,
+                unit=botol,
+                minimum_stock=Decimal("0"),
+                unit_price=Decimal("0"),
+                is_active=True,
+            )
+        MaterialBalance.objects.get_or_create(material=material)
+        product, _ = BibitProduct.objects.get_or_create(
+            tenant=tenant,
+            variety=variety,
+            filial=filial,
+            defaults={"material": material, "is_active": variety.is_active},
+        )
+        products.append(product)
+    return products
+
+
+def ensure_all_bibit_products(tenant=None):
+    """Backfill katalog bibit untuk seluruh varietas yang sudah ada."""
+    varieties = Variety.objects.all()
+    if tenant is not None:
+        varieties = varieties.filter(tenant=tenant)
+    for variety in varieties.order_by("tenant_id", "id"):
+        ensure_bibit_products(variety)
+
+
+def _resolve_bibit_variety(tenant, variety_id=None, variety=None):
+    pk = getattr(variety, "pk", None) or variety_id
+    found = (
+        Variety.objects.select_for_update(of=("self",))
+        .filter(pk=pk, tenant=tenant, is_active=True)
+        .first()
+    )
+    if found is None:
+        raise ValueError("Jenis jamur tidak aktif atau bukan milik tenant ini.")
+    return found
+
+
+def _resolve_bibit_products(tenant, variety, target_filial, *, lock=False):
+    target = str(target_filial or "")
+    if target not in {
+        BibitProduct.Filial.F1,
+        BibitProduct.Filial.F2,
+    }:
+        raise ValueError(
+            "Target filial Produksi Bibit hanya F1 atau F2; F0 tidak diproduksi."
+        )
+    source_filial = (
+        BibitProduct.Filial.F0
+        if target == BibitProduct.Filial.F1
+        else BibitProduct.Filial.F1
+    )
+    ensure_bibit_products(variety)
+
+    def _get(filial):
+        queryset = (
+            BibitProduct.objects.select_related(
+                "material", "material__unit", "variety"
+            )
+            .filter(
+                tenant=tenant,
+                variety=variety,
+                filial=filial,
+                is_active=True,
+                variety__is_active=True,
+                material__is_active=True,
+            )
+        )
+        if lock:
+            queryset = queryset.select_for_update(of=("self",))
+        product = queryset.first()
+        if product is None:
+            raise ValueError(
+                f"Produk bibit {filial} untuk {variety.name} tidak aktif atau belum tersedia."
+            )
+        return product
+
+    return _get(source_filial), _get(target)
+
+
+def _normalize_bibit_phase(phase):
+    value = str(phase or "").strip().lower()
+    if value in BIBIT_LINE_PHASES:
+        return value
+    return ""
+
+
+def _prepare_bibit_lines(tenant, material_lines):
+    lines = list(material_lines or [])
+    if not lines:
+        return []
+    prepared = []
+    seen = set()
+    for row in lines:
+        if isinstance(row, dict):
+            material_ref = row.get("material") or row.get("material_id")
+            quantity = row.get("quantity", row.get("qty"))
+            phase_value = row.get("phase")
+        else:
+            try:
+                parts = list(row)
+            except TypeError:
+                raise ValueError("Baris bahan Produksi Bibit tidak valid.") from None
+            if len(parts) < 2:
+                raise ValueError("Baris bahan Produksi Bibit tidak valid.")
+            material_ref = parts[0]
+            quantity = parts[1]
+            phase_value = parts[2] if len(parts) >= 3 else None
+
+        material_id = getattr(material_ref, "pk", material_ref)
+        if not phase_value:
+            material_hint = getattr(material_ref, "production_phase", "")
+            phase_value = (
+                material_hint if material_hint in BIBIT_LINE_PHASES else Material.ProductionPhase.MIXING
+            )
+        phase = _normalize_bibit_phase(phase_value)
+        if not phase:
+            raise ValueError(
+                "Fase bahan Produksi Bibit harus Mixing, Logging, Sterilisasi, atau Inokulasi."
+            )
+
+        locked = (
+            Material.objects.select_for_update(of=("self",))
+            .select_related("unit", "balance")
+            .filter(
+                pk=material_id,
+                tenant=tenant,
+                is_active=True,
+                usage__in=BIBIT_USAGES,
+                production_phase__in=[phase, Material.ProductionPhase.ALL],
+                bibit_product__isnull=True,
+            )
+            .first()
+        )
+        if locked is None:
+            raise ValueError(
+                f"Bahan {getattr(material_ref, 'name', material_id)} tidak tersedia "
+                f"untuk Produksi Bibit fase {phase_label(phase)} tenant ini."
+            )
+        if locked.pk in seen:
+            raise ValueError("Setiap bahan Produksi Bibit hanya boleh dipilih satu kali.")
+        seen.add(locked.pk)
+        amount = _decimal(quantity, f"Jumlah bahan {locked.name}")
+        if amount <= 0:
+            raise ValueError(f"Jumlah bahan {locked.name} harus lebih besar dari nol.")
+        prepared.append((locked, phase, amount))
+    return prepared
+
+
+def _validate_bibit_rejects(
+    bottle_count, reject_sterilization, reject_inoculation, reject_incubation
+):
+    bottle_count = _positive_int(bottle_count, "Jumlah botol")
+    rejects = (
+        _nonnegative_int(reject_sterilization, "Reject Sterilisasi"),
+        _nonnegative_int(reject_inoculation, "Reject Inokulasi"),
+        _nonnegative_int(reject_incubation, "Reject Inkubasi"),
+    )
+    if sum(rejects) > bottle_count:
+        raise ValueError(
+            "Total reject tidak boleh melebihi jumlah botol; bibit baik minimal nol."
+        )
+    return bottle_count, rejects
+
+
+def _normalize_bibit_source_quantity(value):
+    amount = _decimal(value, "Jumlah bibit induk")
+    if amount <= 0:
+        raise ValueError("Jumlah bibit induk harus lebih besar dari nol.")
+    return amount
+
+
+@transaction.atomic
+def create_bibit_batch(
+    *,
+    tenant,
+    user=None,
+    process_date=None,
+    variety_id=None,
+    variety=None,
+    target_filial=None,
+    filial=None,
+    source_quantity=None,
+    parent_quantity=None,
+    bottle_count=None,
+    material_lines=(),
+    note="",
+    reject_sterilization=0,
+    reject_inoculation=0,
+    reject_incubation=0,
+):
+    """Buat draft batch Produksi Bibit tanpa mengubah stok atau jurnal."""
+    _lock_tenant(tenant)
+    variety = _resolve_bibit_variety(tenant, variety_id=variety_id, variety=variety)
+    target = target_filial or filial
+    source_product, output_product = _resolve_bibit_products(
+        tenant, variety, target, lock=True
+    )
+    source_qty = _normalize_bibit_source_quantity(
+        source_quantity if source_quantity is not None else parent_quantity
+    )
+    bottles, rejects = _validate_bibit_rejects(
+        bottle_count, reject_sterilization, reject_inoculation, reject_incubation
+    )
+    prepared = _prepare_bibit_lines(tenant, material_lines)
+    process_date = process_date or timezone.localdate()
+    batch = BibitBatch.objects.create(
+        tenant=tenant,
+        batch_number=_next_number(
+            BibitBatch, "batch_number", "BB", tenant, process_date
+        ),
+        process_date=process_date,
+        variety=variety,
+        target_filial=str(target),
+        source_product=source_product,
+        output_product=output_product,
+        status=BibitBatch.Status.DRAFT,
+        bottle_count=bottles,
+        source_quantity=source_qty,
+        reject_sterilization=rejects[0],
+        reject_inoculation=rejects[1],
+        reject_incubation=rejects[2],
+        note=(note or "").strip()[:240],
+        created_by=user,
+    )
+    for material, phase, quantity in prepared:
+        BibitBatchMaterial.objects.create(
+            batch=batch,
+            phase=phase,
+            material=material,
+            quantity=quantity,
+            unit_cost=Decimal("0"),
+            line_cost=Decimal("0"),
+        )
+    return batch
+
+
+@transaction.atomic
+def update_bibit_batch(
+    *,
+    tenant,
+    user=None,
+    batch_id=None,
+    batch=None,
+    process_date=None,
+    variety_id=None,
+    variety=None,
+    target_filial=None,
+    filial=None,
+    source_quantity=None,
+    parent_quantity=None,
+    bottle_count=None,
+    material_lines=None,
+    note=None,
+    reject_sterilization=None,
+    reject_inoculation=None,
+    reject_incubation=None,
+):
+    """Ubah batch: bebas saat Draft; saat Berjalan hanya tanggal/catatan/reject."""
+    pk = getattr(batch, "pk", None) or batch_id
+    current = (
+        BibitBatch.objects.select_for_update(of=("self",))
+        .select_related("variety", "source_product", "output_product")
+        .filter(pk=pk, tenant=tenant)
+        .first()
+    )
+    if current is None:
+        raise ValueError("Batch Produksi Bibit tidak ditemukan pada tenant aktif.")
+    if current.status == BibitBatch.Status.RUNNING:
+        locked_fields = {
+            "variety": variety_id is not None or variety is not None,
+            "target_filial": (target_filial or filial) is not None,
+            "source_quantity": source_quantity is not None or parent_quantity is not None,
+            "bottle_count": bottle_count is not None,
+            "material_lines": material_lines is not None,
+        }
+        if any(locked_fields.values()):
+            raise ValueError(
+                "Bahan, jumlah botol, induk, dan biaya terkunci setelah batch berjalan."
+            )
+        bottles, rejects = _validate_bibit_rejects(
+            current.bottle_count,
+            current.reject_sterilization
+            if reject_sterilization is None
+            else reject_sterilization,
+            current.reject_inoculation
+            if reject_inoculation is None
+            else reject_inoculation,
+            current.reject_incubation
+            if reject_incubation is None
+            else reject_incubation,
+        )
+        current.bottle_count = bottles
+        current.reject_sterilization, current.reject_inoculation, current.reject_incubation = rejects
+        if process_date is not None:
+            current.process_date = process_date
+        if note is not None:
+            current.note = note.strip()[:240]
+        current.save()
+        return current
+    if current.status != BibitBatch.Status.DRAFT:
+        raise ValueError("Batch yang sudah selesai atau dibatalkan tidak dapat diubah.")
+
+    target = target_filial or filial or current.target_filial
+    new_variety = current.variety
+    if variety_id is not None or variety is not None:
+        new_variety = _resolve_bibit_variety(
+            tenant, variety_id=variety_id, variety=variety
+        )
+    source_product, output_product = _resolve_bibit_products(
+        tenant, new_variety, target, lock=True
+    )
+    source_qty = (
+        _normalize_bibit_source_quantity(
+            source_quantity if source_quantity is not None else parent_quantity
+        )
+        if (source_quantity is not None or parent_quantity is not None)
+        else current.source_quantity
+    )
+    bottles, rejects = _validate_bibit_rejects(
+        current.bottle_count if bottle_count is None else bottle_count,
+        current.reject_sterilization
+        if reject_sterilization is None
+        else reject_sterilization,
+        current.reject_inoculation
+        if reject_inoculation is None
+        else reject_inoculation,
+        current.reject_incubation
+        if reject_incubation is None
+        else reject_incubation,
+    )
+    prepared = None
+    if material_lines is not None:
+        prepared = _prepare_bibit_lines(tenant, material_lines)
+    current.process_date = process_date or current.process_date
+    current.variety = new_variety
+    current.target_filial = str(target)
+    current.source_product = source_product
+    current.output_product = output_product
+    current.bottle_count = bottles
+    current.source_quantity = source_qty
+    current.reject_sterilization, current.reject_inoculation, current.reject_incubation = rejects
+    if note is not None:
+        current.note = note.strip()[:240]
+    current.save()
+    if prepared is not None:
+        current.materials.all().delete()
+        for material, phase, quantity in prepared:
+            BibitBatchMaterial.objects.create(
+                batch=current,
+                phase=phase,
+                material=material,
+                quantity=quantity,
+                unit_cost=Decimal("0"),
+                line_cost=Decimal("0"),
+            )
+    return current
+
+
+@transaction.atomic
+def delete_bibit_batch(*, tenant, batch_id=None, batch=None):
+    """Hapus draft batch Produksi Bibit; stok dan jurnal belum terbentuk."""
+    pk = getattr(batch, "pk", None) or batch_id
+    current = (
+        BibitBatch.objects.select_for_update(of=("self",))
+        .filter(pk=pk, tenant=tenant)
+        .first()
+    )
+    if current is None:
+        raise ValueError("Batch Produksi Bibit tidak ditemukan pada tenant aktif.")
+    if current.status != BibitBatch.Status.DRAFT:
+        raise ValueError("Hanya batch berstatus Draft yang dapat dihapus.")
+    current.delete()
+
+
+@transaction.atomic
+def start_bibit_batch(*, tenant, user=None, batch_id=None, batch=None):
+    """Mulai batch: konsumsi bahan + bibit induk ke WIP_BIBIT secara atomik."""
+    batch_pk = getattr(batch, "pk", None) or batch_id
+    current = (
+        BibitBatch.objects.select_for_update(of=("self",))
+        .select_related("variety", "source_product", "output_product")
+        .filter(pk=batch_pk, tenant=tenant)
+        .first()
+    )
+    if current is None:
+        raise ValueError("Batch Produksi Bibit tidak ditemukan pada tenant aktif.")
+    if current.status != BibitBatch.Status.DRAFT:
+        raise ValueError("Hanya batch berstatus Draft yang dapat mulai berjalan.")
+    _lock_tenant(tenant)
+    variety = (
+        Variety.objects.select_for_update(of=("self",))
+        .filter(pk=current.variety_id, tenant=tenant, is_active=True)
+        .first()
+    )
+    if variety is None:
+        raise ValueError("Jenis jamur batch tidak aktif atau bukan milik tenant ini.")
+    source_product, output_product = _resolve_bibit_products(
+        tenant, variety, current.target_filial, lock=True
+    )
+    source_qty = _normalize_bibit_source_quantity(current.source_quantity)
+    lines = list(
+        current.materials.select_related("material", "material__unit").order_by("id")
+    )
+    supplemental = []
+    seen = set()
+    for line in lines:
+        locked = (
+            Material.objects.select_for_update(of=("self",))
+            .select_related("unit", "balance")
+            .filter(
+                pk=line.material_id,
+                tenant=tenant,
+                is_active=True,
+                usage__in=BIBIT_USAGES,
+                production_phase__in=[line.phase, Material.ProductionPhase.ALL],
+                bibit_product__isnull=True,
+            )
+            .first()
+        )
+        if locked is None:
+            raise ValueError(
+                f"Bahan {line.material.name} tidak tersedia untuk Produksi Bibit."
+            )
+        if locked.pk in seen:
+            raise ValueError("Setiap bahan Produksi Bibit hanya boleh dipilih satu kali.")
+        seen.add(locked.pk)
+        supplemental.append((line, locked, line.quantity))
+
+    consume_lines = [(source_product.material, source_qty)] + [
+        (material, quantity) for _, material, quantity in supplemental
+    ]
+    snapshots, _ = _stock_snapshots(tenant, consume_lines, context="Produksi Bibit")
+    source_material, source_quantity, source_unit_cost, source_cost = snapshots[0]
+    source_movement = _consume(
+        source_material,
+        source_quantity,
+        f"Bibit induk Produksi Bibit {current.batch_number}",
+        user,
+        wip_key="WIP_BIBIT",
+    )
+    BibitBatchMaterial.objects.create(
+        batch=current,
+        phase=Material.ProductionPhase.INOCULATION,
+        material=source_material,
+        quantity=source_quantity,
+        unit_cost=source_unit_cost,
+        line_cost=source_cost,
+        movement=source_movement,
+    )
+    material_cost = Decimal("0")
+    for (line, locked, quantity), snapshot in zip(
+        supplemental, snapshots[1:], strict=True
+    ):
+        _, _, unit_cost, line_cost = snapshot
+        movement = _consume(
+            locked,
+            quantity,
+            f"Pemakaian Produksi Bibit {current.batch_number} · {phase_label(line.phase)}",
+            user,
+            wip_key="WIP_BIBIT",
+        )
+        line.unit_cost = unit_cost
+        line.line_cost = line_cost
+        line.movement = movement
+        line.save(update_fields=["unit_cost", "line_cost", "movement"])
+        material_cost += line_cost
+    material_cost = _money(material_cost)
+    current.source_product = source_product
+    current.output_product = output_product
+    current.source_quantity = source_qty
+    current.source_cost = source_cost
+    current.material_cost = material_cost
+    current.total_cost = _money(source_cost + material_cost)
+    current.status = BibitBatch.Status.RUNNING
+    current.started_at = timezone.now()
+    current.started_by = user
+    current.save()
+    return current
+
+
+@transaction.atomic
+def complete_bibit_batch(
+    *,
+    tenant,
+    user=None,
+    batch_id=None,
+    batch=None,
+    reject_sterilization=None,
+    reject_inoculation=None,
+    reject_incubation=None,
+    note=None,
+):
+    """Selesaikan Inkubasi: output bibit baik atau write-off bila bibit baik nol."""
+    from finance.posting import post_bibit_write_off
+
+    batch_pk = getattr(batch, "pk", None) or batch_id
+    current = (
+        BibitBatch.objects.select_for_update(of=("self",))
+        .select_related("variety", "source_product", "output_product")
+        .filter(pk=batch_pk, tenant=tenant)
+        .first()
+    )
+    if current is None:
+        raise ValueError("Batch Produksi Bibit tidak ditemukan pada tenant aktif.")
+    if current.status != BibitBatch.Status.RUNNING:
+        raise ValueError("Hanya batch berstatus Berjalan yang dapat diselesaikan.")
+    bottle_count, rejects = _validate_bibit_rejects(
+        current.bottle_count,
+        current.reject_sterilization
+        if reject_sterilization is None
+        else reject_sterilization,
+        current.reject_inoculation
+        if reject_inoculation is None
+        else reject_inoculation,
+        current.reject_incubation
+        if reject_incubation is None
+        else reject_incubation,
+    )
+    current.bottle_count = bottle_count
+    current.reject_sterilization, current.reject_inoculation, current.reject_incubation = rejects
+    if note is not None:
+        current.note = note.strip()[:240]
+    total_reject = sum(rejects)
+    good_count = bottle_count - total_reject
+    total_cost = _money(current.total_cost)
+    now = timezone.now()
+    if good_count == 0:
+        journal = post_bibit_write_off(
+            tenant=tenant,
+            batch_id=current.pk,
+            batch_number=current.batch_number,
+            date_value=timezone.localdate(now),
+            total=total_cost,
+            reason="Tidak ada bibit baik",
+            source_type="bibit_batch_writeoff",
+            user=user,
+        )
+        current.cost_per_bottle = Decimal("0")
+        current.reject_memo = total_cost
+        current.write_off_value = total_cost
+        current.write_off_journal = journal
+        current.output_movement = None
+    else:
+        if (
+            current.output_product.variety_id != current.variety_id
+            or current.output_product.filial != current.target_filial
+            or not current.output_product.is_active
+        ):
+            raise ValueError("Produk hasil batch tidak sesuai dengan target filial.")
+        hpp = _money(total_cost / Decimal(good_count))
+        output_material = current.output_product.material
+        movement = post_material_movement(
+            tenant=tenant,
+            material_id=output_material.pk,
+            kind=MaterialMovement.Kind.PRODUCTION_IN,
+            quantity=Decimal(good_count),
+            unit_cost=hpp,
+            note=f"Hasil Produksi Bibit {current.batch_number}",
+            user=user,
+            wip_key="WIP_BIBIT",
+        )
+        current.cost_per_bottle = hpp
+        current.reject_memo = _money(Decimal(total_reject) * hpp)
+        current.write_off_value = Decimal("0")
+        current.write_off_journal = None
+        current.output_movement = movement
+    current.status = BibitBatch.Status.COMPLETED
+    current.completed_at = now
+    current.completed_by = user
+    current.save()
+    return current
+
+
+@transaction.atomic
+def cancel_bibit_batch(
+    *,
+    tenant,
+    user=None,
+    batch_id=None,
+    batch=None,
+    reason,
+    date_value=None,
+):
+    """Batalkan batch Berjalan dengan write-off WIP; bahan tidak dikembalikan."""
+    from finance.posting import post_bibit_write_off
+
+    batch_pk = getattr(batch, "pk", None) or batch_id
+    current = (
+        BibitBatch.objects.select_for_update(of=("self",))
+        .filter(pk=batch_pk, tenant=tenant)
+        .first()
+    )
+    if current is None:
+        raise ValueError("Batch Produksi Bibit tidak ditemukan pada tenant aktif.")
+    if current.status != BibitBatch.Status.RUNNING:
+        raise ValueError("Hanya batch berstatus Berjalan yang dapat dibatalkan.")
+    clean_reason = (reason or "").strip()
+    if not clean_reason:
+        raise ValueError("Alasan pembatalan wajib diisi.")
+    date_value = date_value or timezone.localdate()
+    journal = post_bibit_write_off(
+        tenant=tenant,
+        batch_id=current.pk,
+        batch_number=current.batch_number,
+        date_value=date_value,
+        total=current.total_cost,
+        reason=clean_reason,
+        source_type="bibit_batch_cancel",
+        user=user,
+    )
+    current.status = BibitBatch.Status.CANCELLED
+    current.cancelled_at = timezone.now()
+    current.cancelled_by = user
+    current.cancel_reason = clean_reason[:240]
+    current.write_off_value = _money(current.total_cost)
+    current.write_off_journal = journal
+    current.save()
+    return current
+
+
+def production_bibit_metrics(tenant):
+    batches = BibitBatch.objects.filter(tenant=tenant)
+    aggregate = batches.aggregate(
+        total_cost=Sum("total_cost"),
+        write_off=Sum("write_off_value"),
+    )
+    return {
+        "batch_count": batches.count(),
+        "draft_count": batches.filter(status=BibitBatch.Status.DRAFT).count(),
+        "running_count": batches.filter(status=BibitBatch.Status.RUNNING).count(),
+        "completed_count": batches.filter(status=BibitBatch.Status.COMPLETED).count(),
+        "cancelled_count": batches.filter(status=BibitBatch.Status.CANCELLED).count(),
+        "total_cost": aggregate["total_cost"] or Decimal("0"),
+        "write_off_total": aggregate["write_off"] or Decimal("0"),
+    }
+
+
+def bibit_inoculation_warnings(tenant):
+    """Peringatan varietas belum diatur atau stok F2 nol untuk Inokulasi Baglog."""
+    active_varieties = Variety.objects.filter(tenant=tenant, is_active=True)
+    if not active_varieties.exists():
+        return {
+            "no_variety": True,
+            "no_f2_stock": False,
+            "has_variety_without_f2_stock": False,
+        }
+    products = bibit_products_queryset(tenant).filter(
+        filial=BibitProduct.Filial.F2
+    )
+    has_stock = any(
+        product.material.current_stock > 0 for product in products
+    )
+    return {
+        "no_variety": False,
+        "no_f2_stock": not has_stock,
+        "has_variety_without_f2_stock": not has_stock,
+    }

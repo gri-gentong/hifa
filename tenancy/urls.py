@@ -16,6 +16,17 @@ urlpatterns = [
     path("settings/users/", views.member_list, name="member-list"),
     path("settings/users/new/", views.member_create, name="member-create"),
     path("settings/users/<int:membership_id>/", views.member_update, name="member-update"),
+    path("settings/business/", views.business_settings, name="business-settings"),
+    path(
+        "settings/business/jenis-jamur/baru/",
+        views.business_variety_create,
+        name="business-variety-create",
+    ),
+    path(
+        "settings/business/jenis-jamur/<int:variety_id>/ubah/",
+        views.business_variety_edit,
+        name="business-variety-edit",
+    ),
     path("settings/theme/", views.theme_studio, name="theme-studio"),
     path("settings/audit/", views.audit_trail, name="audit-trail"),
     path("platform/tenants/", views.tenant_admin, name="tenant-admin"),

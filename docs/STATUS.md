@@ -1,6 +1,6 @@
 # Status Proyek — Hifa
 
-Diperbarui: 2026-12-21.
+Diperbarui: 2026-12-23.
 
 ## Tahap saat ini
 
@@ -9,6 +9,7 @@ Diperbarui: 2026-12-21.
 **Tahap 2 — UI inventori & keuangan inti (selesai).**
 **Tambahan — Impor dan ekspor Excel persediaan bahan (selesai).**
 **Tambahan — UI Produksi Baglog: Mixing, Logging, Sterilisasi, Inokulasi (selesai).**
+**Tambahan — Modul Produksi Bibit dan Pengaturan Usaha (selesai).**
 
 Fondasi Tahap 0 tetap tersedia:
 
@@ -297,6 +298,52 @@ Yang ditambahkan pada penyeragaman grid modal dan tooltip validasi:
   pada form login, registrasi, impor bahan, fitur, paket, pembelian, mixing,
   dan resep lolos (tooltip dalam viewport, `aria-describedby` valid, modal
   otomatis terbuka, dan toast tampil). `STATIC_VERSION` dinaikkan ke `0.1.14`.
+
+Yang ditambahkan pada modul Produksi Bibit dan Pengaturan Usaha:
+
+- Katalog `BibitProduct` per varietas × filial `F0/F1/F2` dengan material
+  `Material` terhubung (`OneToOne`) bersatuan `Botol`; stok tetap di
+  Persediaan Bahan. Sinyal pembuatan `Variety` membuat tiga katalog dan tiga
+  material `Bibit {Nama} {Filial}` secara otomatis, dan migrasi
+  `production/0003_bibitproduct_bibitbatch_bibitbatchmaterial_and_more.py`
+  mem-backfill varietas lama.
+- `BibitBatch` dan `BibitBatchMaterial` untuk satu batch Produksi Bibit yang
+  menyelesaikan seluruh fase Mixing → Logging → Sterilisasi → Inokulasi →
+  Inkubasi: Draft bebas diubah/dihapus, Mulai Berjalan mengonsumsi bahan dan
+  bibit induk secara atomik ke `WIP_BIBIT`, Selesaikan Inkubasi menghitung
+  reject per fase, HPP bibit baik, dan memposting output `PRODUCTION_IN` ke
+  material F1/F2 satu kali. F0 tidak diproduksi modul; F1 dari F0 dan F2 dari
+  F1 dengan varietas sama.
+- Pembatalan hanya dari status Berjalan dengan alasan wajib: bahan tidak
+  dikembalikan, seluruh WIP dibebankan ke beban write-off, dan batch terkunci
+  sebagai Dibatalkan. Penyelesaian dengan bibit baik nol juga membebankan
+  seluruh WIP ke write-off tanpa output stok.
+- Integrasi keuangan: akun `1311 WIP Bibit`, mapping `WIP_BIBIT`, jurnal
+  konsumsi ke WIP bibit, jurnal output `PRODUCTION_BIBIT` (debit Persediaan
+  Bahan, kredit WIP Bibit), dan write-off ke `6180 Beban write-off / kerugian
+  produksi` (debit beban, kredit WIP Bibit). Mutasi stok dan snapshot harga
+  memakai jenis `PRODUCTION_IN`; migrasi terkait
+  `finance/0003_alter_accountmapping_key_and_more.py`,
+  `inventory/0006_alter_materialmovement_kind.py`,
+  `inventory/0007_add_botol_unit.py`, dan
+  `pricing/migrations/0003_alter_pricesnapshot_event_type.py`.
+- Pengelolaan jenis jamur dipindahkan ke **Settings → Pengaturan Usaha**
+  (`/settings/business/`, hanya Owner/Admin) dengan route lama
+  `/produksi/jenis-jamur/...` diarahkan ulang. Satuan baku bertambah `Botol`
+  (menjadi sembilan satuan); impor, ekspor, dan form material ikut mengenalnya.
+- Daftar Persediaan Bahan menampilkan kolom Varietas dan Jenis Bibit, filter
+  `jenis_bibit`, serta kartu ringkasan stok bibit per varietas × filial.
+  Peringatan tampil di halaman Persediaan Bahan, Produksi Bibit, dan Inokulasi
+  bila jenis jamur belum diatur atau stok F2 masih nol.
+- Inokulasi Baglog hanya menerima material Bibit F2 dari varietas yang sama;
+  F0/F1 dan F2 varietas lain ditolak. Fitur baru `production-bibit` masuk
+  katalog `seed_catalog` (paket Pro/Premium), menu terpisah, dan modul tabs.
+- Audit trail memantau model app `production` sehingga perubahan status dan
+  pembatalan `BibitBatch` tercatat otomatis lewat sinyal audit yang sudah ada.
+- Tes layanan/view Produksi Bibit, Pengaturan Usaha, tampilan bibit di
+  Persediaan Bahan, backfill migrasi, serta tes regresi terkait. Katalog bibit,
+  peringatan, dan pengaturan usaha memakai `data-open-on-load`, `form-grid`,
+  dan komponen UI yang ada. `STATIC_VERSION` dinaikkan ke `0.1.15`.
 
 ## Tahap berikutnya
 

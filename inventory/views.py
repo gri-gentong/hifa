@@ -110,7 +110,7 @@ def _paginate(queryset, request, *, page_size=12, parameter="page"):
 def _filtered_materials(request):
     items = (
         Material.objects.filter(tenant=request.tenant)
-        .select_related("unit", "balance")
+        .select_related("unit", "balance", "bibit_product__variety")
         .order_by("name", "id")
     )
     search = (request.GET.get("q") or "").strip()
@@ -133,7 +133,39 @@ def _filtered_materials(request):
         items = items.filter(production_phase=phase_filter)
     else:
         phase_filter = ""
-    return items, search, stock_filter, usage_filter, phase_filter
+    bibit_filter = request.GET.get("jenis_bibit", "")
+    if bibit_filter not in ("F0", "F1", "F2"):
+        bibit_filter = ""
+    else:
+        items = items.filter(bibit_product__filial=bibit_filter)
+    return items, search, stock_filter, usage_filter, phase_filter, bibit_filter
+
+
+def _bibit_summary(tenant):
+    from production.models import BibitProduct
+
+    cards = []
+    products = (
+        BibitProduct.objects.filter(
+            tenant=tenant,
+            is_active=True,
+            variety__tenant=tenant,
+            variety__is_active=True,
+        )
+        .select_related("variety", "material__unit", "material__balance")
+        .order_by("variety__name", "filial", "id")
+    )
+    for product in products:
+        cards.append(
+            {
+                "product": product,
+                "variety": product.variety,
+                "filial": product.filial,
+                "material": product.material,
+                "stock": product.material.current_stock,
+            }
+        )
+    return cards
 
 
 def _xlsx_response(content, filename):
@@ -145,8 +177,22 @@ def _xlsx_response(content, filename):
 @inventory_required
 def material_list(request):
     tenant = request.tenant
-    items, search, stock_filter, usage_filter, phase_filter = _filtered_materials(request)
+    (
+        items,
+        search,
+        stock_filter,
+        usage_filter,
+        phase_filter,
+        bibit_filter,
+    ) = _filtered_materials(request)
     page_obj = _paginate(items, request)
+    for item in page_obj.object_list:
+        try:
+            product = item.bibit_product
+        except Exception:
+            product = None
+        item.bibit_variety = product.variety.name if product else ""
+        item.bibit_filial = product.filial if product else ""
     export_params = {}
     if search:
         export_params["q"] = search
@@ -156,6 +202,8 @@ def material_list(request):
         export_params["penggunaan"] = usage_filter
     if phase_filter:
         export_params["fase"] = phase_filter
+    if bibit_filter:
+        export_params["jenis_bibit"] = bibit_filter
     export_query = f"?{urlencode(export_params)}" if export_params else ""
 
     movements = (
@@ -172,6 +220,8 @@ def material_list(request):
         movements = movements.filter(material__name__icontains=search)
     movement_page_obj = _paginate(movements, request, page_size=10, parameter="movement_page")
 
+    from production.services import bibit_inoculation_warnings
+
     return render(
         request,
         "inventory/materials.html",
@@ -185,6 +235,10 @@ def material_list(request):
             "stock_filter": stock_filter,
             "usage_filter": usage_filter,
             "phase_filter": phase_filter,
+            "bibit_filter": bibit_filter,
+            "bibit_filial_choices": (("F0", "F0"), ("F1", "F1"), ("F2", "F2")),
+            "bibit_summary": _bibit_summary(tenant),
+            "bibit_warnings": bibit_inoculation_warnings(tenant),
             "usage_choices": Material.Usage.choices,
             "phase_choices": Material.ProductionPhase.choices,
             "export_query": export_query,
@@ -392,7 +446,7 @@ def material_price_correction(request, material_id):
 
 @inventory_required
 def material_export(request):
-    items, _search, _stock, _usage, _phase = _filtered_materials(request)
+    items, _search, _stock, _usage, _phase, _bibit_filter = _filtered_materials(request)
     filename = f"persediaan-bahan-{timezone.localdate():%Y%m%d}.xlsx"
     return _xlsx_response(make_export_workbook(items), filename)
 

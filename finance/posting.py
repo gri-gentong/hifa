@@ -230,9 +230,10 @@ def post_material_consumption(
     date_value,
     total,
     note="",
+    wip_key="WIP_BAGLOG",
     user=None,
 ):
-    """Catat pemakaian bahan ke WIP baglog dan kurangi persediaan."""
+    """Catat pemakaian bahan ke WIP (default baglog) dan kurangi persediaan."""
     try:
         if not _ledger_gate(tenant, user):
             return None
@@ -240,15 +241,16 @@ def post_material_consumption(
         if amount <= 0:
             return None
         date_value, recognized_note = _ledger_date_with_note(tenant, date_value)
-        wip = mapping_account(tenant, "WIP_BAGLOG", date_value)
+        wip = mapping_account(tenant, wip_key or "WIP_BAGLOG", date_value)
         inventory = mapping_account(tenant, "RAW_MATERIAL_INVENTORY", date_value)
+        wip_label = "WIP bibit" if (wip_key or "") == "WIP_BIBIT" else "WIP baglog"
         description = ((note or f"Pemakaian bahan #{movement_id}") + recognized_note)[:255]
         return create_journal(
             tenant=tenant,
             date_value=date_value,
             description=description,
             lines=[
-                {"account": wip, "debit": amount, "memo": "WIP baglog"},
+                {"account": wip, "debit": amount, "memo": wip_label},
                 {"account": inventory, "credit": amount, "memo": "Persediaan bahan"},
             ],
             entry_type=JournalEntry.EntryType.MATERIAL_USAGE,
@@ -261,6 +263,102 @@ def post_material_consumption(
         )
     except (ValidationError, ValueError) as error:
         raise ValueError(f"Jurnal pemakaian bahan gagal dibuat: {_error_text(error)}") from error
+
+
+def post_material_production_in(
+    *,
+    tenant,
+    movement_id,
+    material_name,
+    date_value,
+    total,
+    note="",
+    wip_key="WIP_BIBIT",
+    user=None,
+):
+    """Catat hasil produksi: persediaan bertambah, WIP produksi berkurang."""
+    try:
+        if not _ledger_gate(tenant, user):
+            return None
+        amount = _money(total)
+        if amount <= 0:
+            return None
+        date_value, recognized_note = _ledger_date_with_note(tenant, date_value)
+        inventory = mapping_account(tenant, "RAW_MATERIAL_INVENTORY", date_value)
+        wip = mapping_account(tenant, wip_key or "WIP_BIBIT", date_value)
+        wip_label = "WIP bibit" if (wip_key or "WIP_BIBIT") == "WIP_BIBIT" else "WIP baglog"
+        description = (
+            f"Hasil produksi {material_name}{recognized_note}"
+            if not note
+            else f"Hasil produksi {material_name}{recognized_note} — {note}"
+        )[:255]
+        return create_journal(
+            tenant=tenant,
+            date_value=date_value,
+            description=description,
+            lines=[
+                {"account": inventory, "debit": amount, "memo": "Persediaan bahan"},
+                {"account": wip, "credit": amount, "memo": wip_label},
+            ],
+            entry_type=JournalEntry.EntryType.PRODUCTION_BIBIT,
+            source_module="inventory",
+            source_type="material_production_in",
+            source_id=str(movement_id),
+            source_key=f"material_production_in:{movement_id}",
+            user=user,
+            status=_journal_status(tenant, user),
+        )
+    except (ValidationError, ValueError) as error:
+        raise ValueError(f"Jurnal hasil produksi gagal dibuat: {_error_text(error)}") from error
+
+
+def post_bibit_write_off(
+    *,
+    tenant,
+    batch_id,
+    batch_number,
+    date_value,
+    total,
+    reason="",
+    source_type="bibit_batch_writeoff",
+    user=None,
+):
+    """Catat kerugian produksi bibit: beban write-off, kurangi WIP bibit."""
+    try:
+        if not _ledger_gate(tenant, user):
+            return None
+        amount = _money(total)
+        if amount <= 0:
+            return None
+        date_value, recognized_note = _ledger_date_with_note(tenant, date_value)
+        expense = mapping_account(tenant, "WRITE_OFF_EXPENSE", date_value)
+        wip = mapping_account(tenant, "WIP_BIBIT", date_value)
+        description = f"Write-off Produksi Bibit {batch_number}{recognized_note}"[:255]
+        if reason:
+            description = f"{description} — {reason}"[:255]
+        prefix = "bibit_batch_writeoff" if source_type == "bibit_batch_writeoff" else "bibit_batch_cancel"
+        return create_journal(
+            tenant=tenant,
+            date_value=date_value,
+            description=description,
+            lines=[
+                {
+                    "account": expense,
+                    "debit": amount,
+                    "memo": "Beban write-off / kerugian produksi",
+                },
+                {"account": wip, "credit": amount, "memo": "WIP bibit"},
+            ],
+            entry_type=JournalEntry.EntryType.EXPENSE,
+            source_module="production",
+            source_type=source_type,
+            source_id=str(batch_id),
+            source_key=f"{prefix}:{batch_id}",
+            user=user,
+            status=_journal_status(tenant, user),
+        )
+    except (ValidationError, ValueError) as error:
+        raise ValueError(f"Jurnal write-off produksi bibit gagal dibuat: {_error_text(error)}") from error
 
 
 def post_material_adjustment_in(

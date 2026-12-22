@@ -1,0 +1,21 @@
+<div class="rounded-xl border border-line p-3" data-repeater-row>
+  {% if line_form.non_field_errors %}<p class="form-alert mb-2" role="alert">{{ line_form.non_field_errors|join:', ' }}</p>{% endif %}
+  <div class="form-row">
+    <div class="relative">
+      <label for="{{ line_form.phase.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ line_form.phase.label }}</label>
+      {{ line_form.phase }}
+      {% if line_form.phase.errors %}<div class="field-error-tooltip" role="alert">{% for error in line_form.phase.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+    </div>
+    <div class="relative">
+      <label for="{{ line_form.material.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ line_form.material.label }}</label>
+      {{ line_form.material }}
+      {% if line_form.material.errors %}<div class="field-error-tooltip" role="alert">{% for error in line_form.material.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+    </div>
+    <div class="relative">
+      <label for="{{ line_form.quantity.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ line_form.quantity.label }}</label>
+      {{ line_form.quantity }}
+      {% if line_form.quantity.errors %}<div class="field-error-tooltip" role="alert">{% for error in line_form.quantity.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+    </div>
+    <button type="button" class="btn-secondary btn-sm form-row__action" data-remove-line>Hapus</button>
+  </div>
+</div>

@@ -8,6 +8,7 @@ from finance.models import Account, JournalLine
 from inventory.models import Material, MaterialBalance, MaterialMovement
 from inventory.services import ensure_default_units, post_material_movement
 from production.models import (
+    BibitProduct,
     InoculationRun,
     MixingBatch,
     MixingRecipeVersion,
@@ -143,13 +144,12 @@ def test_alur_produksi_lengkap_mengonsumsi_stok_dan_mencatat_jurnal_wip(tenant, 
         usage=Material.Usage.BAGLOG,
         kind=Material.Kind.ENERGY,
     )
-    bibit = _material(
-        tenant,
-        "Bibit F1",
-        production_phase=Material.ProductionPhase.INOCULATION,
-        usage=Material.Usage.BOTH,
-        kind=Material.Kind.OTHER,
+    variety = Variety.objects.create(
+        tenant=tenant, name="Tiram Putih", code="tiram-putih", incubation_days=30
     )
+    bibit = BibitProduct.objects.get(
+        tenant=tenant, variety=variety, filial=BibitProduct.Filial.F2
+    ).material
     alkohol = _material(
         tenant,
         "Alkohol 70%",
@@ -234,9 +234,6 @@ def test_alur_produksi_lengkap_mengonsumsi_stok_dan_mencatat_jurnal_wip(tenant, 
     assert input_line.good_count == 16
     assert input_line.input_cost == Decimal("45000.0000")
 
-    variety = Variety.objects.create(
-        tenant=tenant, name="Tiram Putih", code="tiram-putih", incubation_days=30
-    )
     inoculation = create_inoculation_run(
         tenant=tenant,
         user=owner,
@@ -489,12 +486,9 @@ def test_validasi_tahap_dan_isolasi_tenant(tenant, owner, other_tenant):
     other_variety = Variety.objects.create(
         tenant=other, name="Tiram Lain", code="tiram-lain"
     )
-    seed = _material(
-        tenant,
-        "Bibit",
-        production_phase=Material.ProductionPhase.INOCULATION,
-        usage=Material.Usage.BOTH,
-    )
+    seed = BibitProduct.objects.get(
+        tenant=tenant, variety=variety, filial=BibitProduct.Filial.F2
+    ).material
     _stock(tenant, owner, seed, "5", "20000")
 
     with pytest.raises(ValueError, match="tidak tersedia"):
@@ -635,15 +629,18 @@ def test_fifo_parsial_reject_proporsional_dan_dua_alokasi(tenant, owner):
         production_phase=Material.ProductionPhase.STERILIZATION,
         kind=Material.Kind.ENERGY,
     )
-    bibit = _material(
-        tenant,
-        "Bibit FIFO",
-        production_phase=Material.ProductionPhase.INOCULATION,
-        usage=Material.Usage.BOTH,
-    )
+    variety_a = Variety.objects.create(tenant=tenant, name="Tiram A", code="tiram-a")
+    variety_b = Variety.objects.create(tenant=tenant, name="Tiram B", code="tiram-b")
+    bibit_a = BibitProduct.objects.get(
+        tenant=tenant, variety=variety_a, filial=BibitProduct.Filial.F2
+    ).material
+    bibit_b = BibitProduct.objects.get(
+        tenant=tenant, variety=variety_b, filial=BibitProduct.Filial.F2
+    ).material
     _stock(tenant, owner, serbuk, "100", "10000")
     _stock(tenant, owner, kayu, "100", "1000")
-    _stock(tenant, owner, bibit, "100", "5000")
+    _stock(tenant, owner, bibit_a, "100", "5000")
+    _stock(tenant, owner, bibit_b, "100", "5000")
     today = timezone.localdate()
 
     first_batch = create_mixing_batch(
@@ -724,8 +721,6 @@ def test_fifo_parsial_reject_proporsional_dan_dua_alokasi(tenant, owner):
         for item in available_logging_queue(tenant)
     ] == [(first_log.pk, 4), (second_log.pk, 4)]
 
-    variety_a = Variety.objects.create(tenant=tenant, name="Tiram A", code="tiram-a")
-    variety_b = Variety.objects.create(tenant=tenant, name="Tiram B", code="tiram-b")
     inoculation = create_inoculation_run(
         tenant=tenant,
         user=owner,
@@ -736,14 +731,14 @@ def test_fifo_parsial_reject_proporsional_dan_dua_alokasi(tenant, owner):
                 "variety_id": variety_a.pk,
                 "baglog_count": 4,
                 "reject_count": 1,
-                "seed_material_id": bibit.pk,
+                "seed_material_id": bibit_a.pk,
                 "seed_quantity": Decimal("2"),
             },
             {
                 "variety_id": variety_b.pk,
                 "baglog_count": 3,
                 "reject_count": 0,
-                "seed_material_id": bibit.pk,
+                "seed_material_id": bibit_b.pk,
                 "seed_quantity": Decimal("2"),
             },
         ],
@@ -760,8 +755,10 @@ def test_fifo_parsial_reject_proporsional_dan_dua_alokasi(tenant, owner):
         (item["run"].pk, item["remaining"])
         for item in available_sterilization_queue(tenant)
     ] == [(partial.pk, 2)]
-    bibit.refresh_from_db()
-    assert bibit.current_stock == Decimal("96")
+    bibit_a.refresh_from_db()
+    bibit_b.refresh_from_db()
+    assert bibit_a.current_stock == Decimal("98")
+    assert bibit_b.current_stock == Decimal("98")
 
 
 def test_resep_mixing_menyimpan_versi_bahan_estimasi_dan_isolasi_tenant(

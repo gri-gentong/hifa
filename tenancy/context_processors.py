@@ -11,6 +11,7 @@ NAV_ROUTE_MAP = {
     "dashboard": "dashboard",
     "stock-material": "material-list",
     "production-baglog": "production-dashboard",
+    "production-bibit": "production-bibit",
     "mixing": "production-mixing",
     "logging": "production-logging",
     "sterilization": "production-sterilization",
@@ -23,6 +24,7 @@ NAV_ROUTE_MAP = {
 NAV_ACTIVE_PREFIXES = {
     "dashboard": ("dashboard",),
     "stock-material": ("material-", "supplier-"),
+    "production-bibit": ("production-bibit",),
     "production-baglog": ("production-",),
     "finance": ("finance-",),
     "audit-trail": ("audit-trail",),

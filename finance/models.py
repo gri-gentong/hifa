@@ -315,6 +315,7 @@ class JournalEntry(models.Model):
         PURCHASE_PAYMENT = "purchase_payment", "Pembayaran pembelian"
         MATERIAL_USAGE = "material_usage", "Pemakaian bahan"
         WIP_TRANSFER = "wip_transfer", "Transfer baglog siap jual"
+        PRODUCTION_BIBIT = "production_bibit", "Produksi bibit"
         HARVEST = "harvest", "Panen jamur segar"
         EXPENSE = "expense", "Beban"
         PAYROLL = "payroll", "Upah"
@@ -515,6 +516,7 @@ MAPPING_RULES = {
     "RAW_MATERIAL_INVENTORY": ({"asset"}, {"current_asset"}),
     "PRODUCTION_EQUIPMENT": ({"asset"}, {"fixed_asset"}),
     "WIP_BAGLOG": ({"asset"}, {"current_asset"}),
+    "WIP_BIBIT": ({"asset"}, {"current_asset"}),
     "FINISHED_BAGLOG": ({"asset"}, {"current_asset"}),
     "WIP_KUMBUNG": ({"asset"}, {"current_asset"}),
     "OVERHEAD_CONTROL": ({"asset"}, {"current_asset"}),
@@ -544,6 +546,7 @@ class AccountMapping(models.Model):
         RAW_MATERIAL_INVENTORY = "RAW_MATERIAL_INVENTORY", "Persediaan bahan baku"
         PRODUCTION_EQUIPMENT = "PRODUCTION_EQUIPMENT", "Mesin dan peralatan produksi"
         WIP_BAGLOG = "WIP_BAGLOG", "WIP baglog"
+        WIP_BIBIT = "WIP_BIBIT", "WIP bibit"
         FINISHED_BAGLOG = "FINISHED_BAGLOG", "Persediaan baglog siap jual"
         WIP_KUMBUNG = "WIP_KUMBUNG", "WIP kumbung"
         OVERHEAD_CONTROL = "OVERHEAD_CONTROL", "Kendali overhead produksi"
@@ -553,7 +556,7 @@ class AccountMapping(models.Model):
         COGS_BAGLOG = "COGS_BAGLOG", "HPP baglog"
         SALES_REVENUE_MUSHROOM = "SALES_REVENUE_MUSHROOM", "Penjualan jamur segar"
         COGS_MUSHROOM = "COGS_MUSHROOM", "HPP jamur segar"
-        WRITE_OFF_EXPENSE = "WRITE_OFF_EXPENSE", "Beban write-off"
+        WRITE_OFF_EXPENSE = "WRITE_OFF_EXPENSE", "Beban write-off / kerugian produksi"
         PAYROLL_EXPENSE = "PAYROLL_EXPENSE", "Beban tenaga kerja produksi"
         PAYROLL_PAYABLE = "PAYROLL_PAYABLE", "Utang upah"
         DEPRECIATION_EXPENSE = "DEPRECIATION_EXPENSE", "Beban penyusutan"

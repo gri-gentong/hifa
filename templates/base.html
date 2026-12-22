@@ -36,7 +36,7 @@
         {% if item.children %}
           <div class="nav-group" x-data="{open: false}">
             <button type="button" class="nav-link w-full text-left" @click="open=!open" :aria-expanded="open">
-              <span class="nav-icon">{% if item.feature.code == 'production-baglog' %}{% include 'tenancy/partials/icon.html' with name='mushroom' %}{% else %}{% include 'tenancy/partials/icon.html' with name='boxes' %}{% endif %}</span>
+              <span class="nav-icon">{% if item.feature.code == 'production-baglog' or item.feature.code == 'production-bibit' %}{% include 'tenancy/partials/icon.html' with name='mushroom' %}{% else %}{% include 'tenancy/partials/icon.html' with name='boxes' %}{% endif %}</span>
               <span class="sidebar-label flex-1">{{ item.feature.name }}</span>
               <span class="nav-chevron" :class="open ? 'rotate-180' : ''">{% include 'tenancy/partials/icon.html' with name='chevron-down' size='h-4 w-4' %}</span>
             </button>
@@ -50,7 +50,7 @@
           </div>
         {% elif item.url_name %}
           <a href="{% url item.url_name %}" class="nav-link {% if active_feature_code == item.feature.code %}nav-active{% endif %}" {% if active_feature_code == item.feature.code %}aria-current="page"{% endif %}>
-            <span class="nav-icon">{% if item.feature.code == 'dashboard' %}{% include 'tenancy/partials/icon.html' with name='home' %}{% elif item.feature.code == 'stock-material' %}{% include 'tenancy/partials/icon.html' with name='boxes' %}{% elif item.feature.code == 'finance' %}{% include 'tenancy/partials/icon.html' with name='coins' %}{% elif item.feature.code == 'audit-trail' %}{% include 'tenancy/partials/icon.html' with name='receipt' %}{% else %}{% include 'tenancy/partials/icon.html' with name='sparkles' %}{% endif %}</span>
+            <span class="nav-icon">{% if item.feature.code == 'dashboard' %}{% include 'tenancy/partials/icon.html' with name='home' %}{% elif item.feature.code == 'stock-material' %}{% include 'tenancy/partials/icon.html' with name='boxes' %}{% elif item.feature.code == 'finance' %}{% include 'tenancy/partials/icon.html' with name='coins' %}{% elif item.feature.code == 'production-bibit' %}{% include 'tenancy/partials/icon.html' with name='mushroom' %}{% elif item.feature.code == 'audit-trail' %}{% include 'tenancy/partials/icon.html' with name='receipt' %}{% else %}{% include 'tenancy/partials/icon.html' with name='sparkles' %}{% endif %}</span>
             <span class="sidebar-label">{{ item.feature.name }}</span>
           </a>
         {% endif %}
@@ -58,6 +58,10 @@
       <div class="my-4 border-t border-line"></div>
       <div class="sidebar-label px-2 pb-2 text-[10px] font-bold uppercase tracking-[.18em] text-fg-subtle">Pengaturan</div>
       {% if tenant %}
+        <a href="{% url 'business-settings' %}" class="nav-link {% if request.resolver_match.url_name == 'business-settings' or request.resolver_match.url_name == 'business-variety-create' or request.resolver_match.url_name == 'business-variety-edit' %}nav-active{% endif %}">
+          <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name='settings' %}</span>
+          <span class="sidebar-label">Pengaturan Usaha</span>
+        </a>
         <a href="{% url 'member-list' %}" class="nav-link {% if request.resolver_match.url_name == 'member-list' or request.resolver_match.url_name == 'member-create' %}nav-active{% endif %}">
           <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name='users' %}</span>
           <span class="sidebar-label">Pengguna</span>
@@ -135,9 +139,9 @@
               <span x-text="dark ? 'Mode terang' : 'Mode gelap'">Mode gelap</span>
             </button>
             {% if tenant %}
-              <a href="{% url 'member-list' %}" class="menu-item">
+              <a href="{% url 'business-settings' %}" class="menu-item">
                 <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='settings' size='h-4 w-4' %}</span>
-                <span>Pengaturan</span>
+                <span>Pengaturan Usaha</span>
               </a>
             {% endif %}
             <a href="{% url 'password-change' %}" class="menu-item">

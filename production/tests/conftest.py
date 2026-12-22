@@ -12,6 +12,7 @@ PRODUCTION_FEATURES = (
     "logging",
     "sterilization",
     "inoculation",
+    "production-bibit",
 )
 
 
@@ -36,6 +37,9 @@ def features():
     settings = Feature.objects.create(
         code="settings", name="Pengaturan", is_core=True, sort_order=90
     )
+    bibit = Feature.objects.create(
+        code="production-bibit", name="Produksi Bibit", sort_order=38
+    )
     finance = Feature.objects.create(code="finance", name="Keuangan", sort_order=45)
     result = {
         "dashboard": dashboard,
@@ -43,6 +47,7 @@ def features():
         "production-baglog": production,
         "settings": settings,
         "finance": finance,
+        "production-bibit": bibit,
     }
     for order, code in enumerate(("mixing", "logging", "sterilization", "inoculation"), start=31):
         result[code] = Feature.objects.create(

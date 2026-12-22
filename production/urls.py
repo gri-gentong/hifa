@@ -1,4 +1,5 @@
 from django.urls import path
+from django.views.generic import RedirectView
 
 from . import views
 
@@ -34,15 +35,47 @@ urlpatterns = [
         views.inoculation_create,
         name="production-inoculation-create",
     ),
-    path("jenis-jamur/", views.variety_list, name="production-variety-list"),
+    path("bibit/", views.production_bibit_list, name="production-bibit"),
+    path(
+        "bibit/baru/",
+        views.production_bibit_create,
+        name="production-bibit-create",
+    ),
+    path(
+        "bibit/<int:batch_id>/ubah/",
+        views.production_bibit_edit,
+        name="production-bibit-edit",
+    ),
+    path(
+        "bibit/<int:batch_id>/hapus/",
+        views.production_bibit_delete,
+        name="production-bibit-delete",
+    ),
+    path(
+        "bibit/<int:batch_id>/mulai/",
+        views.production_bibit_start,
+        name="production-bibit-start",
+    ),
+    path(
+        "bibit/<int:batch_id>/selesai/",
+        views.production_bibit_complete,
+        name="production-bibit-complete",
+    ),
+    path(
+        "bibit/<int:batch_id>/batal/",
+        views.production_bibit_cancel,
+        name="production-bibit-cancel",
+    ),
+    path(
+        "jenis-jamur/",
+        RedirectView.as_view(pattern_name="business-settings", permanent=False),
+    ),
     path(
         "jenis-jamur/baru/",
-        views.variety_create,
-        name="production-variety-create",
+        RedirectView.as_view(pattern_name="business-variety-create", permanent=False),
     ),
     path(
         "jenis-jamur/<int:variety_id>/ubah/",
-        views.variety_edit,
-        name="production-variety-edit",
+        RedirectView.as_view(pattern_name="business-variety-edit", permanent=False),
     ),
 ]

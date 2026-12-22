@@ -19,11 +19,12 @@ EXPECTED_UNIT_LABELS = [
     "Paket",
     "Tabung",
     "Meter",
+    "Botol",
 ]
-EXPECTED_UNIT_CODES = ["kg", "pcs", "pack", "liter", "sak", "paket", "tabung", "meter"]
+EXPECTED_UNIT_CODES = ["kg", "pcs", "pack", "liter", "sak", "paket", "tabung", "meter", "botol"]
 
 
-def test_tenant_baru_otomatis_mendapat_delapan_satuan_baku():
+def test_tenant_baru_otomatis_mendapat_sembilan_satuan_baku():
     first = Tenant.objects.create(
         name="Tenant Satu", slug="tenant-satu", status=Tenant.Status.ACTIVE
     )
@@ -96,7 +97,7 @@ def test_migrasi_dan_sinyal_post_migrate_menyiapkan_satuan_tenant_lama(tenant):
     ]
 
 
-def test_form_material_hanya_menawarkan_delapan_satuan_dan_isolasi_tenant(
+def test_form_material_hanya_menawarkan_sembilan_satuan_dan_isolasi_tenant(
     client, tenant, owner
 ):
     client.force_login(owner)
