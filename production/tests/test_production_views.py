@@ -126,6 +126,26 @@ def test_dashboard_dan_modul_tabs_produksi(client, tenant, owner):
     assert "Produksi baglog" in html
 
 
+def test_sidebar_produksi_baglog_tanpa_submenu_tahap(client, tenant, owner):
+    client.force_login(owner)
+    response = client.get(reverse("production-dashboard"))
+    assert response.status_code == 200
+    sidebar = (
+        response.content.decode()
+        .split('<aside id="app-sidebar"', 1)[1]
+        .split("</aside>", 1)[0]
+    )
+    assert f'href="{reverse("production-dashboard")}"' in sidebar
+    assert 'class="nav-group"' not in sidebar
+    for url_name in (
+        "production-mixing",
+        "production-logging",
+        "production-sterilization",
+        "production-inoculation",
+    ):
+        assert f'href="{reverse(url_name)}"' not in sidebar
+
+
 def test_alur_lengkap_lewat_view_dan_modal_gagal_terbuka_kembali(client, tenant, owner):
     client.force_login(owner)
     items = _production_materials(tenant, owner)

@@ -12,10 +12,6 @@ NAV_ROUTE_MAP = {
     "stock-material": "material-list",
     "production-baglog": "production-dashboard",
     "production-bibit": "production-bibit",
-    "mixing": "production-mixing",
-    "logging": "production-logging",
-    "sterilization": "production-sterilization",
-    "inoculation": "production-inoculation",
     "finance": "finance-dashboard",
     "audit-trail": "audit-trail",
 }
