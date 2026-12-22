@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 
 import pytest
@@ -66,6 +67,20 @@ def test_halaman_inventori_dan_modal(client, tenant, owner):
     assert "Catat pembelian" in html
     assert "data-line-repeater" in html
     assert "data-next-index" in html
+
+
+def test_tombol_tambah_baris_pembelian_di_bawah_kiri_modal(client, tenant, owner):
+    client.force_login(owner)
+    response = client.get(reverse("material-purchases"))
+    assert response.status_code == 200
+    html = response.content.decode()
+    repeater = html.split("data-line-repeater", 1)[1]
+    assert repeater.find("data-add-line") > repeater.find("data-repeater-rows")
+    assert re.search(
+        r'<div class="[^"]*\bjustify-start\b[^"]*"[^>]*>\s*'
+        r"<button\b[^>]*\bdata-add-line\b",
+        repeater,
+    )
 
 
 def test_filter_penggunaan_dan_fase_produksi_di_daftar_material(client, tenant, owner):

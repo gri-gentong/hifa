@@ -127,6 +127,35 @@ def test_dashboard_dan_modul_tabs_produksi(client, tenant, owner):
     assert "Produksi baglog" in html
 
 
+def _assert_add_line_buttons_at_bottom_left(html):
+    blocks = html.split("data-line-repeater")[1:]
+    assert blocks
+    for block in blocks:
+        rows_at = block.find("data-repeater-rows")
+        add_at = block.find("data-add-line")
+        assert rows_at != -1
+        assert add_at > rows_at
+        assert re.search(
+            r'<div class="[^"]*\bjustify-start\b[^"]*"[^>]*>\s*'
+            r"<button\b[^>]*\bdata-add-line\b",
+            block,
+        )
+
+
+def test_tombol_tambah_baris_repeater_di_bawah_kiri_modal(client, tenant, owner):
+    client.force_login(owner)
+    for url_name in (
+        "production-mixing",
+        "production-logging",
+        "production-sterilization",
+        "production-inoculation",
+        "production-bibit",
+    ):
+        response = client.get(reverse(url_name))
+        assert response.status_code == 200
+        _assert_add_line_buttons_at_bottom_left(response.content.decode())
+
+
 def test_dropdown_bahan_dalam_repeater_ditandai_unik_dan_utilitas_global_dimuat(
     client, tenant, owner
 ):

@@ -153,12 +153,9 @@
         {% include 'tenancy/partials/form_field.html' with field=form.note %}
       </div>
       <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ next_source_index }}">
-        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 class="text-sm font-semibold">Lot Logging dimuat <span class="text-rose-500">*</span></h3>
-            <p class="mt-1 text-[11px] text-fg-muted">Pilih lot yang tersedia. Jumlah dimuat tidak boleh melebihi sisa lot.</p>
-          </div>
-          <button type="button" class="btn-secondary btn-sm" data-add-line>{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah lot</button>
+        <div class="mb-2">
+          <h3 class="text-sm font-semibold">Lot Logging dimuat <span class="text-rose-500">*</span></h3>
+          <p class="mt-1 text-[11px] text-fg-muted">Pilih lot yang tersedia. Jumlah dimuat tidak boleh melebihi sisa lot.</p>
         </div>
         <div class="space-y-3" data-repeater-rows>
           {% for source_form in source_forms %}
@@ -168,6 +165,7 @@
         <template data-line-template>
           {% include 'production/partials/source_row.html' with source_form=source_form_template %}
         </template>
+        {% include 'tenancy/partials/repeater_add_button.html' with label='lot' %}
       </div>
       {% include 'production/partials/material_lines.html' %}
     </div>

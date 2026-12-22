@@ -1,10 +1,7 @@
 <div class="mt-5" data-line-repeater data-max-lines="{{ recipe_max_lines }}" data-next-index="{{ recipe_next_line_index }}">
-  <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-    <div>
-      <h3 class="text-sm font-semibold">Bahan Resep <span class="text-rose-500">*</span></h3>
-      <p class="mt-1 text-[11px] text-fg-muted">Hanya bahan aktif tenant dengan penggunaan Baglog/Keduanya dan fase Mixing atau Semua Fase. Isi takaran untuk jumlah baglog standar.</p>
-    </div>
-    <button type="button" class="btn-secondary btn-sm" data-add-line>{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah bahan</button>
+  <div class="mb-2">
+    <h3 class="text-sm font-semibold">Bahan Resep <span class="text-rose-500">*</span></h3>
+    <p class="mt-1 text-[11px] text-fg-muted">Hanya bahan aktif tenant dengan penggunaan Baglog/Keduanya dan fase Mixing atau Semua Fase. Isi takaran untuk jumlah baglog standar.</p>
   </div>
   <div class="space-y-3" data-repeater-rows>
     {% for line_form in recipe_line_forms %}
@@ -15,4 +12,5 @@
     {% include 'production/partials/material_line_row.html' with line_form=recipe_line_form_template %}
   </template>
   <p class="mt-2 text-[11px] text-fg-muted">Maksimal {{ recipe_max_lines }} baris. Bahan acuan wajib termasuk salah satu bahan resep.</p>
+  {% include 'tenancy/partials/repeater_add_button.html' with label='bahan' %}
 </div>

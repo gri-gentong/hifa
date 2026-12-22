@@ -165,14 +165,14 @@
       {% if form.non_field_errors %}<div class="form-alert mb-4" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
       <div class="form-grid">{% for field in form %}{% include 'tenancy/partials/form_field.html' with field=field %}{% endfor %}</div>
       <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ next_line_index }}">
-        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div><h3 class="text-sm font-semibold">Bahan produksi (opsional)</h3><p class="mt-1 text-[11px] text-fg-muted">Pilih bahan penggunaan Bibit/Keduanya sesuai fasenya. Bibit induk dikonsumsi otomatis.</p></div>
-          <button type="button" class="btn-secondary btn-sm" data-add-line>{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah bahan</button>
+        <div class="mb-2">
+          <h3 class="text-sm font-semibold">Bahan produksi (opsional)</h3><p class="mt-1 text-[11px] text-fg-muted">Pilih bahan penggunaan Bibit/Keduanya sesuai fasenya. Bibit induk dikonsumsi otomatis.</p>
         </div>
         <div class="space-y-3" data-repeater-rows>
           {% for line_form in line_forms %}{% include 'production/partials/bibit_material_row.html' with line_form=line_form %}{% endfor %}
         </div>
         <template data-line-template>{% include 'production/partials/bibit_material_row.html' with line_form=line_form_template %}</template>
+        {% include 'tenancy/partials/repeater_add_button.html' with label='bahan' %}
       </div>
     </div>
     <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Simpan draft</button></div>
@@ -191,14 +191,14 @@
       <div class="form-grid">{% for field in edit_form %}{% include 'tenancy/partials/form_field.html' with field=field %}{% endfor %}</div>
       {% if edit_batch.status == 'draft' %}
       <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ edit_next_line_index }}">
-        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div class="mb-2">
           <h3 class="text-sm font-semibold">Bahan produksi</h3>
-          <button type="button" class="btn-secondary btn-sm" data-add-line>{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah bahan</button>
         </div>
         <div class="space-y-3" data-repeater-rows>
           {% for line_form in edit_line_forms %}{% include 'production/partials/bibit_material_row.html' with line_form=line_form %}{% endfor %}
         </div>
         <template data-line-template>{% include 'production/partials/bibit_material_row.html' with line_form=edit_line_form_template %}</template>
+        {% include 'tenancy/partials/repeater_add_button.html' with label='bahan' %}
       </div>
       {% endif %}
     </div>

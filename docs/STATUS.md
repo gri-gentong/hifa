@@ -346,10 +346,13 @@ Yang ditambahkan pada modul Produksi Bibit dan Pengaturan Usaha:
   pilihan diubah. Dipakai pada modal resep dan fase produksi, lot sumber,
   alokasi jenis jamur, serta bahan Produksi Bibit, dengan tes Node
   `npm run test:js`.
+- Tombol tambah baris semua repeater modal (pembelian, resep/fase baglog,
+  produksi bibit, lot/alokasi inokulasi) dipindahkan ke bawah kiri daftar baris
+  melalui partial bersama `tenancy/partials/repeater_add_button.html`.
 - Tes layanan/view Produksi Bibit, Pengaturan Usaha, tampilan bibit di
   Persediaan Bahan, backfill migrasi, serta tes regresi terkait. Katalog bibit,
   peringatan, dan pengaturan usaha memakai `data-open-on-load`, `form-grid`,
-  dan komponen UI yang ada. `STATIC_VERSION` dinaikkan ke `0.1.16`.
+  dan komponen UI yang ada. `STATIC_VERSION` dinaikkan ke `0.1.17`.
 
 ## Tahap berikutnya
 

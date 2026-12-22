@@ -150,12 +150,9 @@
         {% include 'tenancy/partials/form_field.html' with field=purchase_form.note %}
       </div>
       <div class="mt-5" data-line-repeater data-max-lines="{{ max_purchase_lines }}" data-next-index="{{ next_line_index }}">
-        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 class="text-sm font-semibold">Bahan yang dibeli <span class="text-rose-500">*</span></h3>
-            <p class="mt-1 text-[11px] text-fg-muted">Masukkan jumlah sesuai satuan stok material. Harga aktual sebelum alokasi biaya tambahan.</p>
-          </div>
-          <button type="button" class="btn-secondary btn-sm" data-add-line>{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah baris</button>
+        <div class="mb-2">
+          <h3 class="text-sm font-semibold">Bahan yang dibeli <span class="text-rose-500">*</span></h3>
+          <p class="mt-1 text-[11px] text-fg-muted">Masukkan jumlah sesuai satuan stok material. Harga aktual sebelum alokasi biaya tambahan.</p>
         </div>
         <div class="space-y-3" data-repeater-rows>
           {% for line_form in purchase_line_forms %}
@@ -190,6 +187,7 @@
           </div>
         </template>
         <p class="mt-2 text-[11px] text-fg-muted">Maksimal {{ max_purchase_lines }} baris. Nomor referensi dibuat otomatis saat draft disimpan.</p>
+        {% include 'tenancy/partials/repeater_add_button.html' with label='baris' %}
       </div>
     </div>
     <div class="mp-form-dialog__footer" data-modal-footer>

@@ -31,6 +31,9 @@ Urutan elemen dari atas ke bawah:
   tombol sekunder tetap membungkus baris (`flex-wrap`) tanpa overflow.
 - Tombol aksi di dalam tabel atau modal memakai `.btn-sm` agar kepadatan visual
   konsisten.
+- Tombol tambah baris (`data-add-line`) pada repeater modal diletakkan di bawah
+  kiri daftar baris memakai partial `tenancy/partials/repeater_add_button.html`
+  agar tetap dekat saat baris menumpuk.
 - Aksi destruktif seperti `Hapus draft` hanya muncul di `.danger-zone` halaman
   detail dan tetap membuka modal konfirmasi.
 
@@ -74,7 +77,7 @@ Tab aktif ditandai `aria-current="page"` dan kelas `.module-tabs__link--active`.
   `.module-tabs`, `.filter-panel`, `.danger-zone`, `.empty-state`, `.btn-sm`).
 - Partial: `tenancy/templates/tenancy/partials/`:
   `page_header.html`, `module_tabs.html`, `report_tabs.html`,
-  `empty_state.html`, `danger_zone.html`.
+  `empty_state.html`, `danger_zone.html`, `repeater_add_button.html`.
 
 ## Pengujian
 
