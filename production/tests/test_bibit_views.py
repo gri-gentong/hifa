@@ -255,6 +255,19 @@ def test_produksi_bibit_terisolasi_tenant_dan_feature(client, tenant, owner, oth
     assert client.post(reverse("production-bibit-start", args=[batch.pk])).status_code == 403
 
 
+def test_navigasi_produksi_bibit_terpisah_dari_tab_produksi_baglog(client, tenant, owner):
+    client.force_login(owner)
+
+    bibit_html = client.get(reverse("production-bibit")).content.decode()
+    assert 'class="module-tabs"' not in bibit_html
+
+    baglog_html = client.get(reverse("production-dashboard")).content.decode()
+    assert 'class="module-tabs"' in baglog_html
+    tabs = baglog_html.split('class="module-tabs"', 1)[1].split("</nav>", 1)[0]
+    assert "Produksi Bibit" not in tabs
+    assert reverse("production-bibit") not in tabs
+
+
 def test_form_inokulasi_hanya_menawarkan_bibit_f2(client, tenant, owner):
     variety = _variety(tenant)
     products = _products(tenant, variety)

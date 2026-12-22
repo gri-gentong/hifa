@@ -22,9 +22,6 @@
   {% if production_features.inoculation %}
     <a href="{% url 'production-inoculation' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'production-inoculation' or request.resolver_match.url_name == 'production-inoculation-create' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'production-inoculation' or request.resolver_match.url_name == 'production-inoculation-create' %} aria-current="page"{% endif %}>Inokulasi</a>
   {% endif %}
-  {% if production_features.bibit %}
-    <a href="{% url 'production-bibit' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'production-bibit' or request.resolver_match.url_name == 'production-bibit-create' or request.resolver_match.url_name == 'production-bibit-edit' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'production-bibit' or request.resolver_match.url_name == 'production-bibit-create' or request.resolver_match.url_name == 'production-bibit-edit' %} aria-current="page"{% endif %}>Produksi Bibit</a>
-  {% endif %}
 </nav>
 {% elif module == 'finance' %}
 <nav class="module-tabs" aria-label="Navigasi modul keuangan">

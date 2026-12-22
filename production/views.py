@@ -198,10 +198,7 @@ def _enabled_stage_features(tenant):
 
 def _base_context(request):
     return {
-        "production_features": {
-            **_enabled_stage_features(request.tenant),
-            "bibit": feature_enabled(request.tenant, "production-bibit"),
-        },
+        "production_features": _enabled_stage_features(request.tenant),
         "can_manage": is_tenant_manager(request.user, request.tenant),
     }
 
