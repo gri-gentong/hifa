@@ -1,0 +1,34 @@
+{% load number_format %}
+<dialog id="material-detail-{{ item.id }}" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="material-detail-title-{{ item.id }}">
+  <div class="mp-form-dialog__body">
+    <div class="mp-form-dialog__header" data-modal-header>
+      <div>
+        <h2 id="material-detail-title-{{ item.id }}" class="text-lg font-bold">{{ item.name }}</h2>
+        <p class="mt-1 text-sm text-fg-muted">Rincian material persediaan.</p>
+      </div>
+      <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+    </div>
+    <div class="mp-form-dialog__scroll-body">
+      <div>
+        {% if item.current_stock <= item.minimum_stock %}
+          <span class="rounded-full bg-warning-soft px-2.5 py-1 text-[10px] font-semibold text-warning">Restock</span>
+        {% else %}
+          <span class="rounded-full bg-success-soft px-2.5 py-1 text-[10px] font-semibold text-success">Tersedia</span>
+        {% endif %}
+      </div>
+      <dl class="mt-4 grid gap-3 sm:grid-cols-2">
+        <div><dt class="text-[11px] font-semibold text-fg-subtle">Varietas</dt><dd class="mt-1 text-sm">{{ item.bibit_variety|default:'—' }}</dd></div>
+        <div><dt class="text-[11px] font-semibold text-fg-subtle">Jenis Bibit</dt><dd class="mt-1 text-sm">{% if item.bibit_filial %}<span class="rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-fg-muted">{{ item.bibit_filial }}</span>{% else %}—{% endif %}</dd></div>
+        <div><dt class="text-[11px] font-semibold text-fg-subtle">Kategori</dt><dd class="mt-1 text-sm">{{ item.get_kind_display }}</dd></div>
+        <div><dt class="text-[11px] font-semibold text-fg-subtle">Penggunaan</dt><dd class="mt-1 text-sm">{{ item.get_usage_display }}</dd></div>
+        <div><dt class="text-[11px] font-semibold text-fg-subtle">Fase produksi</dt><dd class="mt-1 text-sm">{{ item.get_production_phase_display }}</dd></div>
+        <div><dt class="text-[11px] font-semibold text-fg-subtle">Stok tersedia</dt><dd class="mt-1 text-sm font-semibold">{{ item.current_stock|angka_ringkas }} {{ item.unit.name }}</dd></div>
+        <div><dt class="text-[11px] font-semibold text-fg-subtle">Stok minimum</dt><dd class="mt-1 text-sm">{{ item.minimum_stock|angka_ringkas }} {{ item.unit.name }}</dd></div>
+        <div><dt class="text-[11px] font-semibold text-fg-subtle">Harga per unit</dt><dd class="mt-1 text-sm">{{ item.unit_price|rupiah }}</dd></div>
+      </dl>
+    </div>
+    <div class="mp-form-dialog__footer" data-modal-footer>
+      <button type="button" class="btn-secondary" data-modal-close>Tutup</button>
+    </div>
+  </div>
+</dialog>

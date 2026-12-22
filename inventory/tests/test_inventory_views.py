@@ -345,3 +345,79 @@ def test_isolasi_tenant_lewat_view(client, tenant, owner, make_member, plan):
     )
     assert response.status_code == 302
     assert MaterialPurchase.objects.filter(pk=purchase.pk).exists()
+
+
+def test_tabel_material_ringkas_dan_modal_detail_memuat_semua_informasi(
+    client, tenant, owner
+):
+    client.force_login(owner)
+    material = _material(
+        tenant,
+        name="Serbuk Kayu",
+        usage=Material.Usage.BAGLOG,
+        production_phase=Material.ProductionPhase.MIXING,
+    )
+    other = _material(tenant, name="Air")
+
+    response = client.get(reverse("material-list"))
+    html = response.content.decode()
+    section = html.split("Daftar material", 1)[1].split("Riwayat mutasi stok", 1)[0]
+    thead = section.split("<thead>", 1)[1].split("</thead>", 1)[0]
+
+    assert re.findall(r"<th>(.*?)</th>", thead) == [
+        "Material",
+        "Stok",
+        "Kondisi",
+        "Aksi",
+    ]
+    assert f'data-modal-open="material-detail-{material.pk}"' in section
+    assert f'id="material-detail-{material.pk}"' in section
+    assert f'id="material-detail-{other.pk}"' in section
+
+    dialog = section.split(
+        f'<dialog id="material-detail-{material.pk}"', 1
+    )[1].split("</dialog>", 1)[0]
+    other_dialog = section.split(
+        f'<dialog id="material-detail-{other.pk}"', 1
+    )[1].split("</dialog>", 1)[0]
+    assert "Serbuk Kayu" in dialog
+    assert "Serbuk Kayu" not in other_dialog
+    assert "Air" in other_dialog
+    for label in (
+        "Varietas",
+        "Jenis Bibit",
+        "Kategori",
+        "Penggunaan",
+        "Fase produksi",
+        "Stok tersedia",
+        "Stok minimum",
+        "Harga per unit",
+    ):
+        assert label in dialog
+    for value in ("Serbuk Kayu", "Bahan baku", "Baglog", "Mixing", "Kg", "5.000"):
+        assert value in dialog
+    assert "Riwayat harga" in section
+    assert "Edit" in section
+    assert "Koreksi harga" in section
+
+
+def test_tabel_material_kosong_memakai_colspan_ringkas(client, tenant, owner):
+    client.force_login(owner)
+    response = client.get(reverse("material-list"))
+    assert response.status_code == 200
+    assert 'colspan="4"' in response.content.decode()
+
+
+def test_operator_melihat_detail_tanpa_aksi_kelola_material(
+    client, tenant, owner, make_member
+):
+    operator = make_member("operator-detail@hifa", Membership.Role.OPERATOR)
+    material = _material(tenant, name="Bahan Detail")
+    client.force_login(operator)
+    html = client.get(reverse("material-list")).content.decode()
+    section = html.split("Daftar material", 1)[1].split("Riwayat mutasi stok", 1)[0]
+
+    assert f'data-modal-open="material-detail-{material.pk}"' in section
+    assert "Riwayat harga" in section
+    assert reverse("material-edit", args=[material.pk]) not in section
+    assert reverse("material-price-correction", args=[material.pk]) not in section
