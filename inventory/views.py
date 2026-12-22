@@ -142,29 +142,37 @@ def _filtered_materials(request):
 
 
 def _bibit_summary(tenant):
-    from production.models import BibitProduct
+    from production.models import BibitProduct, Variety
 
-    cards = []
-    products = (
-        BibitProduct.objects.filter(
+    varieties = list(
+        Variety.objects.filter(tenant=tenant, is_active=True).order_by("name", "id")
+    )
+    if not varieties:
+        return []
+    products = {
+        (product.variety_id, product.filial): product
+        for product in BibitProduct.objects.filter(
             tenant=tenant,
             is_active=True,
             variety__tenant=tenant,
             variety__is_active=True,
-        )
-        .select_related("variety", "material__unit", "material__balance")
-        .order_by("variety__name", "filial", "id")
-    )
-    for product in products:
-        cards.append(
-            {
-                "product": product,
-                "variety": product.variety,
-                "filial": product.filial,
-                "material": product.material,
-                "stock": product.material.current_stock,
-            }
-        )
+        ).select_related("material__unit", "material__balance")
+    }
+    cards = []
+    for filial in ("F0", "F1", "F2"):
+        items = []
+        for variety in varieties:
+            product = products.get((variety.pk, filial))
+            material = product.material if product else None
+            items.append(
+                {
+                    "variety": variety,
+                    "material": material,
+                    "stock": material.current_stock if material else Decimal("0"),
+                    "unit_name": material.unit.name if material else "Botol",
+                }
+            )
+        cards.append({"filial": filial, "items": items})
     return cards
 
 
