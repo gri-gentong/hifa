@@ -20,7 +20,7 @@ def test_persediaan_menampilkan_peringatan_dan_ringkasan_bibit(client, tenant, o
     assert "Jenis jamur belum diatur" in html
     assert response.context["bibit_summary"] == []
 
-    variety = Variety.objects.create(
+    Variety.objects.create(
         tenant=tenant, name="Tiram Putih", code="tiram-putih"
     )
     response = client.get(reverse("material-list"))
