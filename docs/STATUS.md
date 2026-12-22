@@ -331,10 +331,14 @@ Yang ditambahkan pada modul Produksi Bibit dan Pengaturan Usaha:
   (`/settings/business/`, hanya Owner/Admin) dengan route lama
   `/produksi/jenis-jamur/...` diarahkan ulang. Satuan baku bertambah `Botol`
   (menjadi sembilan satuan); impor, ekspor, dan form material ikut mengenalnya.
-- Daftar Persediaan Bahan menampilkan kolom Varietas dan Jenis Bibit, filter
-  `jenis_bibit`, serta kartu ringkasan stok bibit per varietas × filial.
-  Peringatan tampil di halaman Persediaan Bahan, Produksi Bibit, dan Inokulasi
-  bila jenis jamur belum diatur atau stok F2 masih nol.
+- Daftar Persediaan Bahan memakai tabel ringkas empat kolom (Material, Stok,
+  Kondisi, Aksi) dengan modal detail lengkap untuk varietas, filial, kategori,
+  penggunaan/fase, stok tersedia, stok minimum, dan harga/unit; filter
+  `jenis_bibit` tetap tersedia. Ringkasan bibit berupa tiga kartu F0/F1/F2
+  yang masing-masing memuat semua jenis jamur aktif dari Pengaturan Usaha
+  beserta stoknya (termasuk 0). Peringatan tampil di halaman Persediaan Bahan,
+  Produksi Bibit, dan Inokulasi bila jenis jamur belum diatur atau stok F2
+  masih nol.
 - Inokulasi Baglog hanya menerima material Bibit F2 dari varietas yang sama;
   F0/F1 dan F2 varietas lain ditolak. Fitur baru `production-bibit` masuk
   katalog `seed_catalog` (paket Pro/Premium), menu terpisah, dan modul tabs.
@@ -352,7 +356,7 @@ Yang ditambahkan pada modul Produksi Bibit dan Pengaturan Usaha:
 - Tes layanan/view Produksi Bibit, Pengaturan Usaha, tampilan bibit di
   Persediaan Bahan, backfill migrasi, serta tes regresi terkait. Katalog bibit,
   peringatan, dan pengaturan usaha memakai `data-open-on-load`, `form-grid`,
-  dan komponen UI yang ada. `STATIC_VERSION` dinaikkan ke `0.1.17`.
+  dan komponen UI yang ada. `STATIC_VERSION` dinaikkan ke `0.1.19`.
 
 ## Tahap berikutnya
 
