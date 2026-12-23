@@ -34,7 +34,7 @@
     </div>
   </div>
   <div class="table-wrap">
-    <table class="data-table">
+    <table class="data-table record-table">
       <thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th>Status</th><th>Bergabung</th><th>Aksi</th></tr></thead>
       <tbody>
         {% for membership in members %}
@@ -62,21 +62,21 @@
           </dialog>
           {% endif %}
           <tr>
-            <td>
+            <td data-label="Nama">
               <div class="font-semibold">{{ membership.user.get_full_name|default:membership.user.email }}</div>
               {% if membership.invited_by %}<div class="text-xs text-fg-subtle">Diundang {{ membership.invited_by.email }}</div>{% endif %}
             </td>
-            <td>{{ membership.user.email }}</td>
-            <td>{{ membership.get_role_display }}</td>
-            <td>
+            <td data-label="Email">{{ membership.user.email }}</td>
+            <td data-label="Peran">{{ membership.get_role_display }}</td>
+            <td data-label="Status">
               {% if membership.is_active %}
                 {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Aktif' %}
               {% else %}
                 {% include 'tenancy/partials/status_badge.html' with tone='neutral' icon='clock' label='Nonaktif' %}
               {% endif %}
             </td>
-            <td>{{ membership.joined_at|date:'d M Y' }}</td>
-            <td>{% if can_manage %}<button type="button" class="btn-secondary btn-sm" data-modal-open="member-modal-{{ membership.id }}">Ubah</button>{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
+            <td data-label="Bergabung">{{ membership.joined_at|date:'d M Y' }}</td>
+            <td data-label="Aksi">{% if can_manage %}<button type="button" class="btn-secondary btn-sm" data-modal-open="member-modal-{{ membership.id }}">Ubah</button>{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
           </tr>
         {% empty %}
           <tr>

@@ -80,7 +80,7 @@
     </div>
   </div>
   <div class="table-wrap">
-    <table class="data-table">
+    <table class="data-table record-table">
       <thead>
         <tr>
           <th>Nama jenis jamur</th>
@@ -94,18 +94,18 @@
       <tbody>
         {% for variety in varieties %}
           <tr>
-            <td class="font-semibold">{{ variety.name }}</td>
-            <td class="font-mono">{{ variety.code }}</td>
-            <td class="text-right tabular">{% if variety.incubation_days is not None %}{{ variety.incubation_days }} hari{% else %}—{% endif %}</td>
-            <td class="text-right tabular">{% if variety.market_price is not None %}{{ variety.market_price|rupiah }} <span class="text-xs text-fg-subtle">/ Kg</span>{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
-            <td>
+            <td class="font-semibold" data-label="Nama jenis jamur">{{ variety.name }}</td>
+            <td class="font-mono" data-label="Kode">{{ variety.code }}</td>
+            <td class="text-right tabular" data-label="Masa inkubasi">{% if variety.incubation_days is not None %}{{ variety.incubation_days }} hari{% else %}—{% endif %}</td>
+            <td class="text-right tabular" data-label="Harga pasar acuan">{% if variety.market_price is not None %}{{ variety.market_price|rupiah }} <span class="text-xs text-fg-subtle">/ Kg</span>{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
+            <td data-label="Status">
               {% if variety.is_active %}
                 {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Aktif' %}
               {% else %}
                 {% include 'tenancy/partials/status_badge.html' with tone='neutral' icon='clock' label='Nonaktif' %}
               {% endif %}
             </td>
-            <td>
+            <td data-label="Aksi">
               <div class="flex flex-wrap items-center gap-2">
                 <a class="font-semibold text-primary hover:underline" href="{% url 'pricing-history' 'production' 'variety' variety.id %}">Riwayat harga</a>
                 {% if can_manage %}

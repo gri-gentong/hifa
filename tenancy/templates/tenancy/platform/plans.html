@@ -33,18 +33,18 @@
 <section class="mt-7">
   <div class="mb-3"><h2 class="text-base font-bold">Daftar paket</h2><p class="mt-1 text-xs text-fg-muted">Fitur inti Dashboard, Persediaan Bahan, dan Pengaturan tetap wajib aktif.</p></div>
   <div class="table-wrap">
-    <table class="data-table">
+    <table class="data-table record-table">
       <thead><tr><th>Nama paket</th><th>Harga / bulan</th><th>Harga / tahun</th><th>Batas pengguna</th><th>Modul &amp; subfitur</th><th>Status</th><th>Aksi</th></tr></thead>
       <tbody>
         {% for plan in plans %}
           <tr>
-            <td><div class="font-semibold">{{ plan.name }}</div><div class="text-xs text-fg-subtle">{{ plan.code }}</div></td>
-            <td>{{ plan.monthly_price|rupiah }}</td>
-            <td>{{ plan.yearly_price|rupiah }}</td>
-            <td>{% if plan.max_users %}{{ plan.max_users|angka_ringkas }}{% else %}Tanpa batas{% endif %}</td>
-            <td><div class="flex max-w-lg flex-wrap gap-1">{% for feature in plan.features.all %}<span class="rounded-full bg-surface-muted px-2 py-1 text-xs text-fg-muted">{{ feature.name }}</span>{% empty %}<span class="text-fg-subtle">Belum ada fitur</span>{% endfor %}</div></td>
-            <td>{% if plan.is_active %}{% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Aktif' %}{% else %}{% include 'tenancy/partials/status_badge.html' with tone='neutral' icon='clock' label='Nonaktif' %}{% endif %}</td>
-            <td><button type="button" class="font-semibold text-primary hover:underline" data-modal-open="plan-edit-modal-{{ plan.pk }}">Edit</button></td>
+            <td data-label="Nama paket"><div class="font-semibold">{{ plan.name }}</div><div class="text-xs text-fg-subtle">{{ plan.code }}</div></td>
+            <td data-label="Harga / bulan">{{ plan.monthly_price|rupiah }}</td>
+            <td data-label="Harga / tahun">{{ plan.yearly_price|rupiah }}</td>
+            <td data-label="Batas pengguna">{% if plan.max_users %}{{ plan.max_users|angka_ringkas }}{% else %}Tanpa batas{% endif %}</td>
+            <td data-label="Modul & subfitur"><div class="flex max-w-lg flex-wrap gap-1">{% for feature in plan.features.all %}<span class="rounded-full bg-surface-muted px-2 py-1 text-xs text-fg-muted">{{ feature.name }}</span>{% empty %}<span class="text-fg-subtle">Belum ada fitur</span>{% endfor %}</div></td>
+            <td data-label="Status">{% if plan.is_active %}{% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Aktif' %}{% else %}{% include 'tenancy/partials/status_badge.html' with tone='neutral' icon='clock' label='Nonaktif' %}{% endif %}</td>
+            <td data-label="Aksi"><button type="button" class="font-semibold text-primary hover:underline" data-modal-open="plan-edit-modal-{{ plan.pk }}">Edit</button></td>
           </tr>
         {% empty %}
           <tr>

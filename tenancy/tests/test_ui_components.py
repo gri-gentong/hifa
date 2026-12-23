@@ -407,3 +407,106 @@ def test_platform_produksi_dan_auth_tanpa_warna_hardcoded_memakai_token_dan_stat
             root / "tenancy/templates/tenancy/platform" / name
         ).read_text(encoding="utf-8")
         assert "status_badge.html" in template, name
+
+
+def test_shell_html_tidak_memanggil_init_duplikat_serta_favicon():
+    root = Path(settings.BASE_DIR)
+    base = root / "templates" / "base.html"
+    content = base.read_text(encoding="utf-8")
+    assert 'x-data="appShell()"' in content
+    assert 'x-init=' not in content
+    assert 'rel="icon"' in content
+
+
+def test_shell_user_menu_di_context_bar_bukan_di_header_duplikat():
+    root = Path(settings.BASE_DIR)
+    base = root / "templates" / "base.html"
+    content = base.read_text(encoding="utf-8")
+    header = content.split('<header class="app-header', 1)[1].split("</header>", 1)[0]
+    assert "context-bar__user-trigger" not in header
+    assert "data-context-user" in content
+    assert "context-bar__user-trigger" in content
+    assert "text-danger" in content
+
+
+def test_tabel_detail_pembelian_jurnal_platform_pengaturan_pengguna_memakai_record_table():
+    root = Path(settings.BASE_DIR)
+    templates = [
+        root / "inventory/templates" / "inventory" / "purchase_detail.html",
+        root / "finance/templates" / "finance" / "journal_list.html",
+        root / "finance/templates" / "finance" / "journal_detail.html",
+        root / "tenancy/templates" / "tenancy" / "platform" / "tenants.html",
+        root / "tenancy/templates" / "tenancy" / "platform" / "plans.html",
+        root / "tenancy/templates" / "tenancy" / "platform" / "features.html",
+        root / "tenancy/templates" / "tenancy" / "platform" / "tenant_features.html",
+        root / "tenancy/templates" / "tenancy" / "settings" / "business.html",
+        root / "tenancy/templates" / "tenancy" / "settings" / "members.html",
+    ]
+    for path in templates:
+        content = path.read_text(encoding="utf-8")
+        assert "data-table record-table" in content, path
+    # Label kartu mobile untuk kolom penting
+    purchase = templates[0].read_text(encoding="utf-8")
+    assert 'data-label="Material"' in purchase
+    assert 'data-label="Tanggal bayar"' in purchase
+    journal_list = templates[1].read_text(encoding="utf-8")
+    assert 'data-label="Nomor"' in journal_list
+    assert 'data-label="Status"' in journal_list
+    journal_detail = templates[2].read_text(encoding="utf-8")
+    assert 'data-label="Akun"' in journal_detail
+    tenants = templates[3].read_text(encoding="utf-8")
+    assert 'data-label="Aksi / tinjauan"' in tenants
+    plans = templates[4].read_text(encoding="utf-8")
+    assert 'data-label="Nama paket"' in plans
+    features = templates[5].read_text(encoding="utf-8")
+    assert 'data-label="Nama fitur"' in features
+    tenant_features = templates[6].read_text(encoding="utf-8")
+    assert 'data-label="Aksi"' in tenant_features
+    business = templates[7].read_text(encoding="utf-8")
+    assert 'data-label="Nama jenis jamur"' in business
+    members = templates[8].read_text(encoding="utf-8")
+    assert 'data-label="Email"' in members
+
+
+def test_css_context_bar_mobile_dan_record_table_footer_dan_jurnal_tabs():
+    css = (Path(settings.BASE_DIR) / "static" / "css" / "input.css").read_text(
+        encoding="utf-8"
+    )
+    assert ".context-bar__user-trigger" in css
+    assert ".record-table tfoot" in css
+    assert "grid-template-columns: repeat(12" in css
+    assert ".journal-tabs" in css
+
+
+def test_base_home_dan_css_tanpa_warna_hardcoded_token():
+    root = Path(settings.BASE_DIR)
+    forbidden = [
+        "metric-card",
+        "text-rose-",
+        "bg-rose-",
+        "border-rose-",
+        "text-emerald-",
+        "bg-emerald-",
+        "text-amber-",
+        "bg-amber-",
+        "border-amber-",
+    ]
+    for path in (
+        root / "templates" / "base.html",
+        root / "templates" / "home.html",
+    ):
+        content = path.read_text(encoding="utf-8")
+        for token in forbidden:
+            assert token not in content, (path, token)
+    css = (root / "static" / "css" / "input.css").read_text(encoding="utf-8")
+    for token in (
+        "text-rose-",
+        "bg-rose-",
+        "border-rose-",
+        "text-emerald-",
+        "bg-emerald-",
+        "text-amber-",
+        "bg-amber-",
+        "border-amber-",
+    ):
+        assert token not in css, (path, token)

@@ -121,7 +121,7 @@
     </div>
   </div>
   <div class="table-wrap">
-    <table class="data-table">
+    <table class="data-table record-table">
       <thead>
         <tr>
           <th>Material</th>
@@ -135,12 +135,12 @@
       <tbody>
         {% for line in lines %}
           <tr>
-            <td class="font-semibold">{{ line.material.name }} <span class="text-xs font-normal text-fg-subtle">({{ line.material.unit.name }})</span></td>
-            <td class="text-right tabular">{{ line.quantity|angka_ringkas }}</td>
-            <td class="text-right tabular">{{ line.unit_cost|rupiah }}</td>
-            <td class="text-right tabular">{% if purchase.status == 'received' %}{{ line.allocated_extra_cost|rupiah }}{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
-            <td class="text-right tabular">{% if purchase.status == 'received' %}{{ line.effective_unit_cost|rupiah }}{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
-            <td class="text-right font-semibold tabular">{{ line.line_subtotal|rupiah }}</td>
+            <td class="font-semibold" data-label="Material">{{ line.material.name }} <span class="text-xs font-normal text-fg-subtle">({{ line.material.unit.name }})</span></td>
+            <td class="text-right tabular" data-label="Jumlah">{{ line.quantity|angka_ringkas }}</td>
+            <td class="text-right tabular" data-label="Harga satuan">{{ line.unit_cost|rupiah }}</td>
+            <td class="text-right tabular" data-label="Biaya tambahan">{% if purchase.status == 'received' %}{{ line.allocated_extra_cost|rupiah }}{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
+            <td class="text-right tabular" data-label="Harga efektif">{% if purchase.status == 'received' %}{{ line.effective_unit_cost|rupiah }}{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
+            <td class="text-right font-semibold tabular" data-label="Subtotal">{{ line.line_subtotal|rupiah }}</td>
           </tr>
         {% empty %}
           <tr>
@@ -168,7 +168,7 @@
     </div>
   </div>
   <div class="table-wrap">
-    <table class="data-table">
+    <table class="data-table record-table">
       <thead>
         <tr>
           <th>Tanggal bayar</th>
@@ -182,12 +182,12 @@
       <tbody>
         {% for payment in payments %}
           <tr>
-            <td>{{ payment.payment_date|date:'d M Y' }}</td>
-            <td class="text-right font-semibold tabular">{{ payment.amount|rupiah }}</td>
-            <td>{{ payment.reference|default:'—' }}</td>
-            <td>{% if payment.finance_journal %}<a href="{% url 'finance-journal-detail' payment.finance_journal.pk %}" class="font-mono text-xs font-semibold text-primary hover:underline">{{ payment.finance_journal.number }}</a>{% else %}<span class="text-xs text-fg-subtle">—</span>{% endif %}</td>
-            <td>{{ payment.created_by.email|default:'—' }}</td>
-            <td class="max-w-56 truncate text-fg-muted">{{ payment.note|default:'—' }}</td>
+            <td data-label="Tanggal bayar">{{ payment.payment_date|date:'d M Y' }}</td>
+            <td class="text-right font-semibold tabular" data-label="Jumlah">{{ payment.amount|rupiah }}</td>
+            <td data-label="Referensi">{{ payment.reference|default:'—' }}</td>
+            <td data-label="Jurnal">{% if payment.finance_journal %}<a href="{% url 'finance-journal-detail' payment.finance_journal.pk %}" class="font-mono text-xs font-semibold text-primary hover:underline">{{ payment.finance_journal.number }}</a>{% else %}<span class="text-xs text-fg-subtle">—</span>{% endif %}</td>
+            <td data-label="Dicatat oleh">{{ payment.created_by.email|default:'—' }}</td>
+            <td class="max-w-56 truncate text-fg-muted" data-label="Catatan">{{ payment.note|default:'—' }}</td>
           </tr>
         {% empty %}
           <tr>

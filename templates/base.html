@@ -1,9 +1,10 @@
 {% load static %}<!doctype html>
-<html lang="id"{% if request.user.is_authenticated %} x-data="appShell()" x-init="init()"{% endif %}>
+<html lang="id"{% if request.user.is_authenticated %} x-data="appShell()"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{% block title %}Hifa{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d5034'/%3E%3Cpath d='M5 15.2C5 9.1 9.9 4.8 16 4.8s11 4.3 11 10.4c0 1.7-1.3 2.6-3 2.6H8c-1.7 0-3-.9-3-2.6Z' fill='%23f4efe4'/%3E%3Cpath d='M12.6 18.4h6.8l1 7.1c.1 1-.7 1.7-1.7 1.7h-5.4c-1 0-1.8-.7-1.7-1.7l1-7.1Z' fill='%23f4efe4' opacity='.55'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="{% static 'css/app.css' %}?v={{ STATIC_VERSION }}">
   <meta name="theme-color" content="#1d5034">
   {% if request.user.is_authenticated %}
@@ -61,54 +62,6 @@
         <span class="text-fg-subtle">/</span>
         <span class="font-medium">{{ page_title|default:'Dashboard' }}</span>
       </div>
-      <div class="ml-auto flex items-center gap-2">
-        <div class="relative" x-data="{open:false}">
-          <button type="button" @click="open=!open" @click.outside="open=false" class="flex items-center gap-2 rounded-lg p-1.5 hover:bg-surface-muted">
-            <span class="grid h-8 w-8 place-items-center rounded-full bg-primary-line text-xs font-bold text-primary">{{ request.user.email|slice:':1'|upper }}</span>
-            <span class="hidden text-left sm:block">
-              <span class="block max-w-36 truncate text-xs font-semibold">{{ request.user.get_full_name|default:request.user.email }}</span>
-              <span class="block text-xs text-fg-subtle">{% if tenant %}{{ tenant.name }}{% else %}Platform{% endif %}</span>
-            </span>
-            <span class="text-fg-subtle">{% include 'tenancy/partials/icon.html' with name='chevron-down' size='h-4 w-4' %}</span>
-          </button>
-          <div x-show="open" x-cloak x-transition class="absolute right-0 mt-2 w-64 overflow-hidden rounded-xl border border-line bg-surface-raised p-1 shadow-xl">
-            {% if tenant_memberships|length > 1 %}
-              <div class="px-3 py-2 text-xs font-bold uppercase tracking-wider text-fg-subtle">Ganti tenant</div>
-              {% for membership in tenant_memberships %}
-                <form method="post" action="{% url 'select-tenant' %}" data-no-modal>{% csrf_token %}
-                  <input type="hidden" name="tenant_id" value="{{ membership.tenant_id }}">
-                  <button class="menu-item w-full {% if tenant and tenant.pk == membership.tenant_id %}font-semibold text-primary{% endif %}">{{ membership.tenant.name }}</button>
-                </form>
-              {% endfor %}
-              <div class="my-1 border-t border-line"></div>
-            {% endif %}
-            <a href="{% url 'theme-studio' %}" class="menu-item">
-              <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='palette' size='h-4 w-4' %}</span>
-              <span>Tema tampilan</span>
-            </a>
-            <button type="button" @click="toggleDark()" class="menu-item w-full">
-              <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='sun' size='h-4 w-4' %}</span>
-              <span x-text="dark ? 'Mode terang' : 'Mode gelap'">Mode gelap</span>
-            </button>
-            {% if tenant %}
-              <a href="{% url 'business-settings' %}" class="menu-item">
-                <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='settings' size='h-4 w-4' %}</span>
-                <span>Pengaturan Usaha</span>
-              </a>
-            {% endif %}
-            <a href="{% url 'password-change' %}" class="menu-item">
-              <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='settings' size='h-4 w-4' %}</span>
-              <span>Ubah kata sandi</span>
-            </a>
-            <form method="post" action="{% url 'logout' %}" data-no-modal>{% csrf_token %}
-              <button class="menu-item w-full text-rose-600">
-                <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='logout' size='h-4 w-4' %}</span>
-                <span>Keluar</span>
-              </button>
-            </form>
-          </div>
-        </div>
-      </div>
     </header>
     {% if request.user.is_authenticated %}
     <div class="context-bar" data-context-bar role="region" aria-label="Konteks global">
@@ -118,7 +71,10 @@
       </span>
       <span class="context-bar__item" data-context-date>
         <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='clock' size='h-4 w-4' %}</span>
-        <time datetime="{{ context_bar.today|date:'Y-m-d' }}">{{ context_bar.today|date:'l, j F Y' }}</time>
+        <time datetime="{{ context_bar.today|date:'Y-m-d' }}">
+          <span class="hidden sm:inline">{{ context_bar.today|date:'l, j F Y' }}</span>
+          <span class="sm:hidden">{{ context_bar.today|date:'j M Y' }}</span>
+        </time>
       </span>
       <button type="button" class="context-bar__search" data-command-open @click="openCommand()" aria-haspopup="dialog" aria-label="Cari global (Ctrl+K)">
         <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='search' size='h-4 w-4' %}</span>
@@ -148,13 +104,52 @@
         <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='bell' size='h-4 w-4' %}</span>
         {% if context_bar.notification_count %}<span class="context-bar__count">{{ context_bar.notification_count }}</span>{% endif %}
       </a>
-      <span class="context-bar__user" data-context-user>
-        <span class="context-bar__avatar">{{ context_bar.user_initial }}</span>
-        <span class="context-bar__user-text">
-          <span class="context-bar__user-name">{{ context_bar.user_display }}</span>
-          {% if context_bar.role_label %}<span class="context-bar__user-role">{{ context_bar.role_label }}</span>{% endif %}
-        </span>
-      </span>
+      <div class="context-bar__user relative" data-context-user x-data="{open:false}">
+        <button type="button" @click="open=!open" @click.outside="open=false" class="context-bar__user-trigger" aria-label="Menu pengguna {{ context_bar.user_display }}" aria-haspopup="menu" :aria-expanded="open">
+          <span class="context-bar__avatar">{{ context_bar.user_initial }}</span>
+          <span class="context-bar__user-text">
+            <span class="context-bar__user-name">{{ context_bar.user_display }}</span>
+            {% if context_bar.role_label %}<span class="context-bar__user-role">{{ context_bar.role_label }}</span>{% endif %}
+          </span>
+          <span class="context-bar__chevron text-fg-subtle">{% include 'tenancy/partials/icon.html' with name='chevron-down' size='h-4 w-4' %}</span>
+        </button>
+        <div x-show="open" x-cloak x-transition class="context-bar__dropdown context-bar__user-menu" role="menu">
+          {% if tenant_memberships|length > 1 %}
+            <div class="px-3 py-2 text-xs font-bold uppercase tracking-wider text-fg-subtle">Ganti tenant</div>
+            {% for membership in tenant_memberships %}
+              <form method="post" action="{% url 'select-tenant' %}" data-no-modal>{% csrf_token %}
+                <input type="hidden" name="tenant_id" value="{{ membership.tenant_id }}">
+                <button class="menu-item w-full {% if tenant and tenant.pk == membership.tenant_id %}font-semibold text-primary{% endif %}">{{ membership.tenant.name }}</button>
+              </form>
+            {% endfor %}
+            <div class="my-1 border-t border-line"></div>
+          {% endif %}
+          <a href="{% url 'theme-studio' %}" class="menu-item">
+            <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='palette' size='h-4 w-4' %}</span>
+            <span>Tema tampilan</span>
+          </a>
+          <button type="button" @click="toggleDark()" class="menu-item w-full">
+            <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='sun' size='h-4 w-4' %}</span>
+            <span x-text="dark ? 'Mode terang' : 'Mode gelap'">Mode gelap</span>
+          </button>
+          {% if tenant %}
+            <a href="{% url 'business-settings' %}" class="menu-item">
+              <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='settings' size='h-4 w-4' %}</span>
+              <span>Pengaturan Usaha</span>
+            </a>
+          {% endif %}
+          <a href="{% url 'password-change' %}" class="menu-item">
+            <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='settings' size='h-4 w-4' %}</span>
+            <span>Ubah kata sandi</span>
+          </a>
+          <form method="post" action="{% url 'logout' %}" data-no-modal>{% csrf_token %}
+            <button class="menu-item w-full text-danger">
+              <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='logout' size='h-4 w-4' %}</span>
+              <span>Keluar</span>
+            </button>
+          </form>
+        </div>
+      </div>
     </div>
     {% endif %}
     <main class="mx-auto max-w-[1440px] px-5 py-7 lg:px-8">

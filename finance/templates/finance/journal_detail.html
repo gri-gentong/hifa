@@ -101,7 +101,7 @@
     </div>
   </div>
   <div class="table-wrap">
-    <table class="data-table">
+    <table class="data-table record-table">
       <thead>
         <tr>
           <th>Akun</th>
@@ -114,11 +114,11 @@
       <tbody>
         {% for line in entry.lines.all %}
           <tr>
-            <td><span class="font-mono text-xs font-semibold">{{ line.account.code }}</span> · {{ line.account.name }}</td>
-            <td class="max-w-64 truncate text-fg-muted">{{ line.memo|default:'—' }}</td>
-            <td class="text-xs text-fg-muted">{{ line.get_cost_center_display|default:'—' }}</td>
-            <td class="text-right tabular">{{ line.debit|rupiah }}</td>
-            <td class="text-right tabular">{{ line.credit|rupiah }}</td>
+            <td data-label="Akun"><span class="font-mono text-xs font-semibold">{{ line.account.code }}</span> · {{ line.account.name }}</td>
+            <td data-label="Memo" class="max-w-64 truncate text-fg-muted">{{ line.memo|default:'—' }}</td>
+            <td data-label="Cost center" class="text-xs text-fg-muted">{{ line.get_cost_center_display|default:'—' }}</td>
+            <td class="text-right tabular" data-label="Debit">{{ line.debit|rupiah }}</td>
+            <td class="text-right tabular" data-label="Kredit">{{ line.credit|rupiah }}</td>
           </tr>
         {% empty %}
           <tr>

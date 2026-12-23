@@ -32,17 +32,17 @@
 <section class="mt-7">
   <div class="mb-3"><h2 class="text-base font-bold">Modul dan subfitur</h2><p class="mt-1 text-xs text-fg-muted">Hak subfitur tidak otomatis diwarisi dari induknya: atur sendiri di paket atau add-on tenant.</p></div>
   <div class="table-wrap">
-    <table class="data-table">
+    <table class="data-table record-table">
       <thead><tr><th>Nama fitur</th><th>Struktur</th><th>Hak paket</th><th>Jenis aktivasi</th><th>Status</th><th>Aksi</th></tr></thead>
       <tbody>
         {% for feature in features %}
           <tr>
-            <td><div class="font-semibold">{{ feature.name }}</div><div class="text-xs text-fg-subtle">{{ feature.code }}</div></td>
-            <td>{% if feature.parent %}<span class="text-fg-muted">Subfitur dari</span> {{ feature.parent.name }}{% else %}<span class="font-medium">Modul induk</span>{% endif %}</td>
-            <td><div class="flex max-w-xs flex-wrap gap-1">{% for plan in feature.plans.all %}<span class="rounded-full bg-surface-muted px-2 py-1 text-xs text-fg-muted">{{ plan.name }}</span>{% empty %}<span class="text-fg-subtle">Tidak di paket</span>{% endfor %}</div></td>
-            <td>{% if feature.is_core %}{% include 'tenancy/partials/status_badge.html' with tone='info' icon='check' label='Wajib inti' %}{% elif feature.is_addon %}{% include 'tenancy/partials/status_badge.html' with tone='warning' icon='sparkles' label='Add-on' %}{% else %}<span class="text-fg-muted">Paket</span>{% endif %}</td>
-            <td>{% if feature.is_active %}{% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Aktif' %}{% else %}{% include 'tenancy/partials/status_badge.html' with tone='neutral' icon='clock' label='Nonaktif' %}{% endif %}</td>
-            <td><button type="button" class="font-semibold text-primary hover:underline" data-modal-open="feature-edit-modal-{{ feature.pk }}">Edit</button></td>
+            <td data-label="Nama fitur"><div class="font-semibold">{{ feature.name }}</div><div class="text-xs text-fg-subtle">{{ feature.code }}</div></td>
+            <td data-label="Struktur">{% if feature.parent %}<span class="text-fg-muted">Subfitur dari</span> {{ feature.parent.name }}{% else %}<span class="font-medium">Modul induk</span>{% endif %}</td>
+            <td data-label="Hak paket"><div class="flex max-w-xs flex-wrap gap-1">{% for plan in feature.plans.all %}<span class="rounded-full bg-surface-muted px-2 py-1 text-xs text-fg-muted">{{ plan.name }}</span>{% empty %}<span class="text-fg-subtle">Tidak di paket</span>{% endfor %}</div></td>
+            <td data-label="Jenis aktivasi">{% if feature.is_core %}{% include 'tenancy/partials/status_badge.html' with tone='info' icon='check' label='Wajib inti' %}{% elif feature.is_addon %}{% include 'tenancy/partials/status_badge.html' with tone='warning' icon='sparkles' label='Add-on' %}{% else %}<span class="text-fg-muted">Paket</span>{% endif %}</td>
+            <td data-label="Status">{% if feature.is_active %}{% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Aktif' %}{% else %}{% include 'tenancy/partials/status_badge.html' with tone='neutral' icon='clock' label='Nonaktif' %}{% endif %}</td>
+            <td data-label="Aksi"><button type="button" class="font-semibold text-primary hover:underline" data-modal-open="feature-edit-modal-{{ feature.pk }}">Edit</button></td>
           </tr>
         {% empty %}
           <tr>
