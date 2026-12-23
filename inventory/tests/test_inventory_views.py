@@ -1,5 +1,6 @@
 import re
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from django.urls import reverse
@@ -458,3 +459,46 @@ def test_tampilan_ledger_inventori_pembelian_dan_pemasok(client, tenant, owner):
     assert 'class="ledger-panel' in detail_html
     assert 'class="status-badge' in detail_html
     assert 'class="metric-card' not in detail_html
+
+
+def test_workbench_inventori_filter_lanjutan_row_menu_dan_kartu_mobile(
+    client, tenant, owner
+):
+    client.force_login(owner)
+    material = _material(tenant, name="Bahan Workbench")
+    purchase = MaterialPurchase.objects.create(
+        tenant=tenant,
+        reference="PO-WORKBENCH",
+        payment_type=MaterialPurchase.PaymentType.CASH,
+    )
+
+    materials_html = client.get(reverse("material-list")).content.decode()
+    assert "filter-form__search" in materials_html
+    assert '<details class="filter-details"' in materials_html
+    assert 'class="row-menu"' in materials_html
+    assert "record-table" in materials_html
+    assert 'data-label="Material"' in materials_html
+    assert 'aria-label="Aksi material' in materials_html
+    assert material.name in materials_html
+
+    purchases_html = client.get(reverse("material-purchases")).content.decode()
+    assert "filter-form__search" in purchases_html
+    assert '<details class="filter-details"' in purchases_html
+    assert 'class="row-menu"' in purchases_html
+    assert "record-table" in purchases_html
+    assert 'aria-label="Aksi pembelian' in purchases_html
+    assert "PO-WORKBENCH" in purchases_html
+
+    detail_html = client.get(
+        reverse("material-purchase-detail", args=[purchase.pk])
+    ).content.decode()
+    assert "status-path" in detail_html
+    assert "Draft" in detail_html and "Diterima" in detail_html
+    assert "Dokumen terkait" in detail_html
+    assert "Riwayat pembayaran" in detail_html
+
+    css = (
+        Path(__file__).resolve().parents[2] / "static/css/input.css"
+    ).read_text(encoding="utf-8")
+    for marker in (".filter-details", ".row-menu", ".record-table", ".status-path"):
+        assert marker in css, marker

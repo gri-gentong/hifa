@@ -4,7 +4,25 @@ function appShell() {
     dark: document.documentElement.classList.contains('dark'),
     sidebarCollapsed: document.documentElement.classList.contains('sidebar-mini'),
     mobileNavOpen: false,
+    commandOpen: false,
+    commandQuery: '',
+    commandResults: [],
+    commandActions: [],
+    commandLoading: false,
+    commandError: '',
+    commandIndex: 0,
+    commandReturnFocus: null,
     init() {
+      window.addEventListener('keydown', (event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+          event.preventDefault();
+          if (this.commandOpen) {
+            this.closeCommand();
+          } else {
+            this.openCommand();
+          }
+        }
+      });
       this.$watch('sidebarCollapsed', (value) => {
         document.documentElement.classList.toggle('sidebar-mini', value);
         localStorage.setItem('hifa-sidebar', value ? 'mini' : 'full');
@@ -23,6 +41,75 @@ function appShell() {
         return;
       }
       this.mobileNavOpen = !this.mobileNavOpen;
+    },
+    openCommand() {
+      this.commandReturnFocus = document.activeElement;
+      this.commandOpen = true;
+      this.commandError = '';
+      this.commandIndex = 0;
+      this.$nextTick(() => {
+        this.$refs.commandInput?.focus();
+        this.$refs.commandInput?.select();
+      });
+      this.searchCommand();
+    },
+    closeCommand() {
+      if (!this.commandOpen) return;
+      this.commandOpen = false;
+      const previous = this.commandReturnFocus;
+      this.commandReturnFocus = null;
+      if (previous && typeof previous.focus === 'function') {
+        this.$nextTick(() => previous.focus());
+      }
+    },
+    async searchCommand() {
+      const palette = document.querySelector('[data-command-palette]');
+      const endpoint = palette?.dataset.commandSearchUrl;
+      if (!endpoint) {
+        this.commandError = 'Pencarian global belum tersedia.';
+        return;
+      }
+      this.commandLoading = true;
+      this.commandError = '';
+      try {
+        const response = await fetch(`${endpoint}?q=${encodeURIComponent(this.commandQuery.trim())}`, {
+          headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+          credentials: 'same-origin',
+        });
+        if (!response.ok) throw new Error('request-failed');
+        const data = await response.json();
+        this.commandResults = Array.isArray(data.results) ? data.results : [];
+        this.commandActions = Array.isArray(data.actions) ? data.actions : [];
+        this.commandIndex = 0;
+      } catch (error) {
+        this.commandResults = [];
+        this.commandActions = [];
+        this.commandError = 'Pencarian gagal dimuat. Periksa koneksi lalu coba lagi.';
+      } finally {
+        this.commandLoading = false;
+      }
+    },
+    commandTotal() {
+      return this.commandResults.length + this.commandActions.length;
+    },
+    moveCommand(delta) {
+      const total = this.commandTotal();
+      if (total === 0) return;
+      this.commandIndex = (this.commandIndex + delta + total) % total;
+    },
+    runCommandSelection() {
+      const total = this.commandTotal();
+      if (total === 0) return;
+      const index = Math.min(Math.max(this.commandIndex, 0), total - 1);
+      if (index < this.commandResults.length) {
+        this.runCommand(this.commandResults[index].url);
+      } else {
+        this.runCommand(this.commandActions[index - this.commandResults.length].href);
+      }
+    },
+    runCommand(url) {
+      if (!url) return;
+      window.location.href = url;
     },
     syncTheme(theme) {
       this.dark = theme.resolvedScheme === 'dark';

@@ -1092,3 +1092,68 @@ def test_resep_mixing_dapat_dinonaktifkan_dan_batch_memakai_bahan_resep(
     recipe.refresh_from_db()
     assert recipe.is_active is True
     assert not MixingRecipe.objects.filter(tenant=other).exists()
+
+
+def test_operator_mode_tahap_terblokir_dan_jejak_batch(client, tenant, owner):
+    client.force_login(owner)
+    items = _production_materials(tenant, owner, variety_name="Tiram Operator")
+    variety = items["variety"]
+    today = timezone.localdate()
+    batch = create_mixing_batch(
+        tenant=tenant,
+        user=owner,
+        process_date=today,
+        estimated_baglog_count=10,
+        material_lines=[(items["serbuk"], Decimal("1"))],
+    )
+    logging_record = create_baglog_logging(
+        tenant=tenant,
+        user=owner,
+        process_date=today,
+        mixing_batch_id=batch.pk,
+        baglog_count=10,
+        material_lines=[(items["plastik"], Decimal("10"))],
+    )
+    sterilization_run = create_sterilization_run(
+        tenant=tenant,
+        user=owner,
+        process_date=today,
+        source_lines=[{"logging": logging_record.pk, "loaded_count": 6}],
+        reject_count=1,
+        material_lines=[(items["kayu"], Decimal("2"))],
+    )
+    create_inoculation_run(
+        tenant=tenant,
+        user=owner,
+        process_date=today,
+        source_lines=[{"run": sterilization_run.pk, "baglog_count": 5}],
+        allocations=[
+            {
+                "variety_id": variety.pk,
+                "baglog_count": 5,
+                "reject_count": 1,
+                "seed_material_id": items["bibit"].pk,
+                "seed_quantity": Decimal("1"),
+            }
+        ],
+        material_lines=[(items["alkohol"], Decimal("1"))],
+    )
+
+    standard = client.get(reverse("production-dashboard")).content.decode()
+    assert 'data-operator-mode="false"' in standard
+    assert 'class="operator-mode"' not in standard
+    assert "?mode=operator" in standard
+    assert "?mode=standard" in standard
+    assert "pipeline-lane--blocked" in standard
+    assert 'data-blocked="true"' in standard
+
+    operator_html = client.get(
+        reverse("production-dashboard"), {"mode": "operator"}
+    ).content.decode()
+    assert 'data-operator-mode="true"' in operator_html
+    assert "operator-mode" in operator_html
+    assert "?mode=standard" in operator_html
+    assert "data-trace-reject" in operator_html
+    assert "data-trace-consumption" in operator_html
+    assert "data-trace-audit-href" in operator_html
+    assert "Konsumsi bahan" in operator_html

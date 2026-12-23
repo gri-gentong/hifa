@@ -27,12 +27,17 @@
 <section class="filter-panel">
   <form method="get" class="filter-form">
     <input name="q" value="{{ search_query }}" placeholder="Cari referensi atau pemasok..." class="form-field filter-form__search" aria-label="Cari pembelian">
-    <select name="status" class="form-field filter-form__select" aria-label="Saring status pembelian">
-      <option value="">Semua status</option>
-      {% for value, label in status_choices %}
-        <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
-      {% endfor %}
-    </select>
+    <details class="filter-details"{% if status_filter %} open{% endif %}>
+      <summary class="filter-details__summary">Filter lanjutan</summary>
+      <div class="filter-details__body">
+        <select name="status" class="form-field filter-form__select" aria-label="Saring status pembelian">
+          <option value="">Semua status</option>
+          {% for value, label in status_choices %}
+            <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </details>
     <button class="btn-secondary" type="submit">Terapkan</button>
     {% if search_query or status_filter %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
   </form>
@@ -46,7 +51,7 @@
     </div>
   </div>
   <div class="table-wrap">
-    <table class="data-table">
+    <table class="data-table record-table">
       <thead>
         <tr>
           <th>Tanggal pembelian</th>
@@ -64,15 +69,15 @@
       <tbody>
         {% for purchase in purchases %}
           <tr>
-            <td>{{ purchase.purchase_date|date:'d M Y' }}</td>
-            <td class="font-semibold">
+            <td data-label="Tanggal pembelian">{{ purchase.purchase_date|date:'d M Y' }}</td>
+            <td class="font-semibold" data-label="Nomor referensi">
               <a href="{% url 'material-purchase-detail' purchase.id %}" class="font-mono text-primary hover:underline">
                 {% if purchase.reference %}{{ purchase.reference }}{% else %}Pembelian #{{ purchase.pk }}{% endif %}
               </a>
             </td>
-            <td>{{ purchase.supplier.name|default:'—' }}</td>
-            <td>{% include 'tenancy/partials/status_badge.html' with tone='info' icon='receipt' label=purchase.get_payment_type_display %}</td>
-            <td>
+            <td data-label="Pemasok">{{ purchase.supplier.name|default:'—' }}</td>
+            <td data-label="Pembayaran">{% include 'tenancy/partials/status_badge.html' with tone='info' icon='receipt' label=purchase.get_payment_type_display %}</td>
+            <td data-label="Baris">
               <details>
                 <summary class="cursor-pointer text-primary">{{ purchase.lines_list|length|angka_ringkas }} bahan</summary>
                 <div class="mt-2 space-y-1 text-xs">
@@ -82,8 +87,8 @@
                 </div>
               </details>
             </td>
-            <td class="text-right font-semibold tabular">{{ purchase.total|rupiah }}</td>
-            <td class="text-right tabular">
+            <td class="text-right font-semibold tabular" data-label="Total biaya">{{ purchase.total|rupiah }}</td>
+            <td class="text-right tabular" data-label="Sisa utang">
               {% if purchase.status == 'received' and purchase.payment_type == 'credit' %}
                 {{ purchase.remaining|rupiah }}
                 {% if purchase.remaining == 0 %}{% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Lunas' %}{% endif %}
@@ -91,23 +96,26 @@
                 <span class="text-xs text-fg-subtle">—</span>
               {% endif %}
             </td>
-            <td>
+            <td data-label="Status">
               {% if purchase.status == 'received' %}
                 {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Diterima' %}
               {% else %}
                 {% include 'tenancy/partials/status_badge.html' with tone='warning' icon='clock' label='Draft' %}
               {% endif %}
             </td>
-            <td>{{ purchase.received_date|date:'d M Y'|default:'—' }}</td>
-            <td>
-              <div class="flex flex-wrap items-center gap-2">
-                <a class="btn-secondary btn-sm" href="{% url 'material-purchase-detail' purchase.id %}">Rincian</a>
-                {% if can_manage and purchase.status == 'draft' %}
-                  <button type="button" class="btn-secondary btn-sm" data-modal-open="receive-modal-{{ purchase.pk }}">Terima barang</button>
-                {% elif can_manage and purchase.status == 'received' and purchase.payment_type == 'credit' and purchase.remaining > 0 %}
-                  <button type="button" class="btn-secondary btn-sm" data-modal-open="payment-modal" data-pay-purchase="{{ purchase.pk }}">Bayar utang</button>
-                {% endif %}
-              </div>
+            <td data-label="Tanggal diterima">{{ purchase.received_date|date:'d M Y'|default:'—' }}</td>
+            <td data-label="Aksi">
+              <details class="row-menu">
+                <summary class="row-menu__trigger" aria-label="Aksi pembelian {% if purchase.reference %}{{ purchase.reference }}{% else %}#{{ purchase.pk }}{% endif %}">{% include 'tenancy/partials/icon.html' with name='chevron-down' size='h-4 w-4' %}</summary>
+                <div class="row-menu__content" role="menu">
+                  <a class="row-menu__item" href="{% url 'material-purchase-detail' purchase.id %}">Rincian</a>
+                  {% if can_manage and purchase.status == 'draft' %}
+                    <button type="button" class="row-menu__item" data-modal-open="receive-modal-{{ purchase.pk }}">Terima barang</button>
+                  {% elif can_manage and purchase.status == 'received' and purchase.payment_type == 'credit' and purchase.remaining > 0 %}
+                    <button type="button" class="row-menu__item" data-modal-open="payment-modal" data-pay-purchase="{{ purchase.pk }}">Bayar utang</button>
+                  {% endif %}
+                </div>
+              </details>
             </td>
           </tr>
         {% empty %}

@@ -285,3 +285,125 @@ def test_pengaturan_dan_pengguna_memakai_ledger_panel_dan_status_badge(client, t
     theme = client.get(reverse("theme-studio"))
     assert theme.status_code == 200
     assert 'class="ledger-panel' in theme.content.decode()
+
+
+def test_shell_sidebar_alur_kerja_dan_context_bar_global(client, tenant, user):
+    client.force_login(user)
+    response = client.get(reverse("dashboard"))
+    assert response.status_code == 200
+    html = response.content.decode()
+
+    assert "data-context-bar" in html
+    assert "data-context-tenant" in html
+    assert "data-context-date" in html
+    assert "data-command-open" in html
+    assert "Ctrl+K" in html or "Ctrl K" in html
+    assert "data-context-quick-actions" in html
+    assert "data-context-notifications" in html
+    assert "data-context-user" in html
+    assert "Jamur Jaya" in html
+
+    sidebar = html.split('<aside id="app-sidebar"', 1)[1].split("</aside>", 1)[0]
+    assert "nav-workflow-group" in sidebar
+    for label in ("Hari ini", "Pengadaan", "Persediaan", "Pengaturan"):
+        assert label in sidebar, label
+    assert 'class="nav-group"' not in sidebar
+    assert f'href="{reverse("material-purchases")}"' in sidebar
+    assert f'href="{reverse("material-list")}"' in sidebar
+
+
+def test_command_actions_tidak_menampilkan_aksi_pengelolaan_untuk_operator(
+    client, tenant, user
+):
+    from tenancy.models import Membership
+
+    operator = user.__class__.objects.create_user(
+        email="operator@hifa", password="rahasia-kuat-123"
+    )
+    Membership.objects.create(user=operator, tenant=tenant, role=Membership.Role.OPERATOR)
+    client.force_login(operator)
+    html = client.get(reverse("dashboard")).content.decode()
+    # Operator tetap bisa membuka modul, tetapi tidak mendapat aksi pembuatan data.
+    assert reverse("material-list") in html
+    assert reverse("member-create") not in html
+    assert reverse("finance-journal-create") not in html
+
+
+def _grant_plan_feature(plan, code, name):
+    from tenancy.models import Feature, PlanFeature
+
+    feature, _ = Feature.objects.get_or_create(
+        code=code, defaults={"name": name, "is_active": True}
+    )
+    PlanFeature.objects.get_or_create(plan=plan, feature=feature)
+    return feature
+
+
+def test_beranda_per_peran_dan_langganan_dipindah_ke_pengaturan(
+    client, tenant, plan, user
+):
+    from tenancy.models import Membership
+
+    _grant_plan_feature(plan, "production-baglog", "Produksi Baglog")
+    _grant_plan_feature(plan, "finance", "Keuangan")
+    client.force_login(user)
+    html = client.get(reverse("dashboard")).content.decode()
+    assert "Perlu perhatian" in html
+    assert "Persetujuan" in html
+    assert "Alur produksi" in html
+    assert "Aksi cepat" in html
+    assert "Status singkat" not in html
+    assert "Paket Pro" not in html
+    assert "Pemilik" in html
+
+    settings_html = client.get(reverse("business-settings")).content.decode()
+    assert "Paket aktif" in settings_html
+    assert "Pro" in settings_html
+
+    operator = user.__class__.objects.create_user(
+        email="operator-beranda@hifa", password="rahasia-kuat-123"
+    )
+    Membership.objects.create(
+        user=operator, tenant=tenant, role=Membership.Role.OPERATOR
+    )
+    client.force_login(operator)
+    operator_html = client.get(reverse("dashboard")).content.decode()
+    assert "Alur produksi" in operator_html
+    assert "Persetujuan" not in operator_html
+    assert "Jurnal baru" not in operator_html
+    assert "Catat pembelian" not in operator_html
+    assert "Operator" in operator_html
+
+
+def test_platform_produksi_dan_auth_tanpa_warna_hardcoded_memakai_token_dan_status_badge():
+    root = Path(settings.BASE_DIR)
+    forbidden = [
+        "metric-card",
+        "text-rose-",
+        "bg-rose-",
+        "border-rose-",
+        "text-emerald-",
+        "bg-emerald-",
+        "text-amber-",
+        "bg-amber-",
+        "border-amber-",
+    ]
+    scoped_dirs = [
+        root / "tenancy/templates/tenancy/platform",
+        root / "tenancy/templates/tenancy/auth",
+        root / "production/templates",
+    ]
+    offenders = []
+    for directory in scoped_dirs:
+        for path in sorted(directory.rglob("*.html")):
+            content = path.read_text(encoding="utf-8")
+            for token in forbidden:
+                if token in content:
+                    offenders.append((str(path.relative_to(root)), token))
+    assert not offenders, offenders
+
+    for name in ("tenants.html", "plans.html", "features.html", "tenant_features.html"):
+        template = (
+            root / "tenancy/templates/tenancy/platform" / name
+        ).read_text(encoding="utf-8")
+        assert "status_badge.html" in template, name

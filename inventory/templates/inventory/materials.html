@@ -72,28 +72,33 @@
 <section class="filter-panel">
   <form method="get" class="filter-form">
     <input name="q" value="{{ search_query }}" placeholder="Cari material..." class="form-field filter-form__search" aria-label="Cari material">
-    <select name="stock" class="form-field filter-form__select" aria-label="Saring kondisi stok">
-      <option value="">Semua stok</option>
-      <option value="low" {% if stock_filter == 'low' %}selected{% endif %}>Perlu restock</option>
-    </select>
-    <select name="penggunaan" class="form-field filter-form__select" aria-label="Saring penggunaan">
-      <option value="">Semua penggunaan</option>
-      {% for value, label in usage_choices %}
-        <option value="{{ value }}" {% if usage_filter == value %}selected{% endif %}>{{ label }}</option>
-      {% endfor %}
-    </select>
-    <select name="fase" class="form-field filter-form__select" aria-label="Saring fase produksi">
-      <option value="">Semua fase</option>
-      {% for value, label in phase_choices %}
-        <option value="{{ value }}" {% if phase_filter == value %}selected{% endif %}>{{ label }}</option>
-      {% endfor %}
-    </select>
-    <select name="jenis_bibit" class="form-field filter-form__select" aria-label="Saring jenis bibit">
-      <option value="">Semua jenis bibit</option>
-      {% for value, label in bibit_filial_choices %}
-        <option value="{{ value }}" {% if bibit_filter == value %}selected{% endif %}>{{ label }}</option>
-      {% endfor %}
-    </select>
+    <details class="filter-details"{% if stock_filter or usage_filter or phase_filter or bibit_filter %} open{% endif %}>
+      <summary class="filter-details__summary">Filter lanjutan</summary>
+      <div class="filter-details__body">
+        <select name="stock" class="form-field filter-form__select" aria-label="Saring kondisi stok">
+          <option value="">Semua stok</option>
+          <option value="low" {% if stock_filter == 'low' %}selected{% endif %}>Perlu restock</option>
+        </select>
+        <select name="penggunaan" class="form-field filter-form__select" aria-label="Saring penggunaan">
+          <option value="">Semua penggunaan</option>
+          {% for value, label in usage_choices %}
+            <option value="{{ value }}" {% if usage_filter == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <select name="fase" class="form-field filter-form__select" aria-label="Saring fase produksi">
+          <option value="">Semua fase</option>
+          {% for value, label in phase_choices %}
+            <option value="{{ value }}" {% if phase_filter == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <select name="jenis_bibit" class="form-field filter-form__select" aria-label="Saring jenis bibit">
+          <option value="">Semua jenis bibit</option>
+          {% for value, label in bibit_filial_choices %}
+            <option value="{{ value }}" {% if bibit_filter == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </details>
     <button class="btn-secondary" type="submit">Terapkan</button>
     {% if search_query or stock_filter or usage_filter or phase_filter or bibit_filter %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
   </form>
@@ -107,7 +112,7 @@
     </div>
   </div>
   <div class="table-wrap">
-    <table class="data-table">
+    <table class="data-table record-table">
       <thead>
         <tr>
           <th>Material</th>
@@ -119,24 +124,27 @@
       <tbody>
         {% for item in materials %}
           <tr>
-            <td class="font-semibold">{{ item.name }}</td>
-            <td class="text-right font-semibold tabular">{{ item.current_stock|angka_ringkas }} {{ item.unit.name }}</td>
-            <td>
+            <td class="font-semibold" data-label="Material">{{ item.name }}</td>
+            <td class="text-right font-semibold tabular" data-label="Stok">{{ item.current_stock|angka_ringkas }} {{ item.unit.name }}</td>
+            <td data-label="Kondisi">
               {% if item.current_stock <= item.minimum_stock %}
                 {% include 'tenancy/partials/status_badge.html' with tone='warning' icon='alert' label='Restock' %}
               {% else %}
                 {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Tersedia' %}
               {% endif %}
             </td>
-            <td>
-              <div class="flex flex-wrap items-center gap-2">
-                <button type="button" class="btn-secondary btn-sm" data-modal-open="material-detail-{{ item.id }}">Detail</button>
-                <a class="font-semibold text-primary hover:underline" href="{% url 'pricing-history' 'inventory' 'material' item.id %}">Riwayat harga</a>
-                {% if can_manage %}
-                  <a class="font-semibold text-primary hover:underline" href="{% url 'material-edit' item.id %}">Edit</a>
-                  <a class="font-semibold text-primary hover:underline" href="{% url 'material-price-correction' item.id %}">Koreksi harga</a>
-                {% endif %}
-              </div>
+            <td data-label="Aksi">
+              <details class="row-menu">
+                <summary class="row-menu__trigger" aria-label="Aksi material {{ item.name }}">{% include 'tenancy/partials/icon.html' with name='chevron-down' size='h-4 w-4' %}</summary>
+                <div class="row-menu__content" role="menu">
+                  <button type="button" class="row-menu__item" data-modal-open="material-detail-{{ item.id }}">Detail</button>
+                  <a class="row-menu__item" href="{% url 'pricing-history' 'inventory' 'material' item.id %}">Riwayat harga</a>
+                  {% if can_manage %}
+                    <a class="row-menu__item" href="{% url 'material-edit' item.id %}">Edit</a>
+                    <a class="row-menu__item" href="{% url 'material-price-correction' item.id %}">Koreksi harga</a>
+                  {% endif %}
+                </div>
+              </details>
             </td>
           </tr>
         {% empty %}

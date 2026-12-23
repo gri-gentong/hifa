@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Tutup Periode · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Keuangan · Buku besar' title='Tutup Periode' description='Kunci periode akuntansi setelah rekonsiliasi. Hanya owner tenant yang dapat menutup periode.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='finance' %}
+
+{% if error %}
+<div class="mb-4 rounded-lg border border-danger bg-danger-soft p-3 text-sm text-danger" role="alert">
+  <strong>Tutup periode gagal:</strong> {{ error }}
+</div>
+{% endif %}
+
+<div class="mb-4 rounded-lg border border-warning bg-warning-soft p-4 text-sm">
+  <p class="font-semibold">Dampak penutupan periode</p>
+  <p class="mt-1 text-fg-muted">Periode yang ditutup tidak dapat menerima jurnal baru maupun posting. Pastikan tidak ada jurnal draft dan saldo sudah direkonsiliasi. Tindakan ini tercatat pada audit trail keuangan.</p>
+</div>
+
+<section class="ledger-panel">
+  <div class="ledger-panel__header">
+    <div>
+      <p class="ledger-panel__eyebrow">Cockpit periode</p>
+      <h2 class="ledger-panel__title">Pilih periode</h2>
+      <p class="ledger-panel__description">Periksa status dan jumlah jurnal sebelum menutup periode.</p>
+    </div>
+  </div>
+  <div class="ledger-panel__body">
+    <form method="post" class="space-y-4">
+      {% csrf_token %}
+      <div class="space-y-2" role="radiogroup" aria-label="Periode akuntansi">
+        {% for row in period_rows %}
+          <label class="flex cursor-pointer flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface-raised p-3">
+            <span class="flex items-start gap-3">
+              <input type="radio" name="period_id" value="{{ row.period.pk }}" class="mt-1" {% if selected_period_id == row.period.pk|stringformat:'s' %}checked{% endif %} required>
+              <span>
+                <span class="block text-sm font-semibold text-fg">{{ row.period.period|date:'F Y' }}</span>
+                <span class="mt-0.5 block text-xs text-fg-muted">{{ row.journal_count }} jurnal · {{ row.draft_count }} draft · Tahun fiskal {{ row.period.fiscal_year }}</span>
+              </span>
+            </span>
+            <span class="flex items-center gap-2">
+              {% if row.period.status == 'closed' %}
+                {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Ditutup' %}
+              {% elif row.draft_count %}
+                {% include 'tenancy/partials/status_badge.html' with tone='warning' icon='alert' label='Ada draft' %}
+              {% else %}
+                {% include 'tenancy/partials/status_badge.html' with tone='info' icon='clock' label='Terbuka' %}
+              {% endif %}
+            </span>
+          </label>
+        {% empty %}
+          {% include 'tenancy/partials/empty_state.html' with title='Belum ada periode akuntansi' description='Periode fiskal disiapkan otomatis saat buku besar dibuat.' %}
+        {% endfor %}
+      </div>
+
+      <div>
+        <label for="close-reason" class="block text-sm font-semibold text-fg">Alasan <span class="text-danger">*</span></label>
+        <p class="mt-0.5 text-xs text-fg-muted">Jelaskan alasan penutupan untuk audit trail.</p>
+        <textarea id="close-reason" name="reason" rows="3" class="form-field mt-2 w-full" required>{{ reason }}</textarea>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <a href="{% url 'finance-dashboard' %}" class="btn-secondary">Batal</a>
+        <button type="submit" class="btn-danger">Tutup periode terpilih</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-xs text-fg-subtle sm:flex-row">
+  <span>© {% now 'Y' %} Hifa · Manajemen budidaya jamur</span>
+  <span>{{ tenant.name }} · Tutup periode</span>
+</footer>
+{% endblock %}

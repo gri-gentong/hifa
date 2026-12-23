@@ -1,6 +1,6 @@
 <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ next_line_index }}">
   <div class="mb-2">
-    <h3 class="text-sm font-semibold">Bahan {{ phase_label }}{% if lines_required %} <span class="text-rose-500">*</span>{% endif %}</h3>
+    <h3 class="text-sm font-semibold">Bahan {{ phase_label }}{% if lines_required %} <span class="text-danger">*</span>{% endif %}</h3>
     <p class="mt-1 text-xs text-fg-muted">Hanya bahan aktif tenant dengan penggunaan Baglog/Keduanya dan fase {{ phase_label }} atau Semua Fase. Stok langsung dikurangi saat disimpan.</p>
   </div>
   <div class="space-y-3" data-repeater-rows>

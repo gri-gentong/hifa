@@ -33,6 +33,7 @@ urlpatterns = [
         views.opening_delete,
         name="finance-opening-delete",
     ),
+    path("tutup-periode/", views.close_period_view, name="finance-close-period"),
     path("laporan/neraca-saldo/", views.report_trial_balance, name="finance-report-trial"),
     path("laporan/laba-rugi/", views.report_income, name="finance-report-income"),
     path("laporan/neraca/", views.report_balance_sheet, name="finance-report-balance"),

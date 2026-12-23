@@ -1,8 +1,8 @@
 {% extends 'base.html' %}
 {% block title %}Status Registrasi · Hifa{% endblock %}
 {% block content %}
-<section class="mx-auto mt-10 max-w-2xl rounded-2xl border border-line bg-surface-raised p-8">
-  <span class="grid h-12 w-12 place-items-center rounded-full {% if tenant.status == 'active' %}bg-emerald-50 text-emerald-600 dark:bg-emerald-950{% elif tenant.status == 'rejected' %}bg-rose-50 text-rose-600 dark:bg-rose-950{% elif tenant.status == 'suspended' or tenant.status == 'archived' %}bg-surface-muted text-fg-muted{% else %}bg-amber-50 text-amber-600 dark:bg-amber-950{% endif %}">
+<section class="mx-auto mt-10 max-w-2xl rounded-xl border border-line bg-surface-raised p-8">
+  <span class="grid h-12 w-12 place-items-center rounded-full {% if tenant.status == 'active' %}bg-success-soft text-success{% elif tenant.status == 'rejected' %}bg-danger-soft text-danger{% elif tenant.status == 'suspended' or tenant.status == 'archived' %}bg-surface-muted text-fg-muted{% else %}bg-warning-soft text-warning{% endif %}">
     {% if tenant.status == 'active' %}{% include 'tenancy/partials/icon.html' with name='check' size='h-6 w-6' %}
     {% elif tenant.status == 'rejected' %}{% include 'tenancy/partials/icon.html' with name='close' size='h-6 w-6' %}
     {% elif tenant.status == 'pending' %}{% include 'tenancy/partials/icon.html' with name='clock' size='h-6 w-6' %}

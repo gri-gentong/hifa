@@ -53,8 +53,8 @@
           <tr>
             <td><div class="font-semibold">{{ row.feature.name }}</div><div class="text-xs text-fg-subtle">{{ row.feature.code }}{% if row.feature.parent %} · Subfitur {{ row.feature.parent.name }}{% endif %}</div></td>
             <td>{% if row.feature.parent %}Subfitur{% else %}Modul{% endif %}</td>
-            <td>{% if row.included %}<span class="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Paket tenant</span>{% else %}<span class="text-fg-subtle">Add-on saja</span>{% endif %}</td>
-            <td>{% if row.grant and row.grant.is_enabled %}<span class="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Aktif</span>{% else %}<span class="rounded-full bg-surface-muted px-2 py-1 text-xs font-semibold text-fg-muted">Nonaktif</span>{% endif %}</td>
+            <td>{% if row.included %}{% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Paket tenant' %}{% else %}<span class="text-fg-subtle">Add-on saja</span>{% endif %}</td>
+            <td>{% if row.grant and row.grant.is_enabled %}{% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Aktif' %}{% else %}{% include 'tenancy/partials/status_badge.html' with tone='neutral' icon='clock' label='Nonaktif' %}{% endif %}</td>
             <td>{{ row.grant.starts_at|date:'d M Y'|default:'—' }}</td>
             <td><button type="button" class="btn-secondary btn-sm" data-modal-open="addon-modal-{{ row.feature.id }}">{% if row.grant and row.grant.is_enabled %}Nonaktifkan{% else %}Aktifkan{% endif %}</button></td>
           </tr>

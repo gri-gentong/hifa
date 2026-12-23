@@ -176,6 +176,26 @@ tenant.
   `title`, `description`, `button_label`, dan `modal_id` yang sesuai dengan
   `<dialog>` konfirmasi di halaman tersebut.
 
+## Pola shell, pencarian, dan alur proses
+
+- **Sidebar alur kerja & context bar** dirender dari `nav_groups`, `context_bar`,
+  dan `command_actions` (`tenancy/context_processors.py`). Sidebar memakai
+  `.nav-workflow-group`, context bar memakai `.context-bar*`.
+- **Command palette** (`[data-command-palette]`) adalah dialog accessible dengan
+  pencarian `GET /search/?q=`, navigasi keyboard, state loading/empty/error, dan
+  shortcut `Ctrl/Cmd+K`.
+- **Beranda per peran** memakai SignalStrip, `.ledger-panel`, `status_badge.html`,
+  serta bagian "Perlu perhatian", "Persetujuan", "Alur produksi", dan "Aksi cepat".
+- **Dokumen & workbench** memakai `.status-path`, `.filter-details` untuk filter
+  lanjutan, `.row-menu` untuk aksi baris `…`, dan `.record-table` yang berubah
+  menjadi kartu berlabel pada layar di bawah 768px.
+- **Operator mode produksi** memakai `.operator-mode`, `.pipeline-lane--blocked`,
+  `.pipeline-lane__blocked`, dan `.operator-toggle` untuk target sentuh lebih
+  besar; Jejak Batch menampilkan reject, konsumsi bahan, dan tautan audit.
+- **Keuangan** memakai `.journal-tabs` untuk Draft/Diposting/Dibalik, panel
+  "Antrean posting", serta halaman Tutup Periode dengan form alasan wajib dan
+  ringkasan dampak.
+
 ## Lokasi CSS & partial
 
 - CSS dasar & komponen Hifa Ledger: `static/css/input.css` (`.page-header`,
@@ -196,7 +216,8 @@ tenant.
   `inventory/tests/test_inventory_views.py`, dan
   `finance/tests/test_finance_views.py`. Tes rollout menolak `metric-card`,
   `rounded-2xl`, dan warna status hardcoded pada template inventori, keuangan,
-  serta pengaturan.
+  pengaturan, platform, auth, serta produksi; status platform/produksi memakai
+  `status_badge.html`.
 - Setelah mengubah template atau CSS, jalankan `npm run build:css`, naikkan
   `STATIC_VERSION` di `config/settings.py` dan `.env`, lalu jalankan seluruh
   tes pytest serta audit Playwright 390px.

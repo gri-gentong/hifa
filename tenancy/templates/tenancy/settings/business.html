@@ -20,6 +20,41 @@
   {% include 'tenancy/partials/metric.html' with label='Nonaktif' value=metrics.inactive detail='Tidak muncul pada pilihan Inokulasi baru' icon='clock' %}
 </section>
 
+<section class="ledger-panel mt-6" aria-label="Langganan workspace">
+  <div class="ledger-panel__header">
+    <div>
+      <p class="ledger-panel__eyebrow">Langganan workspace</p>
+      <h2 class="ledger-panel__title">Paket aktif</h2>
+      <p class="ledger-panel__description">Status paket dan masa berlaku ruang kerja {{ tenant.name }}.</p>
+    </div>
+    {% if subscription %}
+      {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label=subscription.get_status_display %}
+    {% else %}
+      {% include 'tenancy/partials/status_badge.html' with tone='warning' icon='alert' label='Tanpa paket aktif' %}
+    {% endif %}
+  </div>
+  <div class="ledger-panel__body">
+    <dl class="stat-list">
+      <div>
+        <dt>Paket aktif</dt>
+        <dd>{% if subscription %}{{ subscription.plan.name }}{% else %}—{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Status langganan</dt>
+        <dd>{% if subscription %}{{ subscription.get_status_display }}{% else %}—{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Kedaluwarsa</dt>
+        <dd>{% if subscription %}{{ subscription.expires_at|date:'d M Y'|default:'Tanpa batas' }}{% else %}—{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Status tenant</dt>
+        <dd>{{ tenant.get_status_display }}</dd>
+      </div>
+    </dl>
+  </div>
+</section>
+
 <div class="filter-panel__intro mt-6">
   <h2 class="filter-panel__title">Saring jenis jamur</h2>
   <p class="filter-panel__description">Cari nama atau kode, lalu saring status aktif.</p>

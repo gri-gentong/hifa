@@ -49,6 +49,17 @@
   </div>
 </section>
 
+<ol class="status-path" data-status-path aria-label="Tahap pembelian">
+  <li class="status-path__step status-path__step--done">
+    {% include 'tenancy/partials/icon.html' with name='check' size='h-3.5 w-3.5' %}
+    <span>Draft dibuat</span>
+  </li>
+  <li class="status-path__step {% if purchase.status == 'received' %}status-path__step--done{% else %}status-path__step--current{% endif %}">
+    {% if purchase.status == 'received' %}{% include 'tenancy/partials/icon.html' with name='check' size='h-3.5 w-3.5' %}{% else %}{% include 'tenancy/partials/icon.html' with name='clock' size='h-3.5 w-3.5' %}{% endif %}
+    <span>Diterima{% if purchase.status == 'received' %} · {{ purchase.received_date|date:'d M Y' }}{% else %} menunggu barang tiba{% endif %}</span>
+  </li>
+</ol>
+
 <section class="mt-6 grid gap-4 lg:grid-cols-2">
   <article class="ledger-panel p-5">
     <h2 class="text-base font-bold">Informasi pembelian</h2>
@@ -70,6 +81,36 @@
       <li class="flex gap-2"><span class="font-semibold text-primary">3.</span><span>Pembelian kredit dapat dicicil sampai lunas. Setiap pembayaran bersifat append-only dan membuat jurnal utang/kas.</span></li>
     </ol>
   </article>
+</section>
+
+<section class="ledger-panel mt-6" aria-label="Dokumen terkait">
+  <div class="ledger-panel__header">
+    <div>
+      <p class="ledger-panel__eyebrow">Jejak dokumen</p>
+      <h2 class="ledger-panel__title">Dokumen terkait</h2>
+      <p class="ledger-panel__description">Tautan ke jurnal, pembayaran, penerimaan, dan riwayat perubahan pembelian ini.</p>
+    </div>
+  </div>
+  <div class="ledger-panel__body">
+    <dl class="stat-list">
+      <div>
+        <dt>Jurnal keuangan</dt>
+        <dd>{% if purchase.finance_journal %}<a href="{% url 'finance-journal-detail' purchase.finance_journal.pk %}" class="font-mono text-xs font-semibold text-primary hover:underline">{{ purchase.finance_journal.number }}</a>{% else %}Belum ada jurnal{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Pembayaran</dt>
+        <dd><a href="#riwayat-pembayaran" class="font-semibold text-primary hover:underline">{{ payments|length }} pembayaran</a></dd>
+      </div>
+      <div>
+        <dt>Penerimaan</dt>
+        <dd>{% if purchase.received_date %}{{ purchase.received_date|date:'d M Y' }} oleh {{ purchase.received_by.email|default:'—' }}{% else %}Belum diterima{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Jejak audit</dt>
+        <dd>{% if audit_trail_available %}<a href="{% url 'audit-trail' %}" class="font-semibold text-primary hover:underline">Lihat riwayat perubahan</a>{% else %}Tercatat pada audit trail{% endif %}</dd>
+      </div>
+    </dl>
+  </div>
 </section>
 
 <section class="ledger-panel mt-6">
@@ -119,7 +160,7 @@
   </div>
 </section>
 
-<section class="ledger-panel mt-6">
+<section class="ledger-panel mt-6" id="riwayat-pembayaran">
   <div class="ledger-panel__header">
     <div>
       <h2 class="ledger-panel__title">Riwayat pembayaran</h2>

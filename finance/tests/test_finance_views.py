@@ -780,3 +780,98 @@ def test_tampilan_ledger_keuangan_dan_laporan(client, tenant, owner):
     assert 'class="status-badge' in detail_html
     assert 'class="ledger-panel' in detail_html
     assert 'class="metric-card' not in detail_html
+
+
+def test_tab_jurnal_antrean_posting_dan_cockpit_tutup_periode(
+    client, tenant, owner, make_member
+):
+    from finance.models import AccountingPeriod
+
+    ensure_ledger(tenant, user=owner)
+    draft = create_journal(
+        tenant=tenant,
+        date_value=_month_end(),
+        description="Draft untuk tab",
+        lines=[
+            {"account": "1100", "debit": Decimal("5000000"), "memo": "Kas"},
+            {"account": "4200", "credit": Decimal("5000000"), "memo": "Penjualan"},
+        ],
+        user=owner,
+    )
+    today = timezone.localdate()
+    period = AccountingPeriod.objects.get(
+        tenant=tenant, period=date(today.year, today.month, 1)
+    )
+
+    client.force_login(owner)
+    journals = client.get(reverse("finance-journals"))
+    assert journals.status_code == 200
+    html = journals.content.decode()
+    assert "data-journal-tabs" in html
+    for label in ("Draft", "Diposting", "Dibalik"):
+        assert label in html, label
+    assert 'data-tab-count="draft"' in html
+    assert draft.number in html
+    filtered = client.get(reverse("finance-journals"), {"status": "draft"}).content.decode()
+    assert draft.number in filtered
+    assert draft.number not in client.get(
+        reverse("finance-journals"), {"status": "posted"}
+    ).content.decode()
+
+    dashboard = client.get(reverse("finance-dashboard"))
+    assert dashboard.status_code == 200
+    dashboard_html = dashboard.content.decode()
+    assert "Antrean posting" in dashboard_html
+    assert draft.number in dashboard_html
+    assert reverse("finance-close-period") in dashboard_html
+
+    management = client.get(reverse("finance-close-period"))
+    assert management.status_code == 200
+    management_html = management.content.decode()
+    assert "Tutup Periode" in management_html
+    assert "Alasan" in management_html
+    assert "Dampak" in management_html
+    assert f'value="{period.pk}"' in management_html
+
+    manager = make_member("manajer-tutup@hifa", Membership.Role.MANAGER)
+    client.force_login(manager)
+    assert client.get(reverse("finance-close-period")).status_code == 403
+    assert (
+        client.post(
+            reverse("finance-close-period"),
+            {"period_id": period.pk, "reason": "Tutup buku"},
+        ).status_code
+        == 403
+    )
+
+    client.force_login(owner)
+    no_reason = client.post(
+        reverse("finance-close-period"), {"period_id": period.pk, "reason": "  "}
+    )
+    assert no_reason.status_code == 200
+    assert "wajib diisi" in no_reason.content.decode().lower()
+    period.refresh_from_db()
+    assert period.status == AccountingPeriod.Status.OPEN
+
+    blocked = client.post(
+        reverse("finance-close-period"),
+        {"period_id": period.pk, "reason": "Tutup buku akhir bulan"},
+    )
+    assert blocked.status_code == 200
+    assert "jurnal draft" in blocked.content.decode().lower()
+    period.refresh_from_db()
+    assert period.status == AccountingPeriod.Status.OPEN
+
+    draft.delete()
+    closed = client.post(
+        reverse("finance-close-period"),
+        {"period_id": period.pk, "reason": "Tutup buku akhir bulan"},
+    )
+    assert closed.status_code == 302
+    period.refresh_from_db()
+    assert period.status == AccountingPeriod.Status.CLOSED
+    log = FinanceAuditLog.objects.filter(
+        tenant=tenant, action=FinanceAuditLog.Action.CLOSE
+    ).first()
+    assert log is not None
+    assert log.reason == "Tutup buku akhir bulan"

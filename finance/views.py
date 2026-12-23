@@ -26,6 +26,7 @@ from tenancy.services import feature_enabled
 from .forms import AccountForm, JournalForm, OpeningForm, ReverseForm
 from .models import (
     Account,
+    AccountingPeriod,
     FinanceAuditLog,
     JournalEntry,
     JournalLine,
@@ -35,6 +36,7 @@ from .reports import account_balances, balance_sheet, income_statement, ledger, 
 from .services import (
     _log,
     approve_opening_batch,
+    close_period,
     create_journal,
     create_opening_batch,
     delete_opening_batch,
@@ -209,6 +211,13 @@ def dashboard(request):
             "draft_count": JournalEntry.objects.filter(
                 tenant=request.tenant, status=JournalEntry.Status.DRAFT
             ).count(),
+            "draft_journals": list(
+                JournalEntry.objects.filter(
+                    tenant=request.tenant, status=JournalEntry.Status.DRAFT
+                )
+                .select_related("period")
+                .order_by("-date", "-number")[:8]
+            ),
         }
     )
     return render(request, "finance/dashboard.html", context)
@@ -284,23 +293,27 @@ def account_edit(request, account_id):
 
 @finance_required
 def journal_list(request):
-    rows = (
-        JournalEntry.objects.filter(tenant=request.tenant)
-        .select_related("period")
-        .prefetch_related("lines")
-        .order_by("-date", "-number")
-    )
-    status = request.GET.get("status", "")
-    if status in JournalEntry.Status.values:
-        rows = rows.filter(status=status)
-    else:
-        status = ""
+    base_rows = JournalEntry.objects.filter(tenant=request.tenant)
     start = _parse_date(request.GET.get("start"), None)
     end = _parse_date(request.GET.get("end"), None)
     if start:
-        rows = rows.filter(date__gte=start)
+        base_rows = base_rows.filter(date__gte=start)
     if end:
-        rows = rows.filter(date__lte=end)
+        base_rows = base_rows.filter(date__lte=end)
+    status = request.GET.get("status", "")
+    if status not in JournalEntry.Status.values:
+        status = ""
+    tab_counts = {
+        value: base_rows.filter(status=value).count()
+        for value in JournalEntry.Status.values
+    }
+    rows = (
+        base_rows.select_related("period")
+        .prefetch_related("lines")
+        .order_by("-date", "-number")
+    )
+    if status:
+        rows = rows.filter(status=status)
     page = Paginator(rows, 20).get_page(request.GET.get("page"))
     return render(
         request,
@@ -312,6 +325,67 @@ def journal_list(request):
             "start": request.GET.get("start", ""),
             "end": request.GET.get("end", ""),
             "statuses": JournalEntry.Status.choices,
+            "tab_counts": tab_counts,
+            "can_manage": _can_manage(request),
+        },
+    )
+
+
+@finance_required
+@tenant_roles_required(Membership.Role.OWNER)
+def close_period_view(request):
+    periods = list(
+        AccountingPeriod.objects.filter(tenant=request.tenant)
+        .select_related("fiscal_year", "closed_by")
+        .order_by("-period")
+    )
+    draft_by_period = {}
+    for entry in JournalEntry.objects.filter(
+        tenant=request.tenant, status=JournalEntry.Status.DRAFT
+    ).values("period_id"):
+        draft_by_period[entry["period_id"]] = draft_by_period.get(entry["period_id"], 0) + 1
+    period_rows = []
+    for period in periods:
+        period_rows.append(
+            {
+                "period": period,
+                "draft_count": draft_by_period.get(period.pk, 0),
+                "journal_count": period.journals.count(),
+            }
+        )
+    error = ""
+    selected_period_id = (request.POST.get("period_id") or "").strip()
+    if request.method == "POST":
+        reason = (request.POST.get("reason") or "").strip()
+        period = AccountingPeriod.objects.filter(
+            tenant=request.tenant, pk=selected_period_id
+        ).first() if selected_period_id.isdigit() else None
+        if period is None:
+            error = "Periode yang dipilih tidak ditemukan."
+        elif not reason:
+            error = "Alasan penutupan wajib diisi."
+        else:
+            try:
+                close_period(period, user=request.user, reason=reason)
+            except ValidationError as exc:
+                error = _error_text(exc)
+            except PermissionError:
+                error = "Hanya owner tenant yang dapat menutup periode."
+            else:
+                messages.success(
+                    request,
+                    f"Periode {period.period:%m/%Y} ditutup.",
+                )
+                return redirect("finance-close-period")
+    return render(
+        request,
+        "finance/close_period.html",
+        {
+            "page_title": "Tutup Periode",
+            "period_rows": period_rows,
+            "selected_period_id": selected_period_id,
+            "reason": request.POST.get("reason", "") if request.method == "POST" else "",
+            "error": error,
             "can_manage": _can_manage(request),
         },
     )

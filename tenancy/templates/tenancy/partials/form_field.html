@@ -3,7 +3,7 @@
 <div class="form-grid__cell relative {{ field|form_grid_cell:resolved_span }}">
   {% if field.field.widget.allow_multiple_selected %}
     <fieldset class="form-field-control relative min-w-0">
-      <legend class="mb-1.5 text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-rose-500"> *</span>{% endif %}</legend>
+      <legend class="mb-1.5 text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-danger"> *</span>{% endif %}</legend>
       <div class="grid gap-2 sm:grid-cols-2">
         {% for choice in field %}
           <label class="flex items-start gap-2 rounded-lg border border-line bg-surface-raised px-3 py-2 text-sm">{{ choice.tag }}<span class="min-w-0">{{ choice.choice_label }}</span></label>
@@ -17,7 +17,7 @@
       {% if field.errors %}<div class="field-error-tooltip" id="{{ field.auto_id }}_error" role="alert">{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
     </div>
   {% else %}
-    <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-rose-500"> *</span>{% endif %}</label>
+    <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-danger"> *</span>{% endif %}</label>
     <div class="form-field-control relative">
       {{ field }}
       {% if field.errors %}<div class="field-error-tooltip" id="{{ field.auto_id }}_error" role="alert">{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}

@@ -1024,7 +1024,7 @@ def reverse_journal(entry, *, user=None, reason, date_value=None, date=None):
 
 
 @transaction.atomic
-def close_period(period, *, user=None):
+def close_period(period, *, user=None, reason=""):
     require_owner(period.tenant, user)
     period = (
         AccountingPeriod.objects.select_for_update(of=("self",))
@@ -1048,6 +1048,7 @@ def close_period(period, *, user=None):
         period,
         before={"status": "open"},
         after={"status": "closed"},
+        reason=reason,
     )
     return period
 

@@ -6,6 +6,19 @@
 
 {% include 'tenancy/partials/module_tabs.html' with module='finance' %}
 
+<nav class="journal-tabs" data-journal-tabs aria-label="Status jurnal">
+  <a href="?{% if start %}start={{ start }}&amp;{% endif %}{% if end %}end={{ end }}{% endif %}" class="journal-tabs__link{% if not status_filter %} journal-tabs__link--active{% endif %}">Semua</a>
+  <a href="?status=draft{% if start %}&amp;start={{ start }}{% endif %}{% if end %}&amp;end={{ end }}{% endif %}" class="journal-tabs__link{% if status_filter == 'draft' %} journal-tabs__link--active{% endif %}" data-tab-count="draft">
+    Draft <span class="journal-tabs__count">{{ tab_counts.draft }}</span>
+  </a>
+  <a href="?status=posted{% if start %}&amp;start={{ start }}{% endif %}{% if end %}&amp;end={{ end }}{% endif %}" class="journal-tabs__link{% if status_filter == 'posted' %} journal-tabs__link--active{% endif %}" data-tab-count="posted">
+    Diposting <span class="journal-tabs__count">{{ tab_counts.posted }}</span>
+  </a>
+  <a href="?status=reversed{% if start %}&amp;start={{ start }}{% endif %}{% if end %}&amp;end={{ end }}{% endif %}" class="journal-tabs__link{% if status_filter == 'reversed' %} journal-tabs__link--active{% endif %}" data-tab-count="reversed">
+    Dibalik <span class="journal-tabs__count">{{ tab_counts.reversed }}</span>
+  </a>
+</nav>
+
 {% if can_manage %}
 <div class="page-actions">
   <div class="page-actions__group page-actions__group--end">

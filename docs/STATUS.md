@@ -383,6 +383,28 @@ Studio dipertahankan tanpa perubahan perilaku. Pemanggil `metric.html` di
 produksi, audit, dan platform ikut diselaraskan ke `.signal-strip`, dan riwayat
 harga memakai SignalStrip. `STATIC_VERSION` dinaikkan ke `0.1.22`.
 
+Implementasi **Hifa Ledger Process ERP** selesai pada cabang `feat/process-erp`:
+
+- Shell memakai sidebar bergrup alur kerja (`nav_groups`: Hari ini, Pengadaan,
+  Persediaan, Produksi, Penjualan & Distribusi, Keuangan, Laporan, Pengaturan,
+  Platform) dan context bar persisten berisi tenant aktif, tanggal, pencarian
+  `Ctrl+K`, aksi cepat, notifikasi, serta pengguna.
+- Command palette dan endpoint `GET /search/` mencari material, pembelian,
+  batch/lot produksi, dan jurnal secara tenant-scoped serta mengikuti feature
+  flag; hasil kosong tetap menampilkan aksi cepat sesuai peran.
+- Beranda "Hari ini" kini per peran: sinyal, "Perlu perhatian", "Persetujuan"
+  (hanya peran pengelola), "Alur produksi", dan aksi cepat. Informasi paket
+  langganan dipindahkan ke Pengaturan Usaha dan Admin Tenant.
+- Inventori/pembelian memakai filter lanjutan yang dapat dilipat, menu baris
+  `…`, tabel responsif berkartu di mobile, jalur status dokumen, dan tautan
+  dokumen terkait.
+- Produksi memiliki mode operator (`?mode=operator`), penanda tahap terblokir,
+  serta Jejak Batch berisi reject, konsumsi bahan, dan tautan audit trail.
+- Keuangan memiliki tab status jurnal (Draft/Diposting/Dibalik), antrean posting
+  di dashboard, dan cockpit Tutup Periode dengan alasan wajib serta audit trail.
+- Template platform, auth, dan produksi dibersihkan dari warna hardcoded dan
+  memakai `status_badge.html`/token tema.
+
 ## Tahap berikutnya
 
 Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.

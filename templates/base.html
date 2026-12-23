@@ -19,7 +19,7 @@
 <body class="density-standard bg-surface text-fg antialiased">
 {% include 'tenancy/partials/icon_sprite.html' %}
 {% if request.user.is_authenticated %}
-<div class="min-h-screen" data-authenticated-app @keydown.escape.window="mobileNavOpen = false">
+<div class="min-h-screen" data-authenticated-app @keydown.escape.window="mobileNavOpen = false; closeCommand()">
   <div x-show="mobileNavOpen" x-cloak class="app-sidebar-overlay lg:hidden" @click="mobileNavOpen = false" aria-hidden="true"></div>
   <aside id="app-sidebar" class="app-sidebar sidebar-transition fixed inset-y-0 left-0 z-30 flex flex-col border-r border-line bg-surface-raised" :class="mobileNavOpen ? 'mobile-open' : ''">
     <a href="{% url 'dashboard' %}" class="flex h-16 items-center gap-3 border-b border-line px-5">
@@ -31,69 +31,20 @@
         <span class="block text-xs uppercase tracking-[.2em] text-fg-subtle">Buku kerja kebun</span>
       </span>
     </a>
-    <div class="sidebar-label px-5 pt-5 text-xs font-bold uppercase tracking-[.18em] text-fg-subtle">Workspace</div>
-    <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-3">
-      {% for item in nav_features %}
-        {% if item.children %}
-          <div class="nav-group" x-data="{open: false}">
-            <button type="button" class="nav-link w-full text-left" @click="open=!open" :aria-expanded="open">
-              <span class="nav-icon">{% if item.feature.code == 'production-baglog' or item.feature.code == 'production-bibit' %}{% include 'tenancy/partials/icon.html' with name='mushroom' %}{% else %}{% include 'tenancy/partials/icon.html' with name='boxes' %}{% endif %}</span>
-              <span class="sidebar-label flex-1">{{ item.feature.name }}</span>
-              <span class="nav-chevron" :class="open ? 'rotate-180' : ''">{% include 'tenancy/partials/icon.html' with name='chevron-down' size='h-4 w-4' %}</span>
-            </button>
-            <div x-show="open" x-cloak x-transition class="ml-5 border-l border-line pl-2">
-              {% for child in item.children %}
-                <a href="{% url child.url_name %}" class="nav-link {% if request.resolver_match.url_name == child.url_name %}nav-active{% endif %}">
-                  <span class="sidebar-label">{{ child.feature.name }}</span>
-                </a>
-              {% endfor %}
-            </div>
+    <nav class="flex-1 space-y-4 overflow-y-auto px-3 py-3" aria-label="Navigasi alur kerja">
+      {% for group in nav_groups %}
+        <div class="nav-workflow-group" data-nav-group="{{ group.key }}">
+          <div class="sidebar-label nav-workflow-group__label">{{ group.label }}</div>
+          <div class="space-y-1">
+            {% for item in group.items %}
+              <a href="{% url item.url_name %}" class="nav-link {% if item.active %}nav-active{% endif %}" {% if item.active %}aria-current="page"{% endif %} {% if item.description %}title="{{ item.description }}"{% endif %}>
+                <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name=item.icon %}</span>
+                <span class="sidebar-label">{{ item.label }}</span>
+              </a>
+            {% endfor %}
           </div>
-        {% elif item.url_name %}
-          <a href="{% url item.url_name %}" class="nav-link {% if active_feature_code == item.feature.code %}nav-active{% endif %}" {% if active_feature_code == item.feature.code %}aria-current="page"{% endif %}>
-            <span class="nav-icon">{% if item.feature.code == 'dashboard' %}{% include 'tenancy/partials/icon.html' with name='home' %}{% elif item.feature.code == 'stock-material' %}{% include 'tenancy/partials/icon.html' with name='boxes' %}{% elif item.feature.code == 'finance' %}{% include 'tenancy/partials/icon.html' with name='coins' %}{% elif item.feature.code == 'production-bibit' %}{% include 'tenancy/partials/icon.html' with name='mushroom' %}{% elif item.feature.code == 'audit-trail' %}{% include 'tenancy/partials/icon.html' with name='receipt' %}{% else %}{% include 'tenancy/partials/icon.html' with name='sparkles' %}{% endif %}</span>
-            <span class="sidebar-label">{{ item.feature.name }}</span>
-          </a>
-        {% endif %}
+        </div>
       {% endfor %}
-      <div class="my-4 border-t border-line"></div>
-      <div class="sidebar-label px-2 pb-2 text-xs font-bold uppercase tracking-[.18em] text-fg-subtle">Pengaturan</div>
-      {% if tenant %}
-        <a href="{% url 'business-settings' %}" class="nav-link {% if request.resolver_match.url_name == 'business-settings' or request.resolver_match.url_name == 'business-variety-create' or request.resolver_match.url_name == 'business-variety-edit' %}nav-active{% endif %}">
-          <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name='settings' %}</span>
-          <span class="sidebar-label">Pengaturan Usaha</span>
-        </a>
-        <a href="{% url 'member-list' %}" class="nav-link {% if request.resolver_match.url_name == 'member-list' or request.resolver_match.url_name == 'member-create' %}nav-active{% endif %}">
-          <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name='users' %}</span>
-          <span class="sidebar-label">Pengguna</span>
-        </a>
-        {% if audit_trail_available %}
-          <a href="{% url 'audit-trail' %}" class="nav-link {% if request.resolver_match.url_name == 'audit-trail' %}nav-active{% endif %}">
-            <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name='receipt' %}</span>
-            <span class="sidebar-label">Riwayat Perubahan</span>
-          </a>
-        {% endif %}
-      {% endif %}
-      <a href="{% url 'theme-studio' %}" class="nav-link {% if request.resolver_match.url_name == 'theme-studio' %}nav-active{% endif %}">
-        <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name='palette' %}</span>
-        <span class="sidebar-label">Tema Tampilan</span>
-      </a>
-      {% if request.user.is_staff %}
-        <div class="my-4 border-t border-line"></div>
-        <div class="sidebar-label px-2 pb-2 text-xs font-bold uppercase tracking-[.18em] text-fg-subtle">Platform</div>
-        <a href="{% url 'tenant-admin' %}" class="nav-link {% if request.resolver_match.url_name == 'tenant-admin' or request.resolver_match.url_name == 'tenant-edit' or request.resolver_match.url_name == 'tenant-features' %}nav-active{% endif %}">
-          <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name='warehouse' %}</span>
-          <span class="sidebar-label">Admin Tenant</span>
-        </a>
-        <a href="{% url 'plan-list' %}" class="nav-link {% if request.resolver_match.url_name == 'plan-list' %}nav-active{% endif %}">
-          <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name='package' %}</span>
-          <span class="sidebar-label">Paket Langganan</span>
-        </a>
-        <a href="{% url 'feature-list' %}" class="nav-link {% if request.resolver_match.url_name == 'feature-list' %}nav-active{% endif %}">
-          <span class="nav-icon">{% include 'tenancy/partials/icon.html' with name='layers' %}</span>
-          <span class="sidebar-label">Katalog Fitur</span>
-        </a>
-      {% endif %}
     </nav>
     <div class="sidebar-label m-3 rounded-lg border border-line bg-surface-muted p-3 text-xs">
       <div class="font-semibold text-primary">{% if tenant %}{{ tenant.name }}{% else %}Platform Hifa{% endif %}</div>
@@ -159,10 +110,101 @@
         </div>
       </div>
     </header>
+    {% if request.user.is_authenticated %}
+    <div class="context-bar" data-context-bar role="region" aria-label="Konteks global">
+      <span class="context-bar__item" data-context-tenant>
+        <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='warehouse' size='h-4 w-4' %}</span>
+        <span class="context-bar__value">{{ context_bar.tenant_name }}</span>
+      </span>
+      <span class="context-bar__item" data-context-date>
+        <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='clock' size='h-4 w-4' %}</span>
+        <time datetime="{{ context_bar.today|date:'Y-m-d' }}">{{ context_bar.today|date:'l, j F Y' }}</time>
+      </span>
+      <button type="button" class="context-bar__search" data-command-open @click="openCommand()" aria-haspopup="dialog" aria-label="Cari global (Ctrl+K)">
+        <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='search' size='h-4 w-4' %}</span>
+        <span class="context-bar__search-label">Cari bahan, batch, jurnal…</span>
+        <kbd class="context-bar__kbd">Ctrl K</kbd>
+      </button>
+      <div class="context-bar__menu" x-data="{open:false}">
+        <button type="button" class="context-bar__item context-bar__trigger" data-context-quick-actions @click="open=!open" :aria-expanded="open" aria-haspopup="menu">
+          <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %}</span>
+          <span class="context-bar__value">Aksi cepat</span>
+        </button>
+        <div x-show="open" x-cloak x-transition @click.outside="open=false" class="context-bar__dropdown" role="menu">
+          {% for action in command_actions %}
+            <a href="{{ action.href }}" class="menu-item" role="menuitem">
+              <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name=action.icon size='h-4 w-4' %}</span>
+              <span class="min-w-0">
+                <span class="block font-medium text-fg">{{ action.label }}</span>
+                {% if action.description %}<span class="block text-xs text-fg-subtle">{{ action.description }}</span>{% endif %}
+              </span>
+            </a>
+          {% empty %}
+            <div class="px-3 py-2 text-xs text-fg-subtle">Belum ada aksi untuk peran ini.</div>
+          {% endfor %}
+        </div>
+      </div>
+      <a href="{% url 'dashboard' %}#perlu-perhatian" class="context-bar__item context-bar__notifications" data-context-notifications aria-label="Notifikasi{% if context_bar.notification_count %} ({{ context_bar.notification_count }}){% endif %}">
+        <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='bell' size='h-4 w-4' %}</span>
+        {% if context_bar.notification_count %}<span class="context-bar__count">{{ context_bar.notification_count }}</span>{% endif %}
+      </a>
+      <span class="context-bar__user" data-context-user>
+        <span class="context-bar__avatar">{{ context_bar.user_initial }}</span>
+        <span class="context-bar__user-text">
+          <span class="context-bar__user-name">{{ context_bar.user_display }}</span>
+          {% if context_bar.role_label %}<span class="context-bar__user-role">{{ context_bar.role_label }}</span>{% endif %}
+        </span>
+      </span>
+    </div>
+    {% endif %}
     <main class="mx-auto max-w-[1440px] px-5 py-7 lg:px-8">
       {% include 'tenancy/partials/toast_host.html' %}
       {% block content %}{% endblock %}
     </main>
+  </div>
+  <div class="command-palette" data-command-palette data-command-search-url="{% url 'global-search' %}" x-show="commandOpen" x-cloak @click.self="closeCommand()" role="dialog" aria-modal="true" aria-label="Pencarian global">
+    <div class="command-palette__panel">
+      <div class="command-palette__search">
+        <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='search' size='h-4 w-4' %}</span>
+        <input type="search" x-ref="commandInput" x-model="commandQuery" @input.debounce.200ms="searchCommand()" @keydown.arrow-down.prevent="moveCommand(1)" @keydown.arrow-up.prevent="moveCommand(-1)" @keydown.enter.prevent="runCommandSelection()" class="command-palette__input" placeholder="Cari bahan, nomor batch, jurnal, atau aksi…" aria-label="Cari global" autocomplete="off">
+        <button type="button" class="icon-button" @click="closeCommand()" aria-label="Tutup pencarian">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+      </div>
+      <div class="command-palette__body" role="listbox" aria-label="Hasil pencarian dan aksi cepat">
+        <template x-if="commandLoading">
+          <p class="command-palette__state">Mencari record dan aksi…</p>
+        </template>
+        <template x-if="commandError">
+          <p class="command-palette__state command-palette__state--error" role="alert" x-text="commandError"></p>
+        </template>
+        <template x-if="!commandLoading && !commandError && commandQuery.trim().length >= 2 && commandResults.length === 0">
+          <p class="command-palette__state">Tidak ada yang cocok. Coba nomor batch, nama bahan, atau nomor jurnal.</p>
+        </template>
+        <template x-for="(item, index) in commandResults" :key="'result-' + index">
+          <button type="button" class="command-item" role="option" :aria-selected="commandIndex === index ? 'true' : 'false'" :class="commandIndex === index ? 'command-item--active' : ''" @click="runCommand(item.url)" @mouseenter="commandIndex = index">
+            <span class="command-item__type" x-text="item.section"></span>
+            <span class="min-w-0">
+              <span class="command-item__label" x-text="item.label"></span>
+              <span class="command-item__meta" x-text="item.meta"></span>
+            </span>
+          </button>
+        </template>
+        <template x-if="commandActions.length > 0">
+          <div>
+            <p class="command-palette__section">Aksi cepat</p>
+            <template x-for="(action, index) in commandActions" :key="'action-' + index">
+              <button type="button" class="command-item" role="option" :aria-selected="commandIndex === commandResults.length + index ? 'true' : 'false'" :class="commandIndex === commandResults.length + index ? 'command-item--active' : ''" @click="runCommand(action.href)" @mouseenter="commandIndex = commandResults.length + index">
+                <span class="command-item__type">Aksi</span>
+                <span class="min-w-0">
+                  <span class="command-item__label" x-text="action.label"></span>
+                  <span class="command-item__meta" x-text="action.description"></span>
+                </span>
+              </button>
+            </template>
+          </div>
+        </template>
+      </div>
+      <p class="command-palette__hint">↑↓ navigasi · Enter buka · Esc tutup</p>
+    </div>
   </div>
 </div>
 {% else %}

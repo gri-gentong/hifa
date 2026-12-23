@@ -4,7 +4,7 @@
 <main class="guest-auth-page relative grid min-h-screen place-items-center px-4 pb-10 pt-24">
   {% include 'tenancy/partials/public_auth_nav.html' %}
   <section class="guest-auth-card w-full max-w-md rounded-[1.75rem] p-7 sm:p-8">
-    <span class="grid h-12 w-12 place-items-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-950">{% include 'tenancy/partials/icon.html' with name='alert' size='h-6 w-6' %}</span>
+    <span class="grid h-12 w-12 place-items-center rounded-xl bg-danger-soft text-danger">{% include 'tenancy/partials/icon.html' with name='alert' size='h-6 w-6' %}</span>
     <h1 class="mt-4 text-xl font-bold">Tautan verifikasi tidak valid</h1>
     <p class="mt-2 text-sm text-fg-muted">Tautan mungkin kedaluwarsa atau sudah dipakai. Masuk ke akun Anda, lalu minta tautan baru dari halaman status registrasi.</p>
     <a class="btn-primary mt-5 inline-flex" href="{% url 'login' %}">Masuk</a>

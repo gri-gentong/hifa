@@ -94,9 +94,13 @@ def test_dashboard_dan_akses_tenant_aktif(client, tenant, user):
     assert response.status_code == 200
     html = response.content.decode()
     assert "Jamur Jaya" in html
-    assert "Pro" in html
+    assert "Hari ini" in html
     assert "Pengguna tenant" in html
     assert "Riwayat perubahan" in html
+    assert "Status singkat" not in html
+    settings_html = client.get(reverse("business-settings")).content.decode()
+    assert "Paket aktif" in settings_html
+    assert "Pro" in settings_html
 
 
 def test_pengguna_tanpa_tenant_mendapat_403_atau_redirect_staff(client, staff_user, user):

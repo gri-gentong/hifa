@@ -6,6 +6,14 @@
 
 {% include 'tenancy/partials/module_tabs.html' with module='production' %}
 
+<div class="{% if operator_mode %}operator-mode{% endif %}" data-operator-mode="{{ operator_mode|yesno:'true,false' }}">
+  <div class="page-actions">
+    <div class="page-actions__group page-actions__group--end operator-toggle" role="group" aria-label="Mode tampilan produksi">
+      <a href="?mode=standard" class="btn-secondary"{% if not operator_mode %} aria-current="true"{% endif %}>Mode standar</a>
+      <a href="?mode=operator" class="btn-secondary"{% if operator_mode %} aria-current="true"{% endif %}>Mode operator</a>
+    </div>
+  </div>
+
 <section aria-labelledby="pipeline-heading">
   <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
     <div>
@@ -18,7 +26,7 @@
   {% if pipeline_lanes %}
     <div class="pipeline-board">
       {% for lane in pipeline_lanes %}
-        <article class="pipeline-lane{% if lane.attention %} pipeline-lane--attention{% endif %}" data-pipeline-stage="{{ lane.key }}">
+        <article class="pipeline-lane{% if lane.attention %} pipeline-lane--attention{% endif %}{% if lane.blocked %} pipeline-lane--blocked{% endif %}" data-pipeline-stage="{{ lane.key }}" data-blocked="{{ lane.blocked|yesno:'true,false' }}">
           <div class="pipeline-lane__head">
             <h3 class="pipeline-lane__title">
               <span aria-hidden="true">{% include 'tenancy/partials/icon.html' with name=lane.icon size='h-4 w-4' %}</span>
@@ -37,8 +45,11 @@
             </div>
           </div>
           <div class="pipeline-lane__footer">
-            <span class="pipeline-lane__status">{{ lane.status }}</span>
-            <a href="{{ lane.href }}" class="pipeline-lane__link">{{ lane.action }} {% include 'tenancy/partials/icon.html' with name='chevron-right' size='h-3.5 w-3.5' %}</a>
+            <div class="min-w-0">
+              <span class="pipeline-lane__status">{{ lane.status }}</span>
+              {% if lane.blocked %}<p class="pipeline-lane__blocked">{{ lane.blocked_reason }}</p>{% endif %}
+            </div>
+            <a href="{{ lane.href }}" class="pipeline-lane__link">{{ lane.next_action|default:lane.action }} {% include 'tenancy/partials/icon.html' with name='chevron-right' size='h-3.5 w-3.5' %}</a>
           </div>
         </article>
       {% endfor %}
@@ -59,7 +70,7 @@
   </div>
   <div class="grid gap-4">
     {% for trace in traces %}
-      <article class="ledger-panel" id="lot-trace-{{ trace.allocation.lot_number }}" data-lot-trace="{{ trace.allocation.lot_number }}">
+      <article class="ledger-panel" id="lot-trace-{{ trace.allocation.lot_number }}" data-lot-trace="{{ trace.allocation.lot_number }}" data-trace-reject="{{ trace.reject_total }}" data-trace-consumption="{{ trace.material_consumption|length }}" data-trace-audit-href="{{ trace.audit_href }}">
         <div class="ledger-panel__header">
           <div>
             <p class="ledger-panel__eyebrow">Lot baglog · {{ trace.allocation.variety.name }}</p>
@@ -72,6 +83,23 @@
           </span>
         </div>
         <div class="ledger-panel__body">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface-muted px-3 py-2 text-xs text-fg-muted">
+            <span>Reject tercatat: <strong class="text-fg">{{ trace.reject_total|angka_ringkas }}</strong></span>
+            <span>Konsumsi bahan: <strong class="text-fg">{{ trace.material_consumption|length }} item</strong></span>
+            <a href="{{ trace.audit_href }}" class="font-semibold text-primary hover:underline" data-trace-audit>Lihat audit trail</a>
+          </div>
+          <div class="mb-4">
+            <p class="text-xs font-semibold text-fg">Konsumsi bahan</p>
+            {% if trace.material_consumption %}
+              <ul class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-muted">
+                {% for item in trace.material_consumption %}
+                  <li>{{ item.name }}: {{ item.quantity|angka_ringkas }} {{ item.unit }}</li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <p class="mt-1 text-xs text-fg-subtle">Belum ada konsumsi bahan tercatat pada lot ini.</p>
+            {% endif %}
+          </div>
           <ol class="trace-rail">
             {% for stage in trace.stages %}
               <li class="trace-step trace-step--{{ stage.state }}" data-trace-stage="{{ stage.key }}">
@@ -132,6 +160,8 @@
   </div>
 </section>
 {% endif %}
+
+</div>
 
 <footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-xs text-fg-subtle sm:flex-row">
   <span>© {% now 'Y' %} Hifa · Produksi baglog</span><span>Workspace {{ tenant.slug }}</span>

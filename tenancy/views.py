@@ -22,7 +22,7 @@ from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
-from django.http import HttpResponseForbidden
+from django.http import HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -434,10 +434,8 @@ def dashboard(request):
         .select_related("user")
         .first()
     )
-    subscription = tenant.current_subscription
     active_members = Membership.objects.filter(tenant=tenant, is_active=True).count()
     audit_total = TenantAuditLog.objects.filter(tenant_key=tenant.pk).count()
-    feature_total = subscription.plan.features.count() if subscription else 0
     inventory_available = feature_enabled(tenant, "stock-material")
     production_available = feature_enabled(tenant, "production-baglog")
     finance_available = feature_enabled(tenant, "finance")
@@ -456,9 +454,45 @@ def dashboard(request):
             )
         )
     )
+    role_key = membership.role if membership is not None else (
+        "platform" if request.user.is_staff or request.user.is_superuser else "viewer"
+    )
+    role_label = (
+        membership.get_role_display()
+        if membership is not None
+        else ("Admin platform" if request.user.is_staff or request.user.is_superuser else "Pembaca")
+    )
+    can_approve = bool(
+        request.user.is_superuser
+        or (
+            membership is not None
+            and membership.role
+            in (
+                Membership.Role.OWNER,
+                Membership.Role.ADMIN,
+                Membership.Role.MANAGER,
+            )
+        )
+    )
+    can_manage = can_approve
+    can_admin = bool(
+        request.user.is_superuser
+        or (
+            membership is not None
+            and membership.role
+            in (Membership.Role.OWNER, Membership.Role.ADMIN)
+        )
+    )
 
     signals = []
+    attention_items = []
+    approval_items = []
+    production_flow = []
+    draft_journals = 0
+    draft_purchases = 0
+
     if inventory_available:
+        from inventory.models import MaterialPurchase
         from inventory.services import material_metrics
 
         low_stock = material_metrics(tenant)["low_stock"]
@@ -483,15 +517,171 @@ def dashboard(request):
                 "status_label": "Perlu tindakan" if low_stock else "Aman",
             }
         )
+        if low_stock:
+            attention_items.append(
+                {
+                    "label": "Stok bahan di bawah minimum",
+                    "detail": f"{low_stock} material perlu segera dibeli atau diproduksi.",
+                    "href": f"{reverse('material-list')}?stock=low",
+                    "action": "Lihat stok kritis",
+                    "icon": "alert",
+                    "status_label": "Perlu tindakan",
+                    "tone": "danger",
+                }
+            )
+        draft_purchases = MaterialPurchase.objects.filter(
+            tenant=tenant, status=MaterialPurchase.Status.DRAFT
+        ).count()
+        if draft_purchases:
+            attention_items.append(
+                {
+                    "label": "Pembelian draft belum diterima",
+                    "detail": f"{draft_purchases} dokumen pembelian menunggu penerimaan barang.",
+                    "href": reverse("material-purchases"),
+                    "action": "Buka pembelian",
+                    "icon": "cart",
+                    "status_label": "Menunggu",
+                    "tone": "warning",
+                }
+            )
 
     if production_available:
+        from production.models import MixingBatch
         from production.services import production_metrics
 
         metrics = production_metrics(tenant)
         logging_remaining = metrics["logging_remaining"]
         sterilization_remaining = metrics["sterilization_remaining"]
-        sterilization_enabled = feature_enabled(tenant, "sterilization")
-        inoculation_enabled = feature_enabled(tenant, "inoculation")
+        ready_mixing = (
+            MixingBatch.objects.filter(tenant=tenant)
+            .exclude(logging_record__isnull=False)
+            .count()
+        )
+        stage_enabled = {
+            stage: feature_enabled(tenant, stage)
+            for stage in ("mixing", "logging", "sterilization", "inoculation")
+        }
+        if stage_enabled["mixing"]:
+            if ready_mixing:
+                status = f"{ready_mixing} batch menunggu Logging"
+            elif metrics["mixing_count"]:
+                status = "Semua batch sudah masuk Logging"
+            else:
+                status = "Belum ada batch"
+            production_flow.append(
+                {
+                    "key": "mixing",
+                    "label": "Mixing",
+                    "status": status,
+                    "queue_value": ready_mixing,
+                    "queue_label": "Siap Logging",
+                    "attention": ready_mixing > 0,
+                    "href": reverse("production-mixing"),
+                    "action": "Buka Mixing",
+                }
+            )
+            if ready_mixing:
+                attention_items.append(
+                    {
+                        "label": "Batch Mixing siap masuk Logging",
+                        "detail": f"{ready_mixing} batch sudah dicampur dan menunggu Logging.",
+                        "href": reverse("production-logging")
+                        if stage_enabled["logging"]
+                        else reverse("production-mixing"),
+                        "action": "Buka Logging" if stage_enabled["logging"] else "Buka Mixing",
+                        "icon": "boxes",
+                        "status_label": "Antrean",
+                        "tone": "warning",
+                    }
+                )
+        if stage_enabled["logging"]:
+            if logging_remaining:
+                status = f"{logging_remaining} baglog menunggu Sterilisasi"
+            elif metrics["logging_count"]:
+                status = "Semua lot Logging sudah dimuat"
+            else:
+                status = "Belum ada lot Logging"
+            production_flow.append(
+                {
+                    "key": "logging",
+                    "label": "Logging",
+                    "status": status,
+                    "queue_value": logging_remaining,
+                    "queue_label": "Siap Sterilisasi",
+                    "attention": logging_remaining > 0,
+                    "href": reverse("production-logging"),
+                    "action": "Buka Logging",
+                }
+            )
+            if logging_remaining:
+                attention_items.append(
+                    {
+                        "label": "Lot Logging siap disterilisasi",
+                        "detail": f"{logging_remaining} baglog menunggu dimuat ke run sterilisasi.",
+                        "href": reverse("production-sterilization")
+                        if stage_enabled["sterilization"]
+                        else reverse("production-logging"),
+                        "action": "Buka Sterilisasi"
+                        if stage_enabled["sterilization"]
+                        else "Buka Logging",
+                        "icon": "package",
+                        "status_label": "Antrean",
+                        "tone": "warning",
+                    }
+                )
+        if stage_enabled["sterilization"]:
+            if sterilization_remaining:
+                status = f"{sterilization_remaining} baglog menunggu Inokulasi"
+            elif metrics["sterilization_count"]:
+                status = "Semua hasil Sterilisasi sudah dialokasikan"
+            else:
+                status = "Belum ada run Sterilisasi"
+            production_flow.append(
+                {
+                    "key": "sterilization",
+                    "label": "Sterilisasi",
+                    "status": status,
+                    "queue_value": sterilization_remaining,
+                    "queue_label": "Siap Inokulasi",
+                    "attention": sterilization_remaining > 0,
+                    "href": reverse("production-sterilization"),
+                    "action": "Buka Sterilisasi",
+                }
+            )
+            if sterilization_remaining:
+                attention_items.append(
+                    {
+                        "label": "Baglog baik siap diinokulasi",
+                        "detail": f"{sterilization_remaining} baglog menunggu alokasi inokulasi.",
+                        "href": reverse("production-inoculation")
+                        if stage_enabled["inoculation"]
+                        else reverse("production-sterilization"),
+                        "action": "Buka Inokulasi"
+                        if stage_enabled["inoculation"]
+                        else "Buka Sterilisasi",
+                        "icon": "clock",
+                        "status_label": "Antrean",
+                        "tone": "warning",
+                    }
+                )
+        if stage_enabled["inoculation"]:
+            good = metrics["good_baglog_total"]
+            production_flow.append(
+                {
+                    "key": "inoculation",
+                    "label": "Inokulasi",
+                    "status": (
+                        f"{good} baglog baik tercatat"
+                        if metrics["inoculation_count"]
+                        else "Belum ada run Inokulasi"
+                    ),
+                    "queue_value": good,
+                    "queue_label": "Baglog baik",
+                    "attention": False,
+                    "href": reverse("production-inoculation"),
+                    "action": "Buka Inokulasi",
+                }
+            )
         signals.append(
             {
                 "label": "Siap sterilisasi",
@@ -500,11 +690,11 @@ def dashboard(request):
                 "detail": "Lot Logging menunggu dimuat ke run sterilisasi.",
                 "href": (
                     reverse("production-sterilization")
-                    if sterilization_enabled
+                    if stage_enabled["sterilization"]
                     else reverse("production-dashboard")
                 ),
                 "action": (
-                    "Buka sterilisasi" if sterilization_enabled else "Buka produksi"
+                    "Buka sterilisasi" if stage_enabled["sterilization"] else "Buka produksi"
                 ),
                 "tone": "attention" if logging_remaining else "neutral",
                 "icon": "clock",
@@ -519,11 +709,11 @@ def dashboard(request):
                 "detail": "Baglog baik dari sterilisasi siap dialokasikan.",
                 "href": (
                     reverse("production-inoculation")
-                    if inoculation_enabled
+                    if stage_enabled["inoculation"]
                     else reverse("production-dashboard")
                 ),
                 "action": (
-                    "Buka inokulasi" if inoculation_enabled else "Buka produksi"
+                    "Buka inokulasi" if stage_enabled["inoculation"] else "Buka produksi"
                 ),
                 "tone": "attention" if sterilization_remaining else "neutral",
                 "icon": "mushroom",
@@ -532,7 +722,7 @@ def dashboard(request):
         )
 
     if finance_available:
-        from finance.models import JournalEntry
+        from finance.models import JournalEntry, OpeningBalanceBatch
 
         draft_journals = JournalEntry.objects.filter(
             tenant=tenant, status=JournalEntry.Status.DRAFT
@@ -554,6 +744,47 @@ def dashboard(request):
                 "status_label": "Perlu tindakan" if draft_journals else "Bersih",
             }
         )
+        if draft_journals and can_approve:
+            attention_items.append(
+                {
+                    "label": "Jurnal draft menunggu posting",
+                    "detail": f"{draft_journals} jurnal draft perlu ditinjau sebelum diposting.",
+                    "href": f"{reverse('finance-journals')}?status=draft",
+                    "action": "Tinjau jurnal",
+                    "icon": "receipt",
+                    "status_label": "Draft",
+                    "tone": "warning",
+                }
+            )
+            approval_items.append(
+                {
+                    "label": "Posting jurnal draft",
+                    "detail": f"{draft_journals} jurnal menunggu persetujuan posting.",
+                    "href": f"{reverse('finance-journals')}?status=draft",
+                    "action": "Tinjau jurnal",
+                    "icon": "receipt",
+                    "status_label": "Menunggu",
+                }
+            )
+        if can_approve:
+            pending_openings = OpeningBalanceBatch.objects.filter(
+                tenant=tenant,
+                status__in=(
+                    OpeningBalanceBatch.Status.DRAFT,
+                    OpeningBalanceBatch.Status.APPROVED,
+                ),
+            ).count()
+            if pending_openings:
+                approval_items.append(
+                    {
+                        "label": "Saldo awal menunggu tindakan",
+                        "detail": f"{pending_openings} batch saldo awal belum diposting dan dikunci.",
+                        "href": reverse("finance-opening"),
+                        "action": "Buka saldo awal",
+                        "icon": "coins",
+                        "status_label": "Menunggu",
+                    }
+                )
 
     if len(signals) < 3:
         signals.append(
@@ -569,33 +800,109 @@ def dashboard(request):
                 "status_label": "Workspace",
             }
         )
-    if len(signals) < 3:
-        if audit_trail_available:
-            signals.append(
-                {
-                    "label": "Riwayat perubahan",
-                    "value": audit_total,
-                    "unit": "catatan",
-                    "detail": "Perubahan data tercatat di audit trail.",
-                    "href": reverse("audit-trail"),
-                    "action": "Lihat riwayat",
-                    "tone": "neutral",
-                    "icon": "receipt",
-                    "status_label": "Audit",
-                }
-            )
-        else:
-            signals.append(
-                {
-                    "label": "Fitur paket",
-                    "value": feature_total,
-                    "unit": "fitur",
-                    "detail": "Fitur yang termasuk paket langganan aktif.",
-                    "tone": "neutral",
-                    "icon": "layers",
-                    "status_label": "Langganan",
-                }
-            )
+    if len(signals) < 3 and audit_trail_available:
+        signals.append(
+            {
+                "label": "Riwayat perubahan",
+                "value": audit_total,
+                "unit": "catatan",
+                "detail": "Perubahan data tercatat di audit trail.",
+                "href": reverse("audit-trail"),
+                "action": "Lihat riwayat",
+                "tone": "neutral",
+                "icon": "receipt",
+                "status_label": "Audit",
+            }
+        )
+
+    quick_actions = []
+
+    def add_quick(label, description, url_name, icon, enabled=True):
+        if not enabled:
+            return
+        try:
+            href = reverse(url_name)
+        except Exception:
+            return
+        quick_actions.append(
+            {
+                "label": label,
+                "description": description,
+                "href": href,
+                "icon": icon,
+            }
+        )
+
+    add_quick(
+        "Persediaan bahan",
+        "Stok material, mutasi, pemasok, dan pembelian.",
+        "material-list",
+        "boxes",
+        inventory_available,
+    )
+    add_quick(
+        "Catat pembelian",
+        "Buat draft pembelian baru atau terima barang.",
+        "material-purchases",
+        "cart",
+        inventory_available and can_manage,
+    )
+    add_quick(
+        "Produksi baglog",
+        "Mixing, logging, sterilisasi, dan inokulasi.",
+        "production-dashboard",
+        "mushroom",
+        production_available,
+    )
+    add_quick(
+        "Mulai mixing",
+        "Catat batch mixing baru.",
+        "production-mixing-create",
+        "plus",
+        production_available and can_manage,
+    )
+    add_quick(
+        "Keuangan",
+        "Buku besar, jurnal, saldo awal, dan laporan.",
+        "finance-dashboard",
+        "coins",
+        finance_available,
+    )
+    add_quick(
+        "Jurnal baru",
+        "Buat jurnal manual baru.",
+        "finance-journal-create",
+        "receipt",
+        finance_available and can_manage,
+    )
+    add_quick(
+        "Tambah pengguna",
+        "Undang anggota baru ke workspace.",
+        "member-create",
+        "users",
+        can_admin,
+    )
+    add_quick(
+        "Pengguna tenant",
+        "Kelola anggota dan hak akses workspace.",
+        "member-list",
+        "users",
+        True,
+    )
+    add_quick(
+        "Riwayat perubahan",
+        "Telusuri catatan audit perubahan data.",
+        "audit-trail",
+        "receipt",
+        audit_trail_available,
+    )
+    add_quick(
+        "Ubah kata sandi",
+        "Perbarui kredensial akun Anda.",
+        "password-change",
+        "settings",
+        True,
+    )
 
     return render(
         request,
@@ -603,17 +910,216 @@ def dashboard(request):
         {
             "page_title": "Hari ini",
             "membership": membership,
-            "subscription": subscription,
+            "role_key": role_key,
+            "role_label": role_label,
             "active_member_count": active_members,
             "audit_total": audit_total,
-            "plan_feature_count": feature_total,
             "inventory_available": inventory_available,
             "production_available": production_available,
             "finance_available": finance_available,
             "audit_trail_available": audit_trail_available,
+            "can_approve": can_approve,
             "signals": signals[:5],
+            "attention_items": attention_items,
+            "approval_items": approval_items,
+            "production_flow": production_flow,
+            "quick_actions": quick_actions,
         },
     )
+
+
+@login_required
+def global_search(request):
+    """Cari record tenant-scoped sesuai feature flag untuk command palette."""
+    from .context_processors import build_command_actions
+
+    tenant = getattr(request, "tenant", None)
+    if tenant is None:
+        return JsonResponse({"results": [], "actions": []}, status=403)
+    membership = (
+        Membership.objects.filter(user=request.user, tenant=tenant, is_active=True)
+        .first()
+    )
+    can_audit = bool(
+        feature_enabled(tenant, "audit-trail")
+        and (
+            request.user.is_superuser
+            or membership is None
+            or membership.role
+            in (
+                Membership.Role.OWNER,
+                Membership.Role.ADMIN,
+                Membership.Role.MANAGER,
+            )
+        )
+    )
+    actions = build_command_actions(
+        tenant=tenant,
+        user=request.user,
+        membership=membership,
+        can_audit=can_audit,
+    )
+    query = (request.GET.get("q") or "").strip()
+    if len(query) < 2:
+        return JsonResponse({"results": [], "actions": actions})
+
+    results = []
+    limit = 5
+
+    def add_result(kind, label, meta, url, section):
+        results.append(
+            {
+                "type": kind,
+                "label": label,
+                "meta": meta,
+                "url": url,
+                "section": section,
+            }
+        )
+
+    if feature_enabled(tenant, "stock-material"):
+        from inventory.models import Material, MaterialPurchase
+
+        for material in (
+            Material.objects.filter(tenant=tenant)
+            .filter(Q(name__icontains=query) | Q(kind__icontains=query))
+            .order_by("name", "id")[:limit]
+        ):
+            add_result(
+                "material",
+                material.name,
+                f"Bahan · {material.get_kind_display()} · stok min {material.minimum_stock}",
+                reverse("material-list") + "?" + urlencode({"q": material.name}),
+                "Persediaan",
+            )
+        purchases = (
+            MaterialPurchase.objects.filter(tenant=tenant)
+            .select_related("supplier")
+            .filter(
+                Q(reference__icontains=query)
+                | Q(note__icontains=query)
+                | Q(supplier__name__icontains=query)
+            )
+            .order_by("-purchase_date", "-id")[:limit]
+        )
+        for purchase in purchases:
+            label = purchase.reference or f"Pembelian #{purchase.pk}"
+            add_result(
+                "purchase",
+                label,
+                f"Pembelian · {purchase.get_status_display()} · {purchase.purchase_date:%d %b %Y}",
+                reverse("material-purchase-detail", args=[purchase.pk]),
+                "Pengadaan",
+            )
+
+    if feature_enabled(tenant, "production-baglog"):
+        from production.models import (
+            BaglogLogging,
+            InoculationAllocation,
+            InoculationRun,
+            MixingBatch,
+            SterilizationRun,
+        )
+
+        for batch in (
+            MixingBatch.objects.filter(tenant=tenant)
+            .filter(Q(batch_number__icontains=query) | Q(note__icontains=query))
+            .order_by("-process_date", "-id")[:limit]
+        ):
+            add_result(
+                "batch",
+                batch.batch_number or f"Batch Mixing #{batch.pk}",
+                f"Batch Mixing · {batch.process_date:%d %b %Y}",
+                reverse("production-dashboard"),
+                "Produksi",
+            )
+        for logging in (
+            BaglogLogging.objects.filter(tenant=tenant)
+            .filter(Q(log_number__icontains=query) | Q(note__icontains=query))
+            .order_by("-process_date", "-id")[:limit]
+        ):
+            add_result(
+                "logging",
+                logging.log_number or f"Logging #{logging.pk}",
+                f"Logging · {logging.baglog_count} baglog · {logging.process_date:%d %b %Y}",
+                reverse("production-dashboard"),
+                "Produksi",
+            )
+        for run in (
+            SterilizationRun.objects.filter(tenant=tenant)
+            .filter(Q(run_number__icontains=query) | Q(note__icontains=query))
+            .order_by("-process_date", "-id")[:limit]
+        ):
+            add_result(
+                "sterilization",
+                run.run_number or f"Sterilisasi #{run.pk}",
+                f"Sterilisasi · {run.good_count} baik · {run.process_date:%d %b %Y}",
+                reverse("production-dashboard"),
+                "Produksi",
+            )
+        for run in (
+            InoculationRun.objects.filter(tenant=tenant)
+            .filter(Q(run_number__icontains=query) | Q(note__icontains=query))
+            .order_by("-process_date", "-id")[:limit]
+        ):
+            add_result(
+                "inoculation",
+                run.run_number or f"Inokulasi #{run.pk}",
+                f"Inokulasi · {run.good_count} baik · {run.process_date:%d %b %Y}",
+                reverse("production-dashboard"),
+                "Produksi",
+            )
+        for allocation in (
+            InoculationAllocation.objects.filter(run__tenant=tenant)
+            .select_related("run", "variety")
+            .filter(lot_number__icontains=query)
+            .order_by("-id")[:limit]
+        ):
+            add_result(
+                "lot",
+                allocation.lot_number or f"Lot Inokulasi #{allocation.pk}",
+                f"Lot · {allocation.variety.name} · {allocation.good_count} baglog baik",
+                reverse("production-dashboard"),
+                "Produksi",
+            )
+
+    if feature_enabled(tenant, "production-bibit"):
+        from production.models import BibitBatch
+
+        for batch in (
+            BibitBatch.objects.filter(tenant=tenant)
+            .filter(batch_number__icontains=query)
+            .order_by("-id")[:limit]
+        ):
+            add_result(
+                "bibit",
+                batch.batch_number or f"Batch Bibit #{batch.pk}",
+                "Batch bibit",
+                reverse("production-bibit"),
+                "Produksi",
+            )
+
+    if feature_enabled(tenant, "finance"):
+        from finance.models import JournalEntry
+
+        for journal in (
+            JournalEntry.objects.filter(tenant=tenant)
+            .filter(
+                Q(number__icontains=query)
+                | Q(description__icontains=query)
+                | Q(party_name__icontains=query)
+            )
+            .order_by("-date", "-number")[:limit]
+        ):
+            add_result(
+                "journal",
+                journal.number,
+                f"Jurnal · {journal.get_status_display()} · {journal.description}",
+                reverse("finance-journal-detail", args=[journal.pk]),
+                "Keuangan",
+            )
+
+    return JsonResponse({"results": results[:20], "actions": actions})
 
 
 @login_required
@@ -888,6 +1394,7 @@ def _business_variety_context(
         "search_query": search,
         "status_filter": status_filter,
         "metrics": metrics,
+        "subscription": tenant.current_subscription,
         "can_manage": True,
     }
 

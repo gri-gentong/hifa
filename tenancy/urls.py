@@ -12,6 +12,7 @@ urlpatterns = [
     ),
     path("registration/status/", views.registration_status, name="registration-status"),
     path("workspace/", views.dashboard, name="dashboard"),
+    path("search/", views.global_search, name="global-search"),
     path("tenant/select/", views.select_tenant, name="select-tenant"),
     path("settings/users/", views.member_list, name="member-list"),
     path("settings/users/new/", views.member_create, name="member-create"),

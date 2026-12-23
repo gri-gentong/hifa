@@ -201,6 +201,7 @@ def _base_context(request):
     return {
         "production_features": _enabled_stage_features(request.tenant),
         "can_manage": is_tenant_manager(request.user, request.tenant),
+        "operator_mode": request.GET.get("mode") == "operator",
     }
 
 
@@ -327,6 +328,25 @@ def _production_traces(allocations):
         mixing_batches = _unique_records(
             [logging_record.mixing_batch for logging_record in loggings]
         )
+        material_consumption = {}
+        for batch in mixing_batches:
+            for line in batch.materials.all():
+                key = (line.material_id, line.material.name, line.material.unit.name)
+                material_consumption[key] = material_consumption.get(key, Decimal("0")) + line.quantity
+        for logging_record in loggings:
+            for line in logging_record.materials.all():
+                key = (line.material_id, line.material.name, line.material.unit.name)
+                material_consumption[key] = material_consumption.get(key, Decimal("0")) + line.quantity
+        for sterilization_run in sterilization_runs:
+            for line in sterilization_run.materials.all():
+                key = (line.material_id, line.material.name, line.material.unit.name)
+                material_consumption[key] = material_consumption.get(key, Decimal("0")) + line.quantity
+        for line in run.materials.all():
+            key = (line.material_id, line.material.name, line.material.unit.name)
+            material_consumption[key] = material_consumption.get(key, Decimal("0")) + line.quantity
+        reject_total = allocation.reject_count + sum(
+            sterilization_run.reject_count for sterilization_run in sterilization_runs
+        )
         stages = [
             _trace_stage(
                 "mixing",
@@ -370,7 +390,18 @@ def _production_traces(allocations):
                 meta=f"{allocation.good_count} baglog baik",
             ),
         ]
-        traces.append({"allocation": allocation, "stages": stages})
+        traces.append(
+            {
+                "allocation": allocation,
+                "stages": stages,
+                "reject_total": reject_total,
+                "material_consumption": [
+                    {"name": name, "unit": unit, "quantity": quantity}
+                    for (_material_id, name, unit), quantity in material_consumption.items()
+                ],
+                "audit_href": reverse("audit-trail"),
+            }
+        )
     return traces
 
 
@@ -480,11 +511,23 @@ def production_dashboard(request):
                 "action": "Buka Inokulasi",
             }
         )
+    for lane in lanes:
+        lane["next_action"] = lane["action"]
+        lane["blocked"] = bool(lane["attention"])
+        lane["blocked_reason"] = (
+            f"{lane['queue_value']} {lane['queue_label'].lower()} menunggu diproses."
+            if lane["blocked"]
+            else ""
+        )
     allocations = list(
         InoculationAllocation.objects.filter(run__tenant=tenant)
         .select_related("run", "variety")
         .prefetch_related(
-            "run__sources__sterilization_run__inputs__logging__mixing_batch"
+            "run__sources__sterilization_run__inputs__logging__mixing_batch",
+            "run__materials__material__unit",
+            "run__sources__sterilization_run__materials__material__unit",
+            "run__sources__sterilization_run__inputs__logging__materials__material__unit",
+            "run__sources__sterilization_run__inputs__logging__mixing_batch__materials__material__unit",
         )
         .order_by("-run__process_date", "-id")[:5]
     )

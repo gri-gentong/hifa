@@ -6,117 +6,139 @@
   <div class="page-header__intro">
     <p class="page-header__eyebrow">Beranda workspace · {% now 'l, j F Y' %}</p>
     <h1 class="page-header__title">Hari ini</h1>
-    <p class="page-header__description">{{ tenant.name }}{% if membership %}, {{ membership.user.get_full_name|default:membership.user.email }}{% endif %}. Prioritaskan sinyal dan antrean yang perlu ditangani.</p>
+    <p class="page-header__description">{{ tenant.name }}{% if membership %}, {{ membership.user.get_full_name|default:membership.user.email }}{% endif %}. Peran {{ role_label }}. Prioritaskan sinyal dan antrean yang perlu ditangani.</p>
   </div>
-  <span class="status-badge status-badge--info">
-    {% include 'tenancy/partials/icon.html' with name='layers' size='h-3.5 w-3.5' %}
-    {% if subscription %}Paket {{ subscription.plan.name }}{% else %}Tanpa paket aktif{% endif %}
-  </span>
 </header>
 
 {% include 'tenancy/partials/signal_strip.html' with signals=signals %}
 
-<section class="mt-6 grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
-  <article class="ledger-panel" data-home-quick-actions>
-    <div class="ledger-panel__header">
-      <div>
-        <p class="ledger-panel__eyebrow">Pintasan modul</p>
-        <h2 class="ledger-panel__title">Aksi cepat</h2>
-        <p class="ledger-panel__description">Buka modul yang tersedia di workspace ini. Menu hanya menampilkan fitur yang aktif pada paket tenant.</p>
-      </div>
-    </div>
-    <div class="quick-action-list">
-      {% if inventory_available %}
-        <a href="{% url 'material-list' %}" class="quick-action">
-          <span class="quick-action__icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='boxes' size='h-4 w-4' %}</span>
-          <span class="min-w-0">
-            <span class="quick-action__title">Persediaan bahan</span>
-            <span class="quick-action__desc">Stok material, mutasi, pemasok, dan pembelian.</span>
-          </span>
-        </a>
-      {% endif %}
-      {% if production_available %}
-        <a href="{% url 'production-dashboard' %}" class="quick-action">
-          <span class="quick-action__icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='mushroom' size='h-4 w-4' %}</span>
-          <span class="min-w-0">
-            <span class="quick-action__title">Produksi baglog</span>
-            <span class="quick-action__desc">Mixing, logging, sterilisasi, dan inokulasi.</span>
-          </span>
-        </a>
-      {% endif %}
-      {% if finance_available %}
-        <a href="{% url 'finance-dashboard' %}" class="quick-action">
-          <span class="quick-action__icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='coins' size='h-4 w-4' %}</span>
-          <span class="min-w-0">
-            <span class="quick-action__title">Keuangan</span>
-            <span class="quick-action__desc">Buku besar, jurnal, saldo awal, dan laporan.</span>
-          </span>
-        </a>
-      {% endif %}
-      <a href="{% url 'member-list' %}" class="quick-action">
-        <span class="quick-action__icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='users' size='h-4 w-4' %}</span>
-        <span class="min-w-0">
-          <span class="quick-action__title">Pengguna tenant</span>
-          <span class="quick-action__desc">Kelola anggota dan hak akses workspace.</span>
-        </span>
-      </a>
-      {% if audit_trail_available %}
-        <a href="{% url 'audit-trail' %}" class="quick-action">
-          <span class="quick-action__icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='receipt' size='h-4 w-4' %}</span>
-          <span class="min-w-0">
-            <span class="quick-action__title">Riwayat perubahan</span>
-            <span class="quick-action__desc">Telusuri catatan audit perubahan data.</span>
-          </span>
-        </a>
-      {% endif %}
-      <a href="{% url 'password-change' %}" class="quick-action">
-        <span class="quick-action__icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='settings' size='h-4 w-4' %}</span>
-        <span class="min-w-0">
-          <span class="quick-action__title">Ubah kata sandi</span>
-          <span class="quick-action__desc">Perbarui kredensial akun Anda.</span>
-        </span>
-      </a>
-    </div>
-  </article>
-
-  <aside class="ledger-panel">
-    <div class="ledger-panel__header">
-      <div>
-        <p class="ledger-panel__eyebrow">Workspace</p>
-        <h2 class="ledger-panel__title">Status singkat</h2>
-      </div>
-      <a href="{% url 'business-settings' %}" class="ledger-panel__link">Pengaturan {% include 'tenancy/partials/icon.html' with name='chevron-right' size='h-3.5 w-3.5' %}</a>
-    </div>
-    <div class="ledger-panel__body">
-      <dl class="stat-list">
+<section class="mt-6 grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(18rem,0.75fr)]">
+  <div class="space-y-4">
+    <article class="ledger-panel" id="perlu-perhatian">
+      <div class="ledger-panel__header">
         <div>
-          <dt>Anggota aktif</dt>
-          <dd>{{ active_member_count|angka_ringkas }} pengguna</dd>
+          <p class="ledger-panel__eyebrow">Antrean kerja</p>
+          <h2 class="ledger-panel__title">Perlu perhatian</h2>
+          <p class="ledger-panel__description">Exception dan antrean yang menunggu tindakan Anda hari ini.</p>
         </div>
-        <div>
-          <dt>Fitur paket</dt>
-          <dd>{{ plan_feature_count|angka_ringkas }} fitur</dd>
-        </div>
-        <div>
-          <dt>Catatan audit</dt>
-          <dd>{{ audit_total|angka_ringkas }} catatan</dd>
-        </div>
-        <div>
-          <dt>Paket aktif</dt>
-          <dd>{% if subscription %}{{ subscription.plan.name }} · {{ subscription.get_status_display }}{% else %}—{% endif %}</dd>
-        </div>
-        <div>
-          <dt>Status tenant</dt>
-          <dd>{{ tenant.get_status_display }}</dd>
-        </div>
-        {% if subscription %}
-          <div>
-            <dt>Kedaluwarsa</dt>
-            <dd>{{ subscription.expires_at|date:'d M Y'|default:'Tanpa batas' }}</dd>
-          </div>
+        {% if attention_items %}
+          {% include 'tenancy/partials/status_badge.html' with tone='warning' icon='alert' label=attention_items|length|stringformat:'s' %}
         {% endif %}
-      </dl>
-    </div>
+      </div>
+      <div class="ledger-panel__body">
+        {% if attention_items %}
+          <ul class="divide-y divide-line">
+            {% for item in attention_items %}
+              <li class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                <div class="flex min-w-0 items-start gap-3">
+                  <span class="metric-icon">{% include 'tenancy/partials/icon.html' with name=item.icon size='h-4 w-4' %}</span>
+                  <div class="min-w-0">
+                    <p class="text-sm font-semibold text-fg">{{ item.label }}</p>
+                    <p class="mt-0.5 text-xs text-fg-muted">{{ item.detail }}</p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  {% include 'tenancy/partials/status_badge.html' with tone=item.tone icon=item.icon label=item.status_label %}
+                  <a href="{{ item.href }}" class="btn-secondary">{{ item.action }}</a>
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          {% include 'tenancy/partials/empty_state.html' with title='Tidak ada yang mendesak' description='Semua antrean terkendali. Lanjutkan pekerjaan dari alur produksi atau aksi cepat.' %}
+        {% endif %}
+      </div>
+    </article>
+
+    {% if can_approve %}
+    <article class="ledger-panel" id="persetujuan">
+      <div class="ledger-panel__header">
+        <div>
+          <p class="ledger-panel__eyebrow">Menunggu keputusan</p>
+          <h2 class="ledger-panel__title">Persetujuan</h2>
+          <p class="ledger-panel__description">Dokumen yang memerlukan persetujuan atau posting dari peran pengelola.</p>
+        </div>
+      </div>
+      <div class="ledger-panel__body">
+        {% if approval_items %}
+          <ul class="divide-y divide-line">
+            {% for item in approval_items %}
+              <li class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                <div class="flex min-w-0 items-start gap-3">
+                  <span class="metric-icon">{% include 'tenancy/partials/icon.html' with name=item.icon size='h-4 w-4' %}</span>
+                  <div class="min-w-0">
+                    <p class="text-sm font-semibold text-fg">{{ item.label }}</p>
+                    <p class="mt-0.5 text-xs text-fg-muted">{{ item.detail }}</p>
+                  </div>
+                </div>
+                <a href="{{ item.href }}" class="btn-secondary">{{ item.action }}</a>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          {% include 'tenancy/partials/empty_state.html' with title='Tidak ada persetujuan tertunda' description='Jurnal draft dan saldo awal yang menunggu keputusan akan muncul di sini.' %}
+        {% endif %}
+      </div>
+    </article>
+    {% endif %}
+
+    {% if production_available %}
+    <article class="ledger-panel" id="alur-produksi">
+      <div class="ledger-panel__header">
+        <div>
+          <p class="ledger-panel__eyebrow">Pipeline</p>
+          <h2 class="ledger-panel__title">Alur produksi</h2>
+          <p class="ledger-panel__description">Posisi tiap tahap dan antrean yang siap dilanjutkan.</p>
+        </div>
+        <a href="{% url 'production-dashboard' %}" class="ledger-panel__link">Buka produksi {% include 'tenancy/partials/icon.html' with name='chevron-right' size='h-3.5 w-3.5' %}</a>
+      </div>
+      <div class="ledger-panel__body">
+        {% if production_flow %}
+          <ol class="grid gap-2 sm:grid-cols-2">
+            {% for stage in production_flow %}
+              <li class="rounded-lg border border-line bg-surface-raised p-3{% if stage.attention %} border-warning bg-warning-soft{% endif %}">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-sm font-semibold text-fg">{{ forloop.counter|stringformat:'02d' }} · {{ stage.label }}</span>
+                  {% if stage.attention %}
+                    {% include 'tenancy/partials/status_badge.html' with tone='warning' icon='clock' label='Antrean' %}
+                  {% else %}
+                    {% include 'tenancy/partials/status_badge.html' with tone='neutral' icon='check' label='Lancar' %}
+                  {% endif %}
+                </div>
+                <p class="mt-1 text-xs text-fg-muted">{{ stage.status }}</p>
+                <a href="{{ stage.href }}" class="mt-2 inline-flex text-xs font-semibold text-primary hover:underline">{{ stage.action }} {% include 'tenancy/partials/icon.html' with name='chevron-right' size='h-3.5 w-3.5' %}</a>
+              </li>
+            {% endfor %}
+          </ol>
+        {% else %}
+          {% include 'tenancy/partials/empty_state.html' with title='Tahap produksi belum aktif' description='Aktifkan subfitur Mixing, Logging, Sterilisasi, atau Inokulasi pada paket untuk melihat alur di sini.' %}
+        {% endif %}
+      </div>
+    </article>
+    {% endif %}
+  </div>
+
+  <aside class="space-y-4">
+    <article class="ledger-panel" data-home-quick-actions>
+      <div class="ledger-panel__header">
+        <div>
+          <p class="ledger-panel__eyebrow">Pintasan modul</p>
+          <h2 class="ledger-panel__title">Aksi cepat</h2>
+          <p class="ledger-panel__description">Buka modul dan aksi yang sesuai dengan peran {{ role_label }}.</p>
+        </div>
+      </div>
+      <div class="quick-action-list">
+        {% for action in quick_actions %}
+          <a href="{{ action.href }}" class="quick-action">
+            <span class="quick-action__icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name=action.icon size='h-4 w-4' %}</span>
+            <span class="min-w-0">
+              <span class="quick-action__title">{{ action.label }}</span>
+              <span class="quick-action__desc">{{ action.description }}</span>
+            </span>
+          </a>
+        {% endfor %}
+      </div>
+    </article>
   </aside>
 </section>
 
