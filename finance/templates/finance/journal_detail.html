@@ -27,41 +27,43 @@
   {% endif %}
 </div>
 
-<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-  <article class="metric-card">
-    <p class="text-xs font-medium text-fg-muted">Status</p>
-    <p class="mt-3">
+<section class="signal-strip" aria-label="Ringkasan jurnal">
+  <div class="signal-item">
+    <div class="signal-item__top">
+      <span class="signal-item__label">
+        <span class="signal-item__icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='layers' size='h-4 w-4' %}</span>
+        Status
+      </span>
+    </div>
+    <div class="signal-item__value-row">
       {% if entry.status == 'posted' %}
-        <span class="rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-success">Diposting</span>
+        {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Diposting' %}
       {% elif entry.status == 'reversed' %}
-        <span class="rounded-full bg-surface-muted px-2.5 py-1 text-xs font-semibold text-fg-muted">Dibalik</span>
+        {% include 'tenancy/partials/status_badge.html' with tone='neutral' icon='clock' label='Dibalik' %}
       {% else %}
-        <span class="rounded-full bg-warning-soft px-2.5 py-1 text-xs font-semibold text-warning">Draft</span>
+        {% include 'tenancy/partials/status_badge.html' with tone='warning' icon='clock' label='Draft' %}
       {% endif %}
-    </p>
-    <p class="mt-2 text-[11px] text-fg-subtle">Periode {{ entry.period.period|date:'m/Y' }}</p>
-  </article>
-  <article class="metric-card">
-    <p class="text-xs font-medium text-fg-muted">Total debit</p>
-    <p class="mt-3 text-xl font-bold tracking-tight">{{ entry.total_debit|rupiah }}</p>
-    <p class="mt-1 text-[11px] text-fg-subtle">Nilai jurnal</p>
-  </article>
-  <article class="metric-card">
-    <p class="text-xs font-medium text-fg-muted">Total kredit</p>
-    <p class="mt-3 text-xl font-bold tracking-tight">{{ entry.total_credit|rupiah }}</p>
-    <p class="mt-1 text-[11px] text-fg-subtle">Harus sama dengan debit</p>
-  </article>
-  <article class="metric-card">
-    <p class="text-xs font-medium text-fg-muted">Jurnal</p>
-    <p class="mt-3 text-sm font-semibold">Dibuat {{ entry.created_at|date:'d M Y, H:i' }}</p>
-    <p class="mt-1 text-[11px] text-fg-subtle">
+    </div>
+    <p class="signal-item__detail">Periode {{ entry.period.period|date:'m/Y' }}</p>
+  </div>
+  {% include 'tenancy/partials/metric.html' with label='Total debit' value=entry.total_debit detail='Nilai jurnal' icon='coins' is_currency=True %}
+  {% include 'tenancy/partials/metric.html' with label='Total kredit' value=entry.total_credit detail='Harus sama dengan debit' icon='receipt' is_currency=True %}
+  <div class="signal-item">
+    <div class="signal-item__top">
+      <span class="signal-item__label">
+        <span class="signal-item__icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='clock' size='h-4 w-4' %}</span>
+        Jurnal
+      </span>
+    </div>
+    <p class="mt-2 text-sm font-semibold">Dibuat {{ entry.created_at|date:'d M Y, H:i' }}</p>
+    <p class="signal-item__detail">
       {% if entry.posted_by %}Diposting {{ entry.posted_by.email }}{% elif entry.created_by %}Oleh {{ entry.created_by.email }}{% else %}Sistem{% endif %}
     </p>
-  </article>
+  </div>
 </section>
 
 <section class="mt-6 grid gap-4 lg:grid-cols-2">
-  <article class="rounded-2xl border border-line bg-surface-raised p-5">
+  <article class="ledger-panel p-5">
     <h2 class="text-base font-bold">Keterangan</h2>
     <p class="mt-3 text-sm">{{ entry.description }}</p>
     <dl class="mt-4 grid gap-2 text-xs text-fg-muted sm:grid-cols-2">
@@ -72,7 +74,7 @@
       {% if entry.posted_at %}<div><dt class="text-fg-subtle">Waktu posting</dt><dd class="mt-0.5">{{ entry.posted_at|date:'d M Y, H:i' }}</dd></div>{% endif %}
     </dl>
   </article>
-  <article class="rounded-2xl border border-line bg-surface-raised p-5">
+  <article class="ledger-panel p-5">
     <h2 class="text-base font-bold">Tautan jurnal</h2>
     <div class="mt-3 space-y-2 text-sm text-fg-muted">
       {% if entry.reversal_of %}
@@ -91,10 +93,12 @@
   </article>
 </section>
 
-<section class="mt-6">
-  <div class="mb-3">
-    <h2 class="text-base font-bold">Baris jurnal</h2>
-    <p class="mt-1 text-xs text-fg-muted">Nilai debit dan kredit per akun.</p>
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Baris jurnal</h2>
+      <p class="ledger-panel__description">Nilai debit dan kredit per akun.</p>
+    </div>
   </div>
   <div class="table-wrap">
     <table class="data-table">
@@ -113,8 +117,8 @@
             <td><span class="font-mono text-xs font-semibold">{{ line.account.code }}</span> · {{ line.account.name }}</td>
             <td class="max-w-64 truncate text-fg-muted">{{ line.memo|default:'—' }}</td>
             <td class="text-xs text-fg-muted">{{ line.get_cost_center_display|default:'—' }}</td>
-            <td class="text-right">{{ line.debit|rupiah }}</td>
-            <td class="text-right">{{ line.credit|rupiah }}</td>
+            <td class="text-right tabular">{{ line.debit|rupiah }}</td>
+            <td class="text-right tabular">{{ line.credit|rupiah }}</td>
           </tr>
         {% empty %}
           <tr>
@@ -127,8 +131,8 @@
       <tfoot>
         <tr class="font-semibold">
           <td colspan="3">Total</td>
-          <td class="text-right">{{ entry.total_debit|rupiah }}</td>
-          <td class="text-right">{{ entry.total_credit|rupiah }}</td>
+          <td class="text-right tabular">{{ entry.total_debit|rupiah }}</td>
+          <td class="text-right tabular">{{ entry.total_credit|rupiah }}</td>
         </tr>
       </tfoot>
     </table>
@@ -180,7 +184,7 @@
   </dialog>
 {% endif %}
 
-<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-[11px] text-fg-subtle sm:flex-row">
+<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-xs text-fg-subtle sm:flex-row">
   <span>© {% now 'Y' %} Hifa · Manajemen budidaya jamur</span>
   <span>{{ tenant.name }} · Jurnal {{ entry.number }}</span>
 </footer>

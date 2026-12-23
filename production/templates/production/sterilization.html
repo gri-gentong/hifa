@@ -14,14 +14,14 @@
 </div>
 {% endif %}
 
-<section class="grid gap-4 sm:grid-cols-3">
+<section class="signal-strip">
   {% include 'tenancy/partials/metric.html' with label='Run Sterilisasi' value=metrics.sterilization_count detail='Total run tercatat' icon='clock' %}
   {% include 'tenancy/partials/metric.html' with label='Baglog Logging antre' value=metrics.logging_remaining detail='Belum dimuat ke Sterilisasi' icon='package' %}
   {% include 'tenancy/partials/metric.html' with label='Baglog siap inokulasi' value=metrics.sterilization_remaining detail='Baglog baik dari lot Sterilisasi' icon='check' %}
 </section>
 
 {% if queue %}
-<section class="mt-6 rounded-2xl border border-line bg-surface-raised p-5">
+<section class="ledger-panel mt-6 p-5">
   <h2 class="text-sm font-bold">Antrean lot Logging (FIFO)</h2>
   <p class="mt-1 text-xs text-fg-muted">Lot yang lebih dulu diproses tampil lebih awal dan disarankan dipilih terlebih dahulu.</p>
   <div class="mt-4 table-wrap">
@@ -155,7 +155,7 @@
       <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ next_source_index }}">
         <div class="mb-2">
           <h3 class="text-sm font-semibold">Lot Logging dimuat <span class="text-rose-500">*</span></h3>
-          <p class="mt-1 text-[11px] text-fg-muted">Pilih lot yang tersedia. Jumlah dimuat tidak boleh melebihi sisa lot.</p>
+          <p class="mt-1 text-xs text-fg-muted">Pilih lot yang tersedia. Jumlah dimuat tidak boleh melebihi sisa lot.</p>
         </div>
         <div class="space-y-3" data-repeater-rows>
           {% for source_form in source_forms %}

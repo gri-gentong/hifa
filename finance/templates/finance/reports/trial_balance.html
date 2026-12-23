@@ -25,34 +25,33 @@
   </form>
 </section>
 
-<section class="mt-6 grid gap-4 sm:grid-cols-3">
-  <article class="metric-card">
-    <p class="text-xs font-medium text-fg-muted">Total saldo debit</p>
-    <p class="mt-3 text-xl font-bold tracking-tight">{{ report.total_debit|rupiah }}</p>
-    <p class="mt-1 text-[11px] text-fg-subtle">Akun dengan saldo debit</p>
-  </article>
-  <article class="metric-card">
-    <p class="text-xs font-medium text-fg-muted">Total saldo kredit</p>
-    <p class="mt-3 text-xl font-bold tracking-tight">{{ report.total_credit|rupiah }}</p>
-    <p class="mt-1 text-[11px] text-fg-subtle">Akun dengan saldo kredit</p>
-  </article>
-  <article class="metric-card">
-    <p class="text-xs font-medium text-fg-muted">Keseimbangan</p>
-    <p class="mt-3">
+<section class="signal-strip mt-6" aria-label="Ringkasan neraca saldo">
+  {% include 'tenancy/partials/metric.html' with label='Total saldo debit' value=report.total_debit detail='Akun dengan saldo debit' icon='coins' is_currency=True %}
+  {% include 'tenancy/partials/metric.html' with label='Total saldo kredit' value=report.total_credit detail='Akun dengan saldo kredit' icon='receipt' is_currency=True %}
+  <div class="signal-item">
+    <div class="signal-item__top">
+      <span class="signal-item__label">
+        <span class="signal-item__icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='layers' size='h-4 w-4' %}</span>
+        Keseimbangan
+      </span>
+    </div>
+    <div class="signal-item__value-row">
       {% if report.is_balanced %}
-        <span class="rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-success">Seimbang</span>
+        {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Seimbang' %}
       {% else %}
-        <span class="rounded-full bg-danger-soft px-2.5 py-1 text-xs font-semibold text-danger">Tidak seimbang</span>
+        {% include 'tenancy/partials/status_badge.html' with tone='danger' icon='alert' label='Tidak seimbang' %}
       {% endif %}
-    </p>
-    <p class="mt-2 text-[11px] text-fg-subtle">Total debit harus sama dengan total kredit</p>
-  </article>
+    </div>
+    <p class="signal-item__detail">Total debit harus sama dengan total kredit</p>
+  </div>
 </section>
 
-<section class="mt-6">
-  <div class="mb-3">
-    <h2 class="text-base font-bold">Rincian saldo per akun</h2>
-    <p class="mt-1 text-xs text-fg-muted">Saldo akhir dihitung dari saldo awal ditambah mutasi periode sampai tanggal laporan.</p>
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Rincian saldo per akun</h2>
+      <p class="ledger-panel__description">Saldo akhir dihitung dari saldo awal ditambah mutasi periode sampai tanggal laporan.</p>
+    </div>
   </div>
   <div class="table-wrap">
     <table class="data-table">
@@ -72,11 +71,11 @@
           <tr>
             <td class="font-mono text-xs font-semibold">{{ row.account.code }}</td>
             <td class="font-semibold">{{ row.account.name }}</td>
-            <td class="text-right">{{ row.opening|rupiah }}</td>
-            <td class="text-right">{{ row.debit|rupiah }}</td>
-            <td class="text-right">{{ row.credit|rupiah }}</td>
-            <td class="text-right font-semibold">{{ row.debit_balance|rupiah }}</td>
-            <td class="text-right font-semibold">{{ row.credit_balance|rupiah }}</td>
+            <td class="text-right tabular">{{ row.opening|rupiah }}</td>
+            <td class="text-right tabular">{{ row.debit|rupiah }}</td>
+            <td class="text-right tabular">{{ row.credit|rupiah }}</td>
+            <td class="text-right font-semibold tabular">{{ row.debit_balance|rupiah }}</td>
+            <td class="text-right font-semibold tabular">{{ row.credit_balance|rupiah }}</td>
           </tr>
         {% empty %}
           <tr>
@@ -92,8 +91,8 @@
           <td colspan="3">Total saldo</td>
           <td></td>
           <td></td>
-          <td class="text-right">{{ report.total_debit|rupiah }}</td>
-          <td class="text-right">{{ report.total_credit|rupiah }}</td>
+          <td class="text-right tabular">{{ report.total_debit|rupiah }}</td>
+          <td class="text-right tabular">{{ report.total_credit|rupiah }}</td>
         </tr>
       </tfoot>
       {% endif %}
@@ -101,7 +100,7 @@
   </div>
 </section>
 
-<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-[11px] text-fg-subtle sm:flex-row">
+<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-xs text-fg-subtle sm:flex-row">
   <span>© {% now 'Y' %} Hifa · Manajemen budidaya jamur</span>
   <span>{{ tenant.name }} · Neraca saldo per {{ as_of|date:'d M Y' }}</span>
 </footer>

@@ -24,7 +24,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from rest_framework import status as http_status
@@ -437,22 +437,181 @@ def dashboard(request):
     subscription = tenant.current_subscription
     active_members = Membership.objects.filter(tenant=tenant, is_active=True).count()
     audit_total = TenantAuditLog.objects.filter(tenant_key=tenant.pk).count()
-    feature_total = 0
-    if subscription:
-        feature_total = subscription.plan.features.count()
+    feature_total = subscription.plan.features.count() if subscription else 0
+    inventory_available = feature_enabled(tenant, "stock-material")
+    production_available = feature_enabled(tenant, "production-baglog")
+    finance_available = feature_enabled(tenant, "finance")
+    audit_trail_available = bool(
+        feature_enabled(tenant, "audit-trail")
+        and (
+            request.user.is_superuser
+            or (
+                membership is not None
+                and membership.role
+                in (
+                    Membership.Role.OWNER,
+                    Membership.Role.ADMIN,
+                    Membership.Role.MANAGER,
+                )
+            )
+        )
+    )
+
+    signals = []
+    if inventory_available:
+        from inventory.services import material_metrics
+
+        low_stock = material_metrics(tenant)["low_stock"]
+        signals.append(
+            {
+                "label": "Stok kritis",
+                "value": low_stock,
+                "unit": "material",
+                "detail": (
+                    "Pada atau di bawah stok minimum."
+                    if low_stock
+                    else "Semua stok aktif di atas minimum."
+                ),
+                "href": (
+                    f"{reverse('material-list')}?stock=low"
+                    if low_stock
+                    else reverse("material-list")
+                ),
+                "action": "Lihat stok" if low_stock else "Buka persediaan",
+                "tone": "attention" if low_stock else "ok",
+                "icon": "alert" if low_stock else "check",
+                "status_label": "Perlu tindakan" if low_stock else "Aman",
+            }
+        )
+
+    if production_available:
+        from production.services import production_metrics
+
+        metrics = production_metrics(tenant)
+        logging_remaining = metrics["logging_remaining"]
+        sterilization_remaining = metrics["sterilization_remaining"]
+        sterilization_enabled = feature_enabled(tenant, "sterilization")
+        inoculation_enabled = feature_enabled(tenant, "inoculation")
+        signals.append(
+            {
+                "label": "Siap sterilisasi",
+                "value": logging_remaining,
+                "unit": "baglog",
+                "detail": "Lot Logging menunggu dimuat ke run sterilisasi.",
+                "href": (
+                    reverse("production-sterilization")
+                    if sterilization_enabled
+                    else reverse("production-dashboard")
+                ),
+                "action": (
+                    "Buka sterilisasi" if sterilization_enabled else "Buka produksi"
+                ),
+                "tone": "attention" if logging_remaining else "neutral",
+                "icon": "clock",
+                "status_label": "Antrean" if logging_remaining else "Kosong",
+            }
+        )
+        signals.append(
+            {
+                "label": "Siap inokulasi",
+                "value": sterilization_remaining,
+                "unit": "baglog",
+                "detail": "Baglog baik dari sterilisasi siap dialokasikan.",
+                "href": (
+                    reverse("production-inoculation")
+                    if inoculation_enabled
+                    else reverse("production-dashboard")
+                ),
+                "action": (
+                    "Buka inokulasi" if inoculation_enabled else "Buka produksi"
+                ),
+                "tone": "attention" if sterilization_remaining else "neutral",
+                "icon": "mushroom",
+                "status_label": "Antrean" if sterilization_remaining else "Kosong",
+            }
+        )
+
+    if finance_available:
+        from finance.models import JournalEntry
+
+        draft_journals = JournalEntry.objects.filter(
+            tenant=tenant, status=JournalEntry.Status.DRAFT
+        ).count()
+        signals.append(
+            {
+                "label": "Jurnal draft",
+                "value": draft_journals,
+                "unit": "jurnal",
+                "detail": "Draft menunggu peninjauan dan posting.",
+                "href": (
+                    f"{reverse('finance-journals')}?status=draft"
+                    if draft_journals
+                    else reverse("finance-journals")
+                ),
+                "action": "Lihat jurnal" if draft_journals else "Buka jurnal",
+                "tone": "attention" if draft_journals else "ok",
+                "icon": "receipt" if draft_journals else "check",
+                "status_label": "Perlu tindakan" if draft_journals else "Bersih",
+            }
+        )
+
+    if len(signals) < 3:
+        signals.append(
+            {
+                "label": "Anggota aktif",
+                "value": active_members,
+                "unit": "pengguna",
+                "detail": "Akses aktif di workspace ini.",
+                "href": reverse("member-list"),
+                "action": "Kelola pengguna",
+                "tone": "neutral",
+                "icon": "users",
+                "status_label": "Workspace",
+            }
+        )
+    if len(signals) < 3:
+        if audit_trail_available:
+            signals.append(
+                {
+                    "label": "Riwayat perubahan",
+                    "value": audit_total,
+                    "unit": "catatan",
+                    "detail": "Perubahan data tercatat di audit trail.",
+                    "href": reverse("audit-trail"),
+                    "action": "Lihat riwayat",
+                    "tone": "neutral",
+                    "icon": "receipt",
+                    "status_label": "Audit",
+                }
+            )
+        else:
+            signals.append(
+                {
+                    "label": "Fitur paket",
+                    "value": feature_total,
+                    "unit": "fitur",
+                    "detail": "Fitur yang termasuk paket langganan aktif.",
+                    "tone": "neutral",
+                    "icon": "layers",
+                    "status_label": "Langganan",
+                }
+            )
+
     return render(
         request,
         "tenancy/dashboard.html",
         {
-            "page_title": "Dashboard",
+            "page_title": "Hari ini",
             "membership": membership,
             "subscription": subscription,
             "active_member_count": active_members,
             "audit_total": audit_total,
             "plan_feature_count": feature_total,
-            "inventory_available": feature_enabled(tenant, "stock-material"),
-            "production_available": feature_enabled(tenant, "production-baglog"),
-            "finance_available": feature_enabled(tenant, "finance"),
+            "inventory_available": inventory_available,
+            "production_available": production_available,
+            "finance_available": finance_available,
+            "audit_trail_available": audit_trail_available,
+            "signals": signals[:5],
         },
     )
 

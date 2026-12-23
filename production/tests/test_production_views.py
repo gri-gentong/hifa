@@ -332,6 +332,14 @@ def test_alur_lengkap_lewat_view_dan_modal_gagal_terbuka_kembali(client, tenant,
     ):
         assert client.get(reverse(url_name)).status_code == 200
 
+    response = client.get(reverse("production-dashboard"))
+    html = response.content.decode()
+    assert 'class="pipeline-board"' in html
+    assert 'class="trace-rail"' in html
+    assert allocation.lot_number in html
+    for stage in ("mixing", "logging", "sterilization", "inoculation", "lot"):
+        assert f'data-trace-stage="{stage}"' in html
+
 
 def test_validasi_stok_dan_sumber_gagal_tanpa_error_500(client, tenant, owner):
     client.force_login(owner)

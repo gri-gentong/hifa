@@ -1,0 +1,4 @@
+<span class="status-badge{% if tone %} status-badge--{{ tone }}{% endif %}">
+  {% include 'tenancy/partials/icon.html' with name=icon|default:'check' size='h-3.5 w-3.5' %}
+  <span>{{ label }}</span>
+</span>

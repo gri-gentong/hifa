@@ -8,6 +8,7 @@ from django.core.paginator import Paginator
 from django.db.models import Q, Sum
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from core.angka import format_angka
@@ -280,18 +281,220 @@ def _limit_error(header_form, label):
 # ===== Ringkasan =====
 
 
+def _unique_records(records):
+    seen = set()
+    unique = []
+    for record in records:
+        if record.pk in seen:
+            continue
+        seen.add(record.pk)
+        unique.append(record)
+    return unique
+
+
+def _trace_stage(key, label, records, formatter, href, *, state=None, meta=""):
+    numbers = []
+    for record in records:
+        number = formatter(record)
+        if number:
+            numbers.append(number)
+    return {
+        "key": key,
+        "label": label,
+        "state": state or ("done" if numbers else "upcoming"),
+        "records": numbers[:2],
+        "extra_count": max(len(numbers) - 2, 0),
+        "href": href,
+        "meta": meta,
+    }
+
+
+def _production_traces(allocations):
+    traces = []
+    for allocation in allocations:
+        run = allocation.run
+        sources = list(run.sources.all())
+        sterilization_runs = _unique_records(
+            [source.sterilization_run for source in sources]
+        )
+        loggings = _unique_records(
+            [
+                input_item.logging
+                for sterilization_run in sterilization_runs
+                for input_item in sterilization_run.inputs.all()
+            ]
+        )
+        mixing_batches = _unique_records(
+            [logging_record.mixing_batch for logging_record in loggings]
+        )
+        stages = [
+            _trace_stage(
+                "mixing",
+                "Mixing",
+                mixing_batches,
+                lambda record: record.batch_number or f"Mixing #{record.pk}",
+                reverse("production-mixing"),
+                meta="Konsumsi bahan baku",
+            ),
+            _trace_stage(
+                "logging",
+                "Logging",
+                loggings,
+                lambda record: record.log_number or f"Logging #{record.pk}",
+                reverse("production-logging"),
+                meta="Batch menjadi lot baglog",
+            ),
+            _trace_stage(
+                "sterilization",
+                "Sterilisasi",
+                sterilization_runs,
+                lambda record: record.run_number or f"Sterilisasi #{record.pk}",
+                reverse("production-sterilization"),
+                meta="Muat lot FIFO dan reject",
+            ),
+            _trace_stage(
+                "inoculation",
+                "Inokulasi",
+                [run],
+                lambda record: record.run_number or f"Inokulasi #{record.pk}",
+                reverse("production-inoculation"),
+                meta=allocation.variety.name,
+            ),
+            _trace_stage(
+                "lot",
+                "Lot",
+                [allocation],
+                lambda record: record.lot_number,
+                reverse("production-inoculation"),
+                state="active" if allocation.good_count > 0 else "blocked",
+                meta=f"{allocation.good_count} baglog baik",
+            ),
+        ]
+        traces.append({"allocation": allocation, "stages": stages})
+    return traces
+
+
 @production_required
 def production_dashboard(request):
     tenant = request.tenant
+    metrics = production_metrics(tenant)
+    metrics["ready_mixing_count"] = (
+        MixingBatch.objects.filter(tenant=tenant)
+        .exclude(logging_record__isnull=False)
+        .count()
+    )
+    production_features = _enabled_stage_features(tenant)
+    lanes = []
+    if production_features["mixing"]:
+        ready = metrics["ready_mixing_count"]
+        total = metrics["mixing_count"]
+        if ready:
+            status = f"{ready} batch menunggu Logging"
+        elif total:
+            status = "Semua batch sudah masuk Logging"
+        else:
+            status = "Belum ada batch"
+        lanes.append(
+            {
+                "key": "mixing",
+                "step": "01",
+                "label": "Mixing",
+                "icon": "boxes",
+                "primary_value": total,
+                "primary_label": "Batch",
+                "queue_value": ready,
+                "queue_label": "Siap Logging",
+                "attention": ready > 0,
+                "status": status,
+                "href": reverse("production-mixing"),
+                "action": "Buka Mixing",
+            }
+        )
+    if production_features["logging"]:
+        ready = metrics["logging_remaining"]
+        total = metrics["logging_count"]
+        if ready:
+            status = f"{ready} baglog menunggu Sterilisasi"
+        elif total:
+            status = "Semua lot Logging sudah dimuat"
+        else:
+            status = "Belum ada lot Logging"
+        lanes.append(
+            {
+                "key": "logging",
+                "step": "02",
+                "label": "Logging",
+                "icon": "package",
+                "primary_value": total,
+                "primary_label": "Lot",
+                "queue_value": ready,
+                "queue_label": "Siap Sterilisasi",
+                "attention": ready > 0,
+                "status": status,
+                "href": reverse("production-logging"),
+                "action": "Buka Logging",
+            }
+        )
+    if production_features["sterilization"]:
+        ready = metrics["sterilization_remaining"]
+        total = metrics["sterilization_count"]
+        if ready:
+            status = f"{ready} baglog menunggu Inokulasi"
+        elif total:
+            status = "Semua hasil Sterilisasi sudah dialokasikan"
+        else:
+            status = "Belum ada run Sterilisasi"
+        lanes.append(
+            {
+                "key": "sterilization",
+                "step": "03",
+                "label": "Sterilisasi",
+                "icon": "clock",
+                "primary_value": total,
+                "primary_label": "Run",
+                "queue_value": ready,
+                "queue_label": "Siap Inokulasi",
+                "attention": ready > 0,
+                "status": status,
+                "href": reverse("production-sterilization"),
+                "action": "Buka Sterilisasi",
+            }
+        )
+    if production_features["inoculation"]:
+        total = metrics["inoculation_count"]
+        good = metrics["good_baglog_total"]
+        status = f"{good} baglog baik tercatat" if total else "Belum ada run Inokulasi"
+        lanes.append(
+            {
+                "key": "inoculation",
+                "step": "04",
+                "label": "Inokulasi",
+                "icon": "mushroom",
+                "primary_value": total,
+                "primary_label": "Run",
+                "queue_value": good,
+                "queue_label": "Baglog baik",
+                "attention": False,
+                "status": status,
+                "href": reverse("production-inoculation"),
+                "action": "Buka Inokulasi",
+            }
+        )
+    allocations = list(
+        InoculationAllocation.objects.filter(run__tenant=tenant)
+        .select_related("run", "variety")
+        .prefetch_related(
+            "run__sources__sterilization_run__inputs__logging__mixing_batch"
+        )
+        .order_by("-run__process_date", "-id")[:5]
+    )
     context = {
         **_base_context(request),
         "page_title": "Produksi Baglog",
-        "metrics": production_metrics(tenant),
-        "recent_allocations": (
-            InoculationAllocation.objects.filter(run__tenant=tenant)
-            .select_related("run", "variety")
-            .order_by("-run__process_date", "-id")[:5]
-        ),
+        "metrics": metrics,
+        "pipeline_lanes": lanes,
+        "recent_allocations": allocations,
+        "traces": _production_traces(allocations),
     }
     return render(request, "production/dashboard.html", context)
 

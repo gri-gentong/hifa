@@ -735,3 +735,48 @@ def test_konvensi_tab_aksi_filter_dan_danger_zone_keuangan(client, tenant, owner
     before_dialogs = opening_html.split("<dialog", 1)[0]
     assert before_dialogs.count('class="btn-primary"') == 1
     assert batch.status == "draft"
+
+
+def test_tampilan_ledger_keuangan_dan_laporan(client, tenant, owner):
+    client.force_login(owner)
+    ensure_ledger(tenant, user=owner)
+    entry = _seed_journal(tenant, owner)
+
+    for name in (
+        "finance-dashboard",
+        "finance-journals",
+        "finance-accounts",
+        "finance-report-trial",
+        "finance-report-income",
+        "finance-report-balance",
+        "finance-report-ledger",
+    ):
+        response = client.get(reverse(name))
+        assert response.status_code == 200, name
+        html = response.content.decode()
+        assert 'class="metric-card' not in html, name
+        assert 'class="ledger-panel' in html, name
+        assert "rounded-2xl" not in html, name
+
+    for name in (
+        "finance-dashboard",
+        "finance-report-trial",
+        "finance-report-income",
+        "finance-report-balance",
+        "finance-report-ledger",
+    ):
+        html = client.get(reverse(name)).content.decode()
+        assert 'class="signal-strip' in html, name
+
+    journals_html = client.get(reverse("finance-journals")).content.decode()
+    assert 'class="status-badge' in journals_html
+    assert "ui-icon" in journals_html
+    assert "font-mono" in journals_html
+
+    detail = client.get(reverse("finance-journal-detail", args=[entry.pk]))
+    assert detail.status_code == 200
+    detail_html = detail.content.decode()
+    assert 'class="signal-strip' in detail_html
+    assert 'class="status-badge' in detail_html
+    assert 'class="ledger-panel' in detail_html
+    assert 'class="metric-card' not in detail_html

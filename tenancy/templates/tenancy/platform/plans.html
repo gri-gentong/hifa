@@ -12,11 +12,11 @@
   </div>
 </div>
 
-<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+<section class="signal-strip">
   {% include 'tenancy/partials/metric.html' with label='Paket terdaftar' value=metrics.total detail='Semua level langganan' icon='layers' %}
   {% include 'tenancy/partials/metric.html' with label='Paket aktif' value=metrics.active detail='Dapat diberikan kepada tenant' icon='check' %}
   {% include 'tenancy/partials/metric.html' with label='Katalog fitur' value=metrics.features detail='Modul dan subfitur tersedia' icon='warehouse' %}
-  {% include 'tenancy/partials/metric.html' with label='Add-on terpisah' value='Fleksibel' detail='Dikelola per tenant melalui hak fitur' icon='sparkles' %}
+  {% include 'tenancy/partials/metric.html' with label='Add-on terpisah' value='Fleksibel' detail='Dikelola per tenant melalui hak fitur' icon='sparkles' is_text=True %}
 </section>
 
 <div class="filter-panel__intro mt-6">
@@ -38,12 +38,12 @@
       <tbody>
         {% for plan in plans %}
           <tr>
-            <td><div class="font-semibold">{{ plan.name }}</div><div class="text-[11px] text-fg-subtle">{{ plan.code }}</div></td>
+            <td><div class="font-semibold">{{ plan.name }}</div><div class="text-xs text-fg-subtle">{{ plan.code }}</div></td>
             <td>{{ plan.monthly_price|rupiah }}</td>
             <td>{{ plan.yearly_price|rupiah }}</td>
             <td>{% if plan.max_users %}{{ plan.max_users|angka_ringkas }}{% else %}Tanpa batas{% endif %}</td>
-            <td><div class="flex max-w-lg flex-wrap gap-1">{% for feature in plan.features.all %}<span class="rounded-full bg-surface-muted px-2 py-1 text-[10px] text-fg-muted">{{ feature.name }}</span>{% empty %}<span class="text-fg-subtle">Belum ada fitur</span>{% endfor %}</div></td>
-            <td>{% if plan.is_active %}<span class="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Aktif</span>{% else %}<span class="rounded-full bg-surface-muted px-2 py-1 text-[10px] text-fg-muted">Nonaktif</span>{% endif %}</td>
+            <td><div class="flex max-w-lg flex-wrap gap-1">{% for feature in plan.features.all %}<span class="rounded-full bg-surface-muted px-2 py-1 text-xs text-fg-muted">{{ feature.name }}</span>{% empty %}<span class="text-fg-subtle">Belum ada fitur</span>{% endfor %}</div></td>
+            <td>{% if plan.is_active %}<span class="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Aktif</span>{% else %}<span class="rounded-full bg-surface-muted px-2 py-1 text-xs text-fg-muted">Nonaktif</span>{% endif %}</td>
             <td><button type="button" class="font-semibold text-primary hover:underline" data-modal-open="plan-edit-modal-{{ plan.pk }}">Edit</button></td>
           </tr>
         {% empty %}
@@ -58,7 +58,7 @@
     {% include 'tenancy/partials/pagination.html' %}
   </div>
 </section>
-<footer class="mt-8 flex justify-between border-t border-line pt-4 text-[11px] text-fg-subtle"><span>© {% now 'Y' %} Hifa · Pengaturan langganan</span><span>Modul disusun secara independen</span></footer>
+<footer class="mt-8 flex justify-between border-t border-line pt-4 text-xs text-fg-subtle"><span>© {% now 'Y' %} Hifa · Pengaturan langganan</span><span>Modul disusun secara independen</span></footer>
 <dialog id="plan-create-modal" class="mp-form-dialog" aria-labelledby="plan-create-title"{% if open_modal == 'create' %} data-open-on-load="true"{% endif %}>
   <form method="post" action="{% url 'plan-create' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
     <div class="mp-form-dialog__header" data-modal-header><div><h2 id="plan-create-title" class="text-lg font-bold">Tambah paket</h2><p class="mt-1 text-sm text-fg-muted">Tentukan harga, batas pengguna, dan modul yang termasuk dalam paket.</p></div><button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>

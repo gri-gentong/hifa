@@ -6,11 +6,11 @@
 {% include 'tenancy/partials/module_tabs.html' with module='finance' %}
 
 {% if not can_manage %}
-  <section class="rounded-2xl border border-line bg-surface-raised p-6">
+  <section class="ledger-panel p-6">
     {% include 'tenancy/partials/empty_state.html' with title='Khusus owner tenant' description='Hanya owner yang dapat menyiapkan, menyetujui, memposting, dan mengunci saldo awal. Hubungi owner tenant untuk melanjutkan.' action_label='Kembali ke dashboard' action_url_name='finance-dashboard' action_class='btn-secondary' %}
   </section>
 {% elif not setup_ready %}
-  <section class="rounded-2xl border border-primary-line bg-primary-soft/70 p-6 dark:bg-primary-soft/10">
+  <section class="ledger-panel p-6">
     <h2 class="text-lg font-bold">Buku besar belum siap</h2>
     <p class="mt-2 max-w-2xl text-sm text-fg-muted">COA, mapping, dan periode fiskal disiapkan otomatis saat modul keuangan dipakai. Komponen berikut belum lengkap dan tidak dapat disiapkan otomatis:</p>
     {% if setup_missing %}
@@ -19,7 +19,7 @@
     {% include 'tenancy/partials/empty_state.html' with title='Lengkapi buku besar' description='Periksa komponen yang belum siap sebelum membuat saldo awal.' action_label='Buka dashboard keuangan' action_url_name='finance-dashboard' %}
   </section>
 {% elif not has_accounts %}
-  <section class="rounded-2xl border border-line bg-surface-raised p-6">
+  <section class="ledger-panel p-6">
     {% include 'tenancy/partials/empty_state.html' with title='Belum ada akun neraca' description='Tambahkan akun aset, liabilitas, atau ekuitas yang dapat diposting sebelum membuat saldo awal.' action_label='Buka bagan akun' action_url_name='finance-accounts' %}
   </section>
 {% else %}
@@ -41,8 +41,8 @@
         {% include 'tenancy/partials/form_field.html' with field=form.notes %}
       </div>
       <div class="mt-5">
-        <h3 class="text-sm font-semibold">Baris saldo awal <span class="text-rose-500">*</span></h3>
-        <p class="mt-1 text-[11px] text-fg-muted">Minimal dua baris terisi. Baris kosong diabaikan. Referensi pendukung wajib untuk setiap baris terisi.</p>
+        <h3 class="text-sm font-semibold">Baris saldo awal <span class="text-danger">*</span></h3>
+        <p class="mt-1 text-xs text-fg-muted">Minimal dua baris terisi. Baris kosong diabaikan. Referensi pendukung wajib untuk setiap baris terisi.</p>
         <div class="table-wrap mt-2">
           <table class="data-table min-w-[820px]">
             <thead>

@@ -11,7 +11,7 @@
   </div>
 </div>
 
-<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+<section class="signal-strip">
   {% include 'tenancy/partials/metric.html' with label='Total fitur' value=metrics.total detail='Modul dan subfitur' icon='sparkles' %}
   {% include 'tenancy/partials/metric.html' with label='Modul' value=metrics.modules detail='Fitur induk di katalog' icon='warehouse' %}
   {% include 'tenancy/partials/metric.html' with label='Subfitur' value=metrics.subfeatures detail='Dapat dikontrol terpisah' icon='layers' %}
@@ -37,10 +37,10 @@
       <tbody>
         {% for feature in features %}
           <tr>
-            <td><div class="font-semibold">{{ feature.name }}</div><div class="text-[11px] text-fg-subtle">{{ feature.code }}</div></td>
+            <td><div class="font-semibold">{{ feature.name }}</div><div class="text-xs text-fg-subtle">{{ feature.code }}</div></td>
             <td>{% if feature.parent %}<span class="text-fg-muted">Subfitur dari</span> {{ feature.parent.name }}{% else %}<span class="font-medium">Modul induk</span>{% endif %}</td>
-            <td><div class="flex max-w-xs flex-wrap gap-1">{% for plan in feature.plans.all %}<span class="rounded-full bg-surface-muted px-2 py-1 text-[10px] text-fg-muted">{{ plan.name }}</span>{% empty %}<span class="text-fg-subtle">Tidak di paket</span>{% endfor %}</div></td>
-            <td>{% if feature.is_core %}<span class="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Wajib inti</span>{% elif feature.is_addon %}<span class="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">Add-on</span>{% else %}<span class="text-fg-muted">Paket</span>{% endif %}</td>
+            <td><div class="flex max-w-xs flex-wrap gap-1">{% for plan in feature.plans.all %}<span class="rounded-full bg-surface-muted px-2 py-1 text-xs text-fg-muted">{{ plan.name }}</span>{% empty %}<span class="text-fg-subtle">Tidak di paket</span>{% endfor %}</div></td>
+            <td>{% if feature.is_core %}<span class="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Wajib inti</span>{% elif feature.is_addon %}<span class="rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">Add-on</span>{% else %}<span class="text-fg-muted">Paket</span>{% endif %}</td>
             <td>{% if feature.is_active %}Aktif{% else %}Nonaktif{% endif %}</td>
             <td><button type="button" class="font-semibold text-primary hover:underline" data-modal-open="feature-edit-modal-{{ feature.pk }}">Edit</button></td>
           </tr>
@@ -56,7 +56,7 @@
     {% include 'tenancy/partials/pagination.html' %}
   </div>
 </section>
-<footer class="mt-8 flex justify-between border-t border-line pt-4 text-[11px] text-fg-subtle"><span>© {% now 'Y' %} Hifa · Katalog modular</span><span>Jaga fitur tetap independen</span></footer>
+<footer class="mt-8 flex justify-between border-t border-line pt-4 text-xs text-fg-subtle"><span>© {% now 'Y' %} Hifa · Katalog modular</span><span>Jaga fitur tetap independen</span></footer>
 <dialog id="feature-create-modal" class="mp-form-dialog" aria-labelledby="feature-create-title"{% if open_modal == 'create' %} data-open-on-load="true"{% endif %}>
   <form method="post" action="{% url 'feature-create' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
     <div class="mp-form-dialog__header" data-modal-header><div><h2 id="feature-create-title" class="text-lg font-bold">Tambah fitur</h2><p class="mt-1 text-sm text-fg-muted">Fitur baru langsung tersedia untuk diatur pada paket atau add-on tenant.</p></div><button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>

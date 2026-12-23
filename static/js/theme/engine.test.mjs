@@ -66,7 +66,7 @@ test('ensureContrast menyesuaikan lightness seperlunya', () => {
   assert.equal(already.adjusted, false);
 });
 
-test('computeTheme default Hifa Forest lolos WCAG AA', () => {
+test('computeTheme default Hifa Ledger lolos WCAG AA', () => {
   const theme = computeTheme(defaultState());
   assert.equal(theme.state.palette, 'forest');
   assert.equal(theme.state.style, 'soft-organic');
@@ -81,8 +81,8 @@ test('computeTheme default Hifa Forest lolos WCAG AA', () => {
   ]) {
     assert.ok(theme.cssVars[token], token);
   }
-  assert.equal(theme.cssVars['--hifa-radius-scale'], '1.2');
-  assert.equal(theme.cssVars['--hifa-shadow-intensity'], '0.7');
+  assert.equal(theme.cssVars['--hifa-radius-scale'], '0.8');
+  assert.equal(theme.cssVars['--hifa-shadow-intensity'], '0.25');
   assert.match(theme.cssText, /--primary: oklch\(/);
 });
 

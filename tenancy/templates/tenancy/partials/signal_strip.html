@@ -1,0 +1,28 @@
+{% load number_format %}
+{% if signals %}
+<section class="signal-strip" aria-label="Sinyal hari ini">
+  {% for signal in signals %}
+    {% if signal.href %}
+      <a href="{{ signal.href }}" class="signal-item signal-item--{{ signal.tone|default:'neutral' }}">
+    {% else %}
+      <div class="signal-item signal-item--{{ signal.tone|default:'neutral' }}">
+    {% endif %}
+      <div class="signal-item__top">
+        <span class="signal-item__label">
+          <span class="signal-item__icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name=signal.icon|default:'dashboard' size='h-4 w-4' %}</span>
+          {{ signal.label }}
+        </span>
+        {% if signal.status_label %}<span class="signal-item__tone">{{ signal.status_label }}</span>{% endif %}
+      </div>
+      <div class="signal-item__value-row">
+        <span class="signal-item__value">{{ signal.value|angka_ringkas }}</span>
+        {% if signal.unit %}<span class="signal-item__unit">{{ signal.unit }}</span>{% endif %}
+      </div>
+      <p class="signal-item__detail">{{ signal.detail }}</p>
+      {% if signal.href %}
+        <span class="signal-item__action">{{ signal.action|default:'Buka' }} {% include 'tenancy/partials/icon.html' with name='chevron-right' size='h-3.5 w-3.5' %}</span>
+      {% endif %}
+    {% if signal.href %}</a>{% else %}</div>{% endif %}
+  {% endfor %}
+</section>
+{% endif %}

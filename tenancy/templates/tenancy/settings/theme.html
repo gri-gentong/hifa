@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}Tema Tampilan · Hifa{% endblock %}
 {% block content %}
-{% include 'tenancy/partials/page_header.html' with eyebrow='Pengaturan workspace' title='Tema Tampilan' description='Atur palet, gaya, radius, bayangan, transparansi, dan gerakan antarmuka. Perubahan langsung terlihat dan tersimpan di browser ini; halaman publik dan cetak tetap memakai tema default Hifa.' %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Pengaturan workspace · kustomisasi lanjutan' title='Tema Tampilan' description='Kustomisasi lanjutan untuk palet, skema, dan preferensi tampilan workspace. Hifa Ledger tetap menjadi fondasi tipografi, kepadatan, dan pola kerja; perubahan tersimpan di browser ini.' %}
 
 {% include 'tenancy/partials/module_tabs.html' with module='settings' %}
 
@@ -14,29 +14,29 @@
 
 <div data-theme-studio class="grid gap-6 xl:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]">
   <div class="space-y-6">
-    <section class="rounded-2xl border border-line bg-surface-raised p-5">
+    <section class="ledger-panel p-5">
       <div class="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 class="text-base font-bold">Palet warna</h2>
           <p class="mt-1 text-xs text-fg-muted">Tujuh palet siap pakai dengan seed terang dan gelap. Semua turunan token dihitung ulang dalam OKLCH.</p>
         </div>
-        <span class="rounded-full bg-surface-muted px-2.5 py-1 font-mono text-[10px] text-fg-subtle" data-studio-palette-name>—</span>
+        <span class="rounded-full bg-surface-muted px-2.5 py-1 font-mono text-xs text-fg-subtle" data-studio-palette-name>—</span>
       </div>
       <div data-studio-palettes class="mt-4 grid gap-3 sm:grid-cols-2"></div>
     </section>
 
-    <section class="rounded-2xl border border-line bg-surface-raised p-5">
+    <section class="ledger-panel p-5">
       <div class="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 class="text-base font-bold">Gaya tampilan</h2>
           <p class="mt-1 text-xs text-fg-muted">Gaya menentukan kombinasi awal modifier: kelengkungan sudut, bayangan, efek kaca, latar, dan tipografi.</p>
         </div>
-        <span class="rounded-full bg-surface-muted px-2.5 py-1 font-mono text-[10px] text-fg-subtle" data-studio-style-name>—</span>
+        <span class="rounded-full bg-surface-muted px-2.5 py-1 font-mono text-xs text-fg-subtle" data-studio-style-name>—</span>
       </div>
       <div data-studio-styles class="mt-4 grid gap-3 sm:grid-cols-2"></div>
     </section>
 
-    <section class="rounded-2xl border border-line bg-surface-raised p-5">
+    <section class="ledger-panel p-5">
       <h2 class="text-base font-bold">Skema &amp; latar</h2>
       <p class="mt-1 text-xs text-fg-muted">Skema “Sistem” mengikuti preferensi terang/gelap perangkat Anda.</p>
       <div class="mt-4 flex flex-wrap items-end justify-between gap-4">
@@ -51,7 +51,7 @@
       </div>
     </section>
 
-    <section class="rounded-2xl border border-line bg-surface-raised p-5">
+    <section class="ledger-panel p-5">
       <div class="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 class="text-base font-bold">Penyesuaian</h2>
@@ -68,9 +68,9 @@
       <div class="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 class="text-base font-bold">Pratinjau langsung</h2>
-          <p class="mt-0.5 text-xs text-fg-muted" data-studio-meta>Hifa Forest · Hifa Soft Organic · Terang</p>
+          <p class="mt-0.5 text-xs text-fg-muted" data-studio-meta>Hifa Ledger · Terang</p>
         </div>
-        <span class="rounded-full px-2.5 py-1 text-[11px] font-semibold" data-studio-aa>Memeriksa kontras…</span>
+        <span class="rounded-full px-2.5 py-1 text-xs font-semibold" data-studio-aa>Memeriksa kontras…</span>
       </div>
 
       <div class="mt-5 grid gap-3 sm:grid-cols-2">
@@ -88,15 +88,15 @@
       </div>
 
       <div class="mt-4 flex flex-wrap gap-2">
-        <span class="rounded-full bg-primary-soft px-2.5 py-1 text-[11px] font-semibold text-primary">Paket aktif</span>
-        <span class="rounded-full bg-success-soft px-2.5 py-1 text-[11px] font-semibold text-success">Terverifikasi</span>
-        <span class="rounded-full bg-warning-soft px-2.5 py-1 text-[11px] font-semibold text-warning">Menunggu</span>
-        <span class="rounded-full bg-danger-soft px-2.5 py-1 text-[11px] font-semibold text-danger">Ditolak</span>
-        <span class="rounded-full bg-info-soft px-2.5 py-1 text-[11px] font-semibold text-info">Informasi</span>
+        {% include 'tenancy/partials/status_badge.html' with tone='info' icon='layers' label='Paket aktif' %}
+        {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Terverifikasi' %}
+        {% include 'tenancy/partials/status_badge.html' with tone='warning' icon='clock' label='Menunggu' %}
+        {% include 'tenancy/partials/status_badge.html' with tone='danger' icon='alert' label='Ditolak' %}
+        {% include 'tenancy/partials/status_badge.html' with tone='info' icon='receipt' label='Informasi' %}
       </div>
 
       <div class="mt-4 overflow-hidden rounded-xl border border-line">
-        <div class="grid grid-cols-3 gap-2 border-b border-line bg-surface-muted px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-fg-muted">
+        <div class="grid grid-cols-3 gap-2 border-b border-line bg-surface-muted px-3 py-2 text-xs font-semibold uppercase tracking-wider text-fg-muted">
           <span>Komponen</span><span>Jumlah</span><span>Status</span>
         </div>
         <div class="grid grid-cols-3 gap-2 px-3 py-2.5 text-xs">
@@ -113,13 +113,13 @@
       </div>
     </section>
 
-    <section class="rounded-2xl border border-line bg-surface-raised p-5">
+    <section class="ledger-panel p-5">
       <h2 class="text-base font-bold">Pemeriksaan kontras WCAG</h2>
       <p class="mt-1 text-xs text-fg-muted">Rasio dihitung dari luminansi sRGB hasil gamut-map OKLCH. Bila seed palet kurang kontras, lightness disesuaikan otomatis.</p>
       <ul data-studio-contrast class="mt-4 space-y-2 text-sm"></ul>
     </section>
 
-    <details class="rounded-2xl border border-line bg-surface-raised p-5">
+    <details class="ledger-panel p-5">
       <summary class="cursor-pointer text-sm font-bold">Ekspor / impor tema (JSON)</summary>
       <p class="mt-2 text-xs text-fg-muted">Salin JSON untuk mencadangkan tema, atau tempel tema lain lalu terapkan. Format mengikuti skema versi 1.</p>
       <label for="theme-export" class="mt-3 block text-xs font-semibold text-fg-muted">Ekspor tema aktif</label>

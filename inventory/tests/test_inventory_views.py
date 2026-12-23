@@ -364,7 +364,7 @@ def test_tabel_material_ringkas_dan_modal_detail_memuat_semua_informasi(
     section = html.split("Daftar material", 1)[1].split("Riwayat mutasi stok", 1)[0]
     thead = section.split("<thead>", 1)[1].split("</thead>", 1)[0]
 
-    assert re.findall(r"<th>(.*?)</th>", thead) == [
+    assert re.findall(r"<th[^>]*>(.*?)</th>", thead) == [
         "Material",
         "Stok",
         "Kondisi",
@@ -421,3 +421,40 @@ def test_operator_melihat_detail_tanpa_aksi_kelola_material(
     assert "Riwayat harga" in section
     assert reverse("material-edit", args=[material.pk]) not in section
     assert reverse("material-price-correction", args=[material.pk]) not in section
+
+
+def test_tampilan_ledger_inventori_pembelian_dan_pemasok(client, tenant, owner):
+    client.force_login(owner)
+    material = _material(tenant)
+    supplier = Supplier.objects.create(tenant=tenant, name="CV Ledger")
+    purchase = MaterialPurchase.objects.create(
+        tenant=tenant,
+        supplier=supplier,
+        payment_type=MaterialPurchase.PaymentType.CASH,
+        purchase_date=timezone.localdate(),
+    )
+
+    for name in ("material-list", "supplier-list", "material-purchases"):
+        response = client.get(reverse(name))
+        assert response.status_code == 200, name
+        html = response.content.decode()
+        assert 'class="signal-strip' in html, name
+        assert 'class="metric-card' not in html, name
+        assert 'class="ledger-panel' in html, name
+        assert 'class="status-badge' in html, name
+        assert "ui-icon" in html, name
+
+    materials_html = client.get(reverse("material-list")).content.decode()
+    assert "text-right" in materials_html
+    assert material.name in materials_html
+
+    purchases_html = client.get(reverse("material-purchases")).content.decode()
+    assert "font-mono" in purchases_html
+
+    detail = client.get(reverse("material-purchase-detail", args=[purchase.pk]))
+    assert detail.status_code == 200
+    detail_html = detail.content.decode()
+    assert 'class="signal-strip' in detail_html
+    assert 'class="ledger-panel' in detail_html
+    assert 'class="status-badge' in detail_html
+    assert 'class="metric-card' not in detail_html

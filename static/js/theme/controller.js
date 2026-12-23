@@ -151,7 +151,7 @@ export function resetModifiers() {
   return applyTheme({ ...currentState, modifiers: {} });
 }
 
-/** Kembalikan seluruh tema ke default Hifa Forest + Soft Organic. */
+/** Kembalikan seluruh tema ke default Hifa Ledger. */
 export function resetTheme() {
   return applyTheme(defaultState());
 }

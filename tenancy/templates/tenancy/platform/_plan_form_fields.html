@@ -12,15 +12,15 @@
       <section class="rounded-xl border border-line bg-surface-muted/40 p-4">
         <div class="mb-3 flex flex-wrap items-center gap-2">
           <h3 class="text-sm font-bold">{{ group.module.name }}</h3>
-          <span class="rounded-full bg-surface px-2 py-0.5 font-mono text-[10px] text-fg-subtle">{{ group.module.code }}</span>
-          {% if group.module.is_core %}<span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Inti</span>{% endif %}
-          {% if group.module.is_addon %}<span class="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">Add-on</span>{% endif %}
+          <span class="rounded-full bg-surface px-2 py-0.5 font-mono text-xs text-fg-subtle">{{ group.module.code }}</span>
+          {% if group.module.is_core %}<span class="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Inti</span>{% endif %}
+          {% if group.module.is_addon %}<span class="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">Add-on</span>{% endif %}
         </div>
         <div class="grid gap-2 sm:grid-cols-2">
           {% for item in group.features %}
             <label class="flex items-start gap-2 rounded-lg border border-line bg-surface-raised px-3 py-2 text-sm">
               {{ item.widget }}
-              <span class="min-w-0"><span class="block font-medium">{{ item.feature.name }}</span><span class="block font-mono text-[10px] text-fg-subtle">{{ item.feature.code }}</span></span>
+              <span class="min-w-0"><span class="block font-medium">{{ item.feature.name }}</span><span class="block font-mono text-xs text-fg-subtle">{{ item.feature.code }}</span></span>
             </label>
           {% endfor %}
         </div>

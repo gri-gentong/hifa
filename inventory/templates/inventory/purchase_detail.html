@@ -27,37 +27,30 @@
   {% endif %}
 </div>
 
-<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-  <article class="metric-card">
-    <p class="text-xs font-medium text-fg-muted">Total biaya</p>
-    <p class="mt-3 text-xl font-bold tracking-tight">{{ purchase.total|rupiah }}</p>
-    <p class="mt-1 text-[11px] text-fg-subtle">Termasuk biaya tambahan {{ purchase.extra_cost|rupiah }}</p>
-  </article>
-  <article class="metric-card">
-    <p class="text-xs font-medium text-fg-muted">Sudah dibayar</p>
-    <p class="mt-3 text-xl font-bold tracking-tight">{{ purchase.paid|rupiah }}</p>
-    <p class="mt-1 text-[11px] text-fg-subtle">{{ purchase.payments_list|length }} pembayaran tercatat</p>
-  </article>
-  <article class="metric-card">
-    <p class="text-xs font-medium text-fg-muted">Sisa utang</p>
-    <p class="mt-3 text-xl font-bold tracking-tight">{{ purchase.remaining|rupiah }}</p>
-    <p class="mt-1 text-[11px] text-fg-subtle">{{ purchase.get_payment_type_display }}</p>
-  </article>
-  <article class="metric-card">
-    <p class="text-xs font-medium text-fg-muted">Status</p>
-    <p class="mt-3 flex flex-wrap items-center gap-2">
+<section class="signal-strip" aria-label="Ringkasan pembelian">
+  {% include 'tenancy/partials/metric.html' with label='Total biaya' value=purchase.total detail='Termasuk biaya tambahan' icon='coins' is_currency=True %}
+  {% include 'tenancy/partials/metric.html' with label='Sudah dibayar' value=purchase.paid detail='Pembayaran tercatat' icon='check' is_currency=True %}
+  {% include 'tenancy/partials/metric.html' with label='Sisa utang' value=purchase.remaining detail=purchase.get_payment_type_display icon='receipt' is_currency=True %}
+  <div class="signal-item">
+    <div class="signal-item__top">
+      <span class="signal-item__label">
+        <span class="signal-item__icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='layers' size='h-4 w-4' %}</span>
+        Status
+      </span>
+    </div>
+    <div class="signal-item__value-row">
       {% if purchase.status == 'received' %}
-        <span class="rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-success">Diterima</span>
+        {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Diterima' %}
       {% else %}
-        <span class="rounded-full bg-warning-soft px-2.5 py-1 text-xs font-semibold text-warning">Draft</span>
+        {% include 'tenancy/partials/status_badge.html' with tone='warning' icon='clock' label='Draft' %}
       {% endif %}
-    </p>
-    <p class="mt-2 text-[11px] text-fg-subtle">{{ purchase.get_payment_type_display }}</p>
-  </article>
+    </div>
+    <p class="signal-item__detail">{{ purchase.get_payment_type_display }}</p>
+  </div>
 </section>
 
 <section class="mt-6 grid gap-4 lg:grid-cols-2">
-  <article class="rounded-2xl border border-line bg-surface-raised p-5">
+  <article class="ledger-panel p-5">
     <h2 class="text-base font-bold">Informasi pembelian</h2>
     <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
       <div><dt class="text-xs text-fg-subtle">Tanggal pembelian</dt><dd class="mt-0.5 font-semibold">{{ purchase.purchase_date|date:'d M Y' }}</dd></div>
@@ -69,7 +62,7 @@
       <div class="sm:col-span-2"><dt class="text-xs text-fg-subtle">Catatan</dt><dd class="mt-0.5 text-fg-muted">{{ purchase.note|default:'—'|linebreaksbr }}</dd></div>
     </dl>
   </article>
-  <article class="rounded-2xl border border-line bg-surface-raised p-5">
+  <article class="ledger-panel p-5">
     <h2 class="text-base font-bold">Alur pembelian</h2>
     <ol class="mt-4 space-y-3 text-sm text-fg-muted">
       <li class="flex gap-2"><span class="font-semibold text-primary">1.</span><span>Draft mencatat rencana pembelian dan belum mengubah stok.</span></li>
@@ -79,10 +72,12 @@
   </article>
 </section>
 
-<section class="mt-6">
-  <div class="mb-3">
-    <h2 class="text-base font-bold">Baris bahan</h2>
-    <p class="mt-1 text-xs text-fg-muted">Biaya tambahan dialokasikan proporsional terhadap subtotal baris.</p>
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Baris bahan</h2>
+      <p class="ledger-panel__description">Biaya tambahan dialokasikan proporsional terhadap subtotal baris.</p>
+    </div>
   </div>
   <div class="table-wrap">
     <table class="data-table">
@@ -100,11 +95,11 @@
         {% for line in lines %}
           <tr>
             <td class="font-semibold">{{ line.material.name }} <span class="text-xs font-normal text-fg-subtle">({{ line.material.unit.name }})</span></td>
-            <td class="text-right">{{ line.quantity|angka_ringkas }}</td>
-            <td class="text-right">{{ line.unit_cost|rupiah }}</td>
-            <td class="text-right">{% if purchase.status == 'received' %}{{ line.allocated_extra_cost|rupiah }}{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
-            <td class="text-right">{% if purchase.status == 'received' %}{{ line.effective_unit_cost|rupiah }}{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
-            <td class="text-right font-semibold">{{ line.line_subtotal|rupiah }}</td>
+            <td class="text-right tabular">{{ line.quantity|angka_ringkas }}</td>
+            <td class="text-right tabular">{{ line.unit_cost|rupiah }}</td>
+            <td class="text-right tabular">{% if purchase.status == 'received' %}{{ line.allocated_extra_cost|rupiah }}{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
+            <td class="text-right tabular">{% if purchase.status == 'received' %}{{ line.effective_unit_cost|rupiah }}{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
+            <td class="text-right font-semibold tabular">{{ line.line_subtotal|rupiah }}</td>
           </tr>
         {% empty %}
           <tr>
@@ -117,17 +112,19 @@
       <tfoot>
         <tr class="font-semibold">
           <td colspan="5">Total biaya pembelian</td>
-          <td class="text-right">{{ purchase.total|rupiah }}</td>
+          <td class="text-right tabular">{{ purchase.total|rupiah }}</td>
         </tr>
       </tfoot>
     </table>
   </div>
 </section>
 
-<section class="mt-6">
-  <div class="mb-3">
-    <h2 class="text-base font-bold">Riwayat pembayaran</h2>
-    <p class="mt-1 text-xs text-fg-muted">Pembayaran utang hanya untuk pembelian kredit yang sudah diterima.</p>
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Riwayat pembayaran</h2>
+      <p class="ledger-panel__description">Pembayaran utang hanya untuk pembelian kredit yang sudah diterima.</p>
+    </div>
   </div>
   <div class="table-wrap">
     <table class="data-table">
@@ -145,7 +142,7 @@
         {% for payment in payments %}
           <tr>
             <td>{{ payment.payment_date|date:'d M Y' }}</td>
-            <td class="text-right font-semibold">{{ payment.amount|rupiah }}</td>
+            <td class="text-right font-semibold tabular">{{ payment.amount|rupiah }}</td>
             <td>{{ payment.reference|default:'—' }}</td>
             <td>{% if payment.finance_journal %}<a href="{% url 'finance-journal-detail' payment.finance_journal.pk %}" class="font-mono text-xs font-semibold text-primary hover:underline">{{ payment.finance_journal.number }}</a>{% else %}<span class="text-xs text-fg-subtle">—</span>{% endif %}</td>
             <td>{{ payment.created_by.email|default:'—' }}</td>
@@ -238,7 +235,7 @@
   </dialog>
 {% endif %}
 
-<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-[11px] text-fg-subtle sm:flex-row">
+<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-xs text-fg-subtle sm:flex-row">
   <span>© {% now 'Y' %} Hifa · Manajemen budidaya jamur</span>
   <span>{{ tenant.name }} · Pembelian bahan</span>
 </footer>

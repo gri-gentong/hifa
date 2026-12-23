@@ -7,10 +7,10 @@ export const SCHEMA_VERSION = 1;
 export const PALETTES = {
   forest: {
     id: 'forest',
-    name: 'Hifa Forest',
-    description: 'Hijau hutan tenang dengan aksen hangat khas Hifa.',
-    light: { primary: '#1d5034', accent: '#b7791f', base: '#f6f8f4', fg: '#17261d' },
-    dark: { primary: '#7fb98a', accent: '#e2b45f', base: '#07100c', fg: '#f1f7f2' },
+    name: 'Hifa Ledger',
+    description: 'Kanvas hangat-netral, hijau hutan tenang, dan amber panen khas Hifa.',
+    light: { primary: '#1d5034', accent: '#b7791f', base: '#f5f2ea', fg: '#17231c' },
+    dark: { primary: '#7fb98a', accent: '#e2b45f', base: '#0b100d', fg: '#f1f6f1' },
   },
   'muted-earth': {
     id: 'muted-earth',
@@ -59,17 +59,17 @@ export const PALETTES = {
 export const STYLES = {
   'soft-organic': {
     id: 'soft-organic',
-    name: 'Hifa Soft Organic',
-    description: 'Sudut membulat, bayangan lembut, latar bernapas.',
+    name: 'Hifa Ledger',
+    description: 'Border tipis, radius kecil, dan bayangan minimal untuk kerja harian yang tenang.',
     mods: {
-      radiusScale: 1.2,
-      shadowIntensity: 0.7,
+      radiusScale: 0.8,
+      shadowIntensity: 0.25,
       surfaceOpacity: 1,
       blur: 0,
       borderWidth: 1,
       density: 1,
       motionScale: 1,
-      background: 'soft',
+      background: 'plain',
     },
   },
   'liquid-glass': {

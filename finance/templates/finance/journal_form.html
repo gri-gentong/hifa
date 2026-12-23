@@ -6,7 +6,7 @@
 {% include 'tenancy/partials/module_tabs.html' with module='finance' %}
 
 {% if not setup_ready %}
-  <section class="rounded-2xl border border-primary-line bg-primary-soft/70 p-6 dark:bg-primary-soft/10">
+  <section class="ledger-panel p-6">
     <h2 class="text-lg font-bold">Buku besar belum siap</h2>
     <p class="mt-2 max-w-2xl text-sm text-fg-muted">COA, mapping, dan periode fiskal disiapkan otomatis saat modul keuangan dipakai. Komponen berikut belum lengkap dan tidak dapat disiapkan otomatis:</p>
     {% if setup_missing %}
@@ -15,7 +15,7 @@
     {% include 'tenancy/partials/empty_state.html' with title='Lengkapi buku besar' description='Periksa komponen yang belum siap sebelum membuat jurnal.' action_label='Buka dashboard keuangan' action_url_name='finance-dashboard' action_class='btn-secondary' %}
   </section>
 {% elif not has_accounts %}
-  <section class="rounded-2xl border border-line bg-surface-raised p-6">
+  <section class="ledger-panel p-6">
     {% include 'tenancy/partials/empty_state.html' with title='Belum ada akun posting' description='Tambahkan akun posting yang aktif pada bagan akun sebelum membuat jurnal.' action_label='Buka bagan akun' action_url_name='finance-accounts' %}
   </section>
 {% else %}
@@ -38,8 +38,8 @@
       </div>
       <div class="mt-5">
         <div class="mb-2">
-          <h3 class="text-sm font-semibold">Baris jurnal <span class="text-rose-500">*</span></h3>
-          <p class="mt-1 text-[11px] text-fg-muted">Total debit dan kredit harus sama. Baris kosong diabaikan.</p>
+          <h3 class="text-sm font-semibold">Baris jurnal <span class="text-danger">*</span></h3>
+          <p class="mt-1 text-xs text-fg-muted">Total debit dan kredit harus sama. Baris kosong diabaikan.</p>
         </div>
         <div class="table-wrap">
           <table class="data-table min-w-[760px]">

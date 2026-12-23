@@ -14,7 +14,7 @@
 </div>
 {% endif %}
 
-<section class="grid gap-4 sm:grid-cols-3">
+<section class="signal-strip">
   {% include 'tenancy/partials/metric.html' with label='Run Inokulasi' value=metrics.inoculation_count detail='Total run tercatat' icon='mushroom' %}
   {% include 'tenancy/partials/metric.html' with label='Baglog baik' value=metrics.good_baglog_total detail='Total baglog baik hasil Inokulasi' icon='check' %}
   {% include 'tenancy/partials/metric.html' with label='Baglog Sterilisasi antre' value=metrics.sterilization_remaining detail='Siap dialokasikan ke jenis jamur' icon='package' %}
@@ -194,7 +194,7 @@
       <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ next_source_index }}">
         <div class="mb-2">
           <h3 class="text-sm font-semibold">Lot Sterilisasi dipakai <span class="text-rose-500">*</span></h3>
-          <p class="mt-1 text-[11px] text-fg-muted">Pilih lot Sterilisasi yang memiliki sisa baglog baik. Jumlah tidak boleh melebihi sisa.</p>
+          <p class="mt-1 text-xs text-fg-muted">Pilih lot Sterilisasi yang memiliki sisa baglog baik. Jumlah tidak boleh melebihi sisa.</p>
         </div>
         <div class="space-y-3" data-repeater-rows>
           {% for source_form in source_forms %}
@@ -210,7 +210,7 @@
       <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ next_allocation_index }}">
         <div class="mb-2">
           <h3 class="text-sm font-semibold">Alokasi jenis jamur <span class="text-rose-500">*</span></h3>
-          <p class="mt-1 text-[11px] text-fg-muted">Isi jumlah baglog, reject, bahan bibit, dan jumlah bibit untuk setiap jenis jamur.</p>
+          <p class="mt-1 text-xs text-fg-muted">Isi jumlah baglog, reject, bahan bibit, dan jumlah bibit untuk setiap jenis jamur.</p>
         </div>
         <div class="space-y-3" data-repeater-rows>
           {% for allocation_form in allocation_forms %}

@@ -23,11 +23,11 @@
 </div>
 {% endif %}
 
-<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+<section class="signal-strip">
   {% include 'tenancy/partials/metric.html' with label='Total batch' value=metrics.batch_count detail='Semua status batch bibit' icon='mushroom' %}
   {% include 'tenancy/partials/metric.html' with label='Berjalan' value=metrics.running_count detail='WIP bibit masih terbuka' icon='clock' %}
   {% include 'tenancy/partials/metric.html' with label='Selesai' value=metrics.completed_count detail='Stok bibit sudah diposting' icon='check' %}
-  {% include 'tenancy/partials/metric.html' with label='Write-off' value=metrics.write_off_total|rupiah detail='Kerugian produksi bibit' icon='!' %}
+  {% include 'tenancy/partials/metric.html' with label='Write-off' value=metrics.write_off_total detail='Kerugian produksi bibit' icon='!' is_currency=True %}
 </section>
 
 <div class="filter-panel__intro mt-6">
@@ -75,18 +75,18 @@
             <td>{{ batch.process_date|date:'d M Y' }}</td>
             <td>
               <div class="font-semibold">{{ batch.variety.name }}</div>
-              <div class="text-[11px] text-fg-subtle">Target {{ batch.target_filial }}</div>
+              <div class="text-xs text-fg-subtle">Target {{ batch.target_filial }}</div>
             </td>
             <td>
               <div>{{ batch.source_product.filial }} → {{ batch.output_product.filial }}</div>
-              <div class="text-[11px] text-fg-subtle">{{ batch.source_quantity|angka_ringkas }} {{ batch.source_product.material.unit.name }} induk</div>
+              <div class="text-xs text-fg-subtle">{{ batch.source_quantity|angka_ringkas }} {{ batch.source_product.material.unit.name }} induk</div>
             </td>
             <td class="font-semibold">{{ batch.bottle_count|angka_ringkas }}</td>
             <td>{{ batch.reject_sterilization }} / {{ batch.reject_inoculation }} / {{ batch.reject_incubation }}</td>
             <td>
               <div>{{ batch.total_cost|rupiah }}</div>
-              {% if batch.cost_per_bottle %}<div class="text-[11px] text-fg-subtle">HPP {{ batch.cost_per_bottle|rupiah }}/botol</div>{% endif %}
-              {% if batch.write_off_value %}<div class="text-[11px] text-danger">Write-off {{ batch.write_off_value|rupiah }}</div>{% endif %}
+              {% if batch.cost_per_bottle %}<div class="text-xs text-fg-subtle">HPP {{ batch.cost_per_bottle|rupiah }}/botol</div>{% endif %}
+              {% if batch.write_off_value %}<div class="text-xs text-danger">Write-off {{ batch.write_off_value|rupiah }}</div>{% endif %}
             </td>
             <td>{{ batch.get_status_display }}</td>
             <td>
@@ -166,7 +166,7 @@
       <div class="form-grid">{% for field in form %}{% include 'tenancy/partials/form_field.html' with field=field %}{% endfor %}</div>
       <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ next_line_index }}">
         <div class="mb-2">
-          <h3 class="text-sm font-semibold">Bahan produksi (opsional)</h3><p class="mt-1 text-[11px] text-fg-muted">Pilih bahan penggunaan Bibit/Keduanya sesuai fasenya. Bibit induk dikonsumsi otomatis.</p>
+          <h3 class="text-sm font-semibold">Bahan produksi (opsional)</h3><p class="mt-1 text-xs text-fg-muted">Pilih bahan penggunaan Bibit/Keduanya sesuai fasenya. Bibit induk dikonsumsi otomatis.</p>
         </div>
         <div class="space-y-3" data-repeater-rows>
           {% for line_form in line_forms %}{% include 'production/partials/bibit_material_row.html' with line_form=line_form %}{% endfor %}

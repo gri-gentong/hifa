@@ -5,9 +5,14 @@ gaya bawaan, sumbu pengaturan (modifier), penjagaan kontras WCAG AA, persistensi
 serta cara menambah palet/gaya baru.
 
 Cakupan saat ini: **shell workspace terautentikasi**. Halaman publik, autentikasi
-(login/registrasi/reset), dan cetak/PDF selalu memakai tema default Hifa (Hifa
-Forest + Hifa Soft Organic) agar tampilan konsisten dan tidak bergantung pada
-preferensi browser.
+(login/registrasi/reset), dan cetak/PDF selalu memakai tema default **Hifa
+Ledger** (palet `forest` + gaya `soft-organic`) agar tampilan konsisten dan
+tidak bergantung pada preferensi browser.
+
+Hifa Ledger adalah identitas visual utama Hifa (tipografi Plus Jakarta Sans,
+kepadatan, radius/border tipis, SignalStrip, Jejak Batch, dan Ledger
+Workbench). Theme Studio berperan sebagai kustomisasi lanjutan untuk palet dan
+skema warna; pola kerja, tipografi, dan semantik status tidak berubah.
 
 ## Arsitektur tiga lapis
 
@@ -65,7 +70,7 @@ Lapisan token:
 
 | ID | Nama | Nuansa |
 | --- | --- | --- |
-| `forest` | Hifa Forest (default) | Hijau hutan tenang, aksen hangat. |
+| `forest` | Hifa Ledger (default) | Kanvas hangat-netral, hijau hutan, amber panen. |
 | `muted-earth` | Muted Earth | Tanah, kayu, kertas alami. |
 | `aurora-mesh` | Aurora Mesh | Ungu-biru elektrik dengan gradien kutub. |
 | `coastal-mist` | Coastal Mist | Teal pesisir yang sejuk. |
@@ -80,7 +85,7 @@ turunan token untuk kedua skema.
 
 | ID | Nama | Modifier awal | Catatan |
 | --- | --- | --- | --- |
-| `soft-organic` | Hifa Soft Organic (default) | Radius 1.2, shadow 0.7, latar `soft` | Default Hifa. |
+| `soft-organic` | Hifa Ledger (default) | Radius 0.8, shadow 0.25, latar `plain` | Default Hifa Ledger: border tipis, bayangan minimal. |
 | `liquid-glass` | Liquid Glass | Radius 1.55, opacity 0.68, blur 18px, latar `mesh` | Permukaan kaca transparan + backdrop blur. |
 | `aurora-dark` | Aurora Dark | Latar `aurora`, blur 12px, disarankan skema gelap | Memilih skema gelap otomatis saat dipilih. |
 | `bento-clean` | Bento Clean | Radius 0.9, shadow 0.25, latar `plain` | Kartu rapi, bayangan minimal. |

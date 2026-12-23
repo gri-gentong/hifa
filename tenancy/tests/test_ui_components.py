@@ -140,9 +140,9 @@ def test_header_aksi_tab_dan_filter_pada_workspace_dan_platform(client, tenant, 
     dashboard_html = dashboard.content.decode()
     assert 'class="page-header"' in dashboard_html
     assert "Pintasan modul" in dashboard_html
-    assert "Aksi cepat" not in dashboard_html
+    assert "Aksi cepat" in dashboard_html
     assert 'class="page-actions"' not in dashboard_html
-    assert "btn-primary" not in dashboard_html
+    assert dashboard_html.count("btn-primary") <= 1
 
     members = client.get(reverse("member-list"))
     assert members.status_code == 200
@@ -187,3 +187,101 @@ def test_header_aksi_tab_dan_filter_pada_workspace_dan_platform(client, tenant, 
         assert 'class="filter-panel__intro mt-6"' in html
         assert 'class="filter-panel"' in html
         assert ">Terapkan</button>" in html
+
+
+def test_fondasi_hifa_ledger_tersedia_dan_tidak_ada_teks_di_bawah_12px():
+    root = Path(settings.BASE_DIR)
+    design = (root / "docs/DESIGN.md").read_text(encoding="utf-8")
+    assert "Hifa Ledger" in design
+    assert "Jejak Batch" in design
+    assert "SignalStrip" in design
+    assert "form" in design.lower()
+
+    css = (root / "static/css/input.css").read_text(encoding="utf-8")
+    for marker in (
+        "@font-face",
+        "--font-sans",
+        ".signal-strip",
+        ".trace-rail",
+        ".pipeline-board",
+        ".ledger-panel",
+        ".density-compact",
+    ):
+        assert marker in css, marker
+
+    presets = (root / "static/js/theme/presets.js").read_text(encoding="utf-8")
+    assert "Hifa Ledger" in presets
+
+    small_text = re.compile(r"text-\[(?:9|10|11)px\]")
+    offenders = []
+    for path in sorted(root.glob("*/templates/**/*.html")):
+        if small_text.search(path.read_text(encoding="utf-8")):
+            offenders.append(path.relative_to(root))
+    assert not offenders, offenders
+
+
+def test_dashboard_hari_ini_menampilkan_signal_dan_aksi_cepat(client, tenant, user):
+    client.force_login(user)
+    unit = ensure_default_units(tenant)["kg"]
+    Material.objects.create(
+        tenant=tenant,
+        name="Serbuk Kritis",
+        unit=unit,
+        minimum_stock=Decimal("2"),
+        unit_price=Decimal("5000"),
+    )
+    response = client.get(reverse("dashboard"))
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert "Hari ini" in html
+    assert 'class="signal-strip"' in html
+    assert "Stok kritis" in html
+    assert "stock=low" in html
+    assert "data-home-quick-actions" in html
+    assert 'class="metric-card' not in html
+    assert "Pengguna tenant" in html
+
+
+def test_komponen_rollout_hifa_ledger_dan_pengaturan_memakai_ledger():
+    root = Path(settings.BASE_DIR)
+    partial = root / "tenancy/templates/tenancy/partials/status_badge.html"
+    assert partial.exists()
+    partial_text = partial.read_text(encoding="utf-8")
+    assert "status-badge" in partial_text
+    assert "ui-icon" in partial_text or "icon.html" in partial_text
+
+    forbidden = ["metric-card", "rounded-2xl", "text-rose-500", "bg-emerald-50", "text-emerald-700"]
+    scoped_dirs = [
+        root / "inventory/templates",
+        root / "finance/templates",
+        root / "tenancy/templates/tenancy/settings",
+    ]
+    offenders = []
+    for directory in scoped_dirs:
+        for path in sorted(directory.rglob("*.html")):
+            content = path.read_text(encoding="utf-8")
+            for token in forbidden:
+                if token in content:
+                    offenders.append((str(path.relative_to(root)), token))
+    assert not offenders, offenders
+
+
+def test_pengaturan_dan_pengguna_memakai_ledger_panel_dan_status_badge(client, tenant, user):
+    client.force_login(user)
+    members = client.get(reverse("member-list"))
+    assert members.status_code == 200
+    members_html = members.content.decode()
+    assert 'class="signal-strip' in members_html
+    assert 'class="ledger-panel' in members_html
+    assert 'class="status-badge' in members_html
+    assert "ui-icon" in members_html
+
+    business = client.get(reverse("business-settings"))
+    assert business.status_code == 200
+    business_html = business.content.decode()
+    assert 'class="signal-strip' in business_html
+    assert 'class="ledger-panel' in business_html
+
+    theme = client.get(reverse("theme-studio"))
+    assert theme.status_code == 200
+    assert 'class="ledger-panel' in theme.content.decode()

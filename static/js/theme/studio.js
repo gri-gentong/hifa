@@ -130,7 +130,7 @@ function initStudio(root) {
       [
         swatches,
         el('span', { className: 'mt-2.5 block text-sm font-bold', text: palette.name }),
-        el('span', { className: 'mt-0.5 block text-[11px] leading-snug text-fg-muted', text: palette.description }),
+        el('span', { className: 'mt-0.5 block text-xs leading-snug text-fg-muted', text: palette.description }),
       ],
     );
     paletteButtons.set(palette.id, button);
@@ -141,7 +141,7 @@ function initStudio(root) {
   for (const style of Object.values(STYLES)) {
     const badge = style.preferredScheme
       ? el('span', {
-          className: 'rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-fg-muted',
+          className: 'rounded-full bg-surface-muted px-2 py-0.5 text-xs font-semibold text-fg-muted',
           text: style.preferredScheme === 'dark' ? 'Disarankan gelap' : 'Disarankan terang',
         })
       : null;
@@ -150,7 +150,7 @@ function initStudio(root) {
         el('span', { className: 'text-sm font-bold', text: style.name }),
         badge,
       ]),
-      el('span', { className: 'mt-0.5 block text-[11px] leading-snug text-fg-muted', text: style.description }),
+      el('span', { className: 'mt-0.5 block text-xs leading-snug text-fg-muted', text: style.description }),
     ]);
     const button = el(
       'button',
@@ -203,7 +203,7 @@ function initStudio(root) {
     const inputId = `theme-mod-${key}`;
     const output = el('output', {
       for: inputId,
-      className: 'rounded-full bg-surface-muted px-2 py-0.5 font-mono text-[11px] font-semibold text-fg',
+      className: 'rounded-full bg-surface-muted px-2 py-0.5 font-mono text-xs font-semibold text-fg',
       text: formatModifierValue(key, currentTheme.modifiers[key], config),
     });
     const input = el('input', {
@@ -232,7 +232,7 @@ function initStudio(root) {
           output,
         ]),
         input,
-        el('p', { id: `${inputId}-hint`, className: 'mt-1 text-[11px] text-fg-subtle', text: config.hint }),
+        el('p', { id: `${inputId}-hint`, className: 'mt-1 text-xs text-fg-subtle', text: config.hint }),
       ]),
     );
   }
@@ -303,13 +303,13 @@ function initStudio(root) {
       els.contrast.append(
         el('li', { className: 'flex items-center justify-between gap-3 rounded-lg bg-surface-muted/50 px-3 py-2' }, [
           el('span', { className: 'min-w-0' }, [
-            el('span', { className: 'block truncate font-mono text-[11px] text-fg', text: label }),
-            el('span', { className: 'block text-[10px] text-fg-subtle', text: `Minimum ${result.minimum}:1` }),
+            el('span', { className: 'block truncate font-mono text-xs text-fg', text: label }),
+            el('span', { className: 'block text-xs text-fg-subtle', text: `Minimum ${result.minimum}:1` }),
           ]),
           el('span', { className: 'flex shrink-0 items-center gap-2' }, [
             el('span', { className: 'font-mono text-xs font-semibold', text: `${Number(result.ratio).toFixed(2)}:1` }),
             el('span', {
-              className: `rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+              className: `rounded-full px-2 py-0.5 text-xs font-semibold ${
                 pass ? 'bg-success-soft text-success' : 'bg-danger-soft text-danger'
               }`,
               text: pass ? 'Lolos' : 'Gagal',
@@ -333,7 +333,7 @@ function initStudio(root) {
             title: `${token}: ${value}`,
             'aria-hidden': 'true',
           }),
-          el('span', { className: 'mt-1 block truncate font-mono text-[9px] text-fg-subtle', text: token }),
+          el('span', { className: 'mt-1 block truncate font-mono text-xs text-fg-subtle', text: token }),
         ]),
       );
     }
@@ -370,7 +370,7 @@ function initStudio(root) {
     }
     if (els.aa) {
       els.aa.textContent = theme.meta.aa ? 'Kontras AA terjaga' : 'Kontras perlu ditinjau';
-      els.aa.className = `rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+      els.aa.className = `rounded-full px-2.5 py-1 text-xs font-semibold ${
         theme.meta.aa ? 'bg-success-soft text-success' : 'bg-danger-soft text-danger'
       }`;
       els.aa.title = `${theme.meta.adjustments} penyesuaian lightness otomatis`;

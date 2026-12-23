@@ -14,7 +14,7 @@
 </div>
 {% endif %}
 
-<section class="grid gap-4 sm:grid-cols-3">
+<section class="signal-strip">
   {% include 'tenancy/partials/metric.html' with label='Lot Logging' value=metrics.logging_count detail='Total lot baglog tercatat' icon='package' %}
   {% include 'tenancy/partials/metric.html' with label='Batch Mixing siap Logging' value=metrics.ready_mixing_count detail='Belum dicatat pada Logging' icon='boxes' %}
   {% include 'tenancy/partials/metric.html' with label='Baglog siap sterilisasi' value=metrics.logging_remaining detail='Sisa lot Logging belum dimuat' icon='clock' %}
@@ -59,7 +59,7 @@
             <td class="font-semibold font-mono">{{ record.log_number }}</td>
             <td>
               <span class="font-semibold font-mono">{{ record.mixing_batch.batch_number }}</span>
-              <div class="text-[11px] text-fg-subtle">Estimasi {{ record.mixing_batch.estimated_baglog_count|angka_ringkas }} baglog</div>
+              <div class="text-xs text-fg-subtle">Estimasi {{ record.mixing_batch.estimated_baglog_count|angka_ringkas }} baglog</div>
             </td>
             <td>{{ record.baglog_count|angka_ringkas }}</td>
             <td>{{ record.mixing_cost|rupiah }}</td>

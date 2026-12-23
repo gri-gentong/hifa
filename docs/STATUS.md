@@ -365,6 +365,24 @@ tampil sejajar dan tetap wrap di layar sempit. Filter `.filter-form` di luar
 panel (mis. riwayat mutasi stok) tetap rata kanan. `STATIC_VERSION` dinaikkan
 ke `0.1.20`.
 
+Fondasi **Hifa Ledger** dan pilot Beranda/Produksi diterapkan (kontrak di
+`docs/DESIGN.md`, komponen di `docs/KOMPONEN-UI.md`): font Plus Jakarta Sans
+lokal, batas minimum teks 12px, kelas kepadatan, token default Hifa Ledger pada
+theme engine, komponen SignalStrip/Pipeline Board/Jejak Batch/Ledger Workbench,
+Beranda "Hari ini" dengan sinyal prioritas dan aksi cepat, serta Produksi Baglog
+dengan pipeline tahap dan rel jejak lot lima tahap. `STATIC_VERSION` dinaikkan
+ke `0.1.21`.
+
+Rollout **Hifa Ledger** ke inventori/pembelian, keuangan, dan pengaturan selesai:
+ringkasan memakai `.signal-strip` + partial `metric.html`, daftar/detail/laporan
+dibungkus `.ledger-panel` dengan angka rata kanan dan `tabular`, nomor pembelian,
+jurnal, dan kode akun memakai monospace, serta status memakai partial
+`status_badge.html` (ikon + label). Warna status hardcoded, `metric-card`, dan
+`rounded-2xl` dihapus dari template inventori, keuangan, dan pengaturan; Theme
+Studio dipertahankan tanpa perubahan perilaku. Pemanggil `metric.html` di
+produksi, audit, dan platform ikut diselaraskan ke `.signal-strip`, dan riwayat
+harga memakai SignalStrip. `STATIC_VERSION` dinaikkan ke `0.1.22`.
+
 ## Tahap berikutnya
 
 Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.

@@ -14,17 +14,10 @@
 </div>
 {% endif %}
 
-<section class="grid gap-4 sm:grid-cols-3">
+<section class="signal-strip" aria-label="Ringkasan pembelian">
   {% include 'tenancy/partials/metric.html' with label='Draft menunggu penerimaan' value=draft_count detail='Belum memengaruhi stok' icon='clock' %}
   {% include 'tenancy/partials/metric.html' with label='Pembelian diterima' value=received_count detail='Stok dan nilai persediaan sudah diperbarui' icon='check' %}
-  <article class="metric-card motion-safe:animate-metric-enter transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:animate-none motion-reduce:transform-none">
-    <div class="flex items-start justify-between gap-3">
-      <p class="text-xs font-medium text-fg-muted">Sisa utang pembelian</p>
-      <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='coins' size='h-4 w-4' %}</span>
-    </div>
-    <div class="mt-3 text-2xl font-bold tracking-tight">{{ total_payable|rupiah }}</div>
-    <div class="mt-1 text-[11px] text-fg-subtle">{{ payable_count|angka_ringkas }} pembelian kredit belum lunas</div>
-  </article>
+  {% include 'tenancy/partials/metric.html' with label='Sisa utang pembelian' value=total_payable detail='Pembelian kredit belum lunas' icon='coins' is_currency=True status_label=payable_count|angka_ringkas %}
 </section>
 
 <div class="filter-panel__intro mt-6">
@@ -45,10 +38,12 @@
   </form>
 </section>
 
-<section class="mt-7">
-  <div class="mb-3">
-    <h2 class="text-base font-bold">Riwayat pembelian</h2>
-    <p class="mt-1 text-xs text-fg-muted">Stok bertambah hanya ketika barang diterima.</p>
+<section class="ledger-panel mt-7">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Riwayat pembelian</h2>
+      <p class="ledger-panel__description">Stok bertambah hanya ketika barang diterima.</p>
+    </div>
   </div>
   <div class="table-wrap">
     <table class="data-table">
@@ -59,8 +54,8 @@
           <th>Pemasok</th>
           <th>Pembayaran</th>
           <th>Baris</th>
-          <th>Total biaya</th>
-          <th>Sisa utang</th>
+          <th class="text-right">Total biaya</th>
+          <th class="text-right">Sisa utang</th>
           <th>Status</th>
           <th>Tanggal diterima</th>
           <th>Aksi</th>
@@ -71,12 +66,12 @@
           <tr>
             <td>{{ purchase.purchase_date|date:'d M Y' }}</td>
             <td class="font-semibold">
-              <a href="{% url 'material-purchase-detail' purchase.id %}" class="text-primary hover:underline">
+              <a href="{% url 'material-purchase-detail' purchase.id %}" class="font-mono text-primary hover:underline">
                 {% if purchase.reference %}{{ purchase.reference }}{% else %}Pembelian #{{ purchase.pk }}{% endif %}
               </a>
             </td>
             <td>{{ purchase.supplier.name|default:'—' }}</td>
-            <td><span class="rounded-full bg-surface-muted px-2 py-1 text-[10px] font-semibold text-fg-muted">{{ purchase.get_payment_type_display }}</span></td>
+            <td>{% include 'tenancy/partials/status_badge.html' with tone='info' icon='receipt' label=purchase.get_payment_type_display %}</td>
             <td>
               <details>
                 <summary class="cursor-pointer text-primary">{{ purchase.lines_list|length|angka_ringkas }} bahan</summary>
@@ -87,20 +82,20 @@
                 </div>
               </details>
             </td>
-            <td>{{ purchase.total|rupiah }}</td>
-            <td>
+            <td class="text-right font-semibold tabular">{{ purchase.total|rupiah }}</td>
+            <td class="text-right tabular">
               {% if purchase.status == 'received' and purchase.payment_type == 'credit' %}
                 {{ purchase.remaining|rupiah }}
-                {% if purchase.remaining == 0 %}<span class="ml-1 rounded-full bg-success-soft px-2 py-1 text-[10px] font-semibold text-success">Lunas</span>{% endif %}
+                {% if purchase.remaining == 0 %}{% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Lunas' %}{% endif %}
               {% else %}
                 <span class="text-xs text-fg-subtle">—</span>
               {% endif %}
             </td>
             <td>
               {% if purchase.status == 'received' %}
-                <span class="rounded-full bg-success-soft px-2.5 py-1 text-[10px] font-semibold text-success">Diterima</span>
+                {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Diterima' %}
               {% else %}
-                <span class="rounded-full bg-warning-soft px-2.5 py-1 text-[10px] font-semibold text-warning">Draft</span>
+                {% include 'tenancy/partials/status_badge.html' with tone='warning' icon='clock' label='Draft' %}
               {% endif %}
             </td>
             <td>{{ purchase.received_date|date:'d M Y'|default:'—' }}</td>
@@ -151,8 +146,8 @@
       </div>
       <div class="mt-5" data-line-repeater data-max-lines="{{ max_purchase_lines }}" data-next-index="{{ next_line_index }}">
         <div class="mb-2">
-          <h3 class="text-sm font-semibold">Bahan yang dibeli <span class="text-rose-500">*</span></h3>
-          <p class="mt-1 text-[11px] text-fg-muted">Masukkan jumlah sesuai satuan stok material. Harga aktual sebelum alokasi biaya tambahan.</p>
+          <h3 class="text-sm font-semibold">Bahan yang dibeli <span class="text-danger">*</span></h3>
+          <p class="mt-1 text-xs text-fg-muted">Masukkan jumlah sesuai satuan stok material. Harga aktual sebelum alokasi biaya tambahan.</p>
         </div>
         <div class="space-y-3" data-repeater-rows>
           {% for line_form in purchase_line_forms %}
@@ -161,7 +156,7 @@
               <div class="form-row form-row--material">
                 {% for field in line_form %}
                   <div class="relative">
-                    <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-rose-500"> *</span>{% endif %}</label>
+                    <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-danger"> *</span>{% endif %}</label>
                     <div class="form-field-control relative">
                       {{ field }}
                       {% if field.errors %}<div class="field-error-tooltip" id="{{ field.auto_id }}_error" role="alert">{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
@@ -186,7 +181,7 @@
             </div>
           </div>
         </template>
-        <p class="mt-2 text-[11px] text-fg-muted">Maksimal {{ max_purchase_lines }} baris. Nomor referensi dibuat otomatis saat draft disimpan.</p>
+        <p class="mt-2 text-xs text-fg-muted">Maksimal {{ max_purchase_lines }} baris. Nomor referensi dibuat otomatis saat draft disimpan.</p>
         {% include 'tenancy/partials/repeater_add_button.html' with label='baris' %}
       </div>
     </div>
@@ -250,7 +245,7 @@
 {% endfor %}
 {% endif %}
 
-<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-[11px] text-fg-subtle sm:flex-row">
+<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-xs text-fg-subtle sm:flex-row">
   <span>© {% now 'Y' %} Hifa · Manajemen budidaya jamur</span>
   <span>{{ tenant.name }} · Pembelian bahan</span>
 </footer>

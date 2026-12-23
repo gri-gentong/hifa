@@ -18,49 +18,14 @@
   </div>
 </div>
 
-<section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-  <article class="metric-card motion-safe:animate-metric-enter transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:animate-none motion-reduce:transform-none">
-    <div class="flex items-start justify-between gap-3">
-      <p class="text-xs font-medium text-fg-muted">Harga acuan saat ini</p>
-      <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='coins' size='h-4 w-4' %}</span>
-    </div>
-    <div class="mt-3 text-2xl font-bold tracking-tight">{{ reference_price|rupiah }}</div>
-    <div class="mt-1 text-[11px] text-fg-subtle">Per {{ unit_label }} · {{ subject_label }}</div>
-  </article>
-  <article class="metric-card motion-safe:animate-metric-enter transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:animate-none motion-reduce:transform-none">
-    <div class="flex items-start justify-between gap-3">
-      <p class="text-xs font-medium text-fg-muted">Harga pasar terakhir</p>
-      <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='receipt' size='h-4 w-4' %}</span>
-    </div>
-    <div class="mt-3 text-2xl font-bold tracking-tight">{% if latest_market_price is not None %}{{ latest_market_price|rupiah }}{% else %}—{% endif %}</div>
-    <div class="mt-1 text-[11px] text-fg-subtle">Snapshot perubahan harga pasar</div>
-  </article>
+<section class="signal-strip" aria-label="Ringkasan harga">
+  {% include 'tenancy/partials/metric.html' with label='Harga acuan saat ini' value=reference_price detail='Per '|add:unit_label|add:' · '|add:subject_label icon='coins' is_currency=True %}
+  {% include 'tenancy/partials/metric.html' with label='Harga pasar terakhir' value=latest_market_price detail='Snapshot perubahan harga pasar' icon='receipt' is_currency=True %}
   {% if subject_key == 'inventory.material' %}
-    <article class="metric-card motion-safe:animate-metric-enter transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:animate-none motion-reduce:transform-none">
-      <div class="flex items-start justify-between gap-3">
-        <p class="text-xs font-medium text-fg-muted">Biaya rata-rata berjalan</p>
-        <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='layers' size='h-4 w-4' %}</span>
-      </div>
-      <div class="mt-3 text-2xl font-bold tracking-tight">{{ average_cost|rupiah }}</div>
-      <div class="mt-1 text-[11px] text-fg-subtle">Rata-rata tertimbang persediaan</div>
-    </article>
-    <article class="metric-card motion-safe:animate-metric-enter transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:animate-none motion-reduce:transform-none">
-      <div class="flex items-start justify-between gap-3">
-        <p class="text-xs font-medium text-fg-muted">Nilai persediaan</p>
-        <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='boxes' size='h-4 w-4' %}</span>
-      </div>
-      <div class="mt-3 text-2xl font-bold tracking-tight">{{ inventory_value|rupiah }}</div>
-      <div class="mt-1 text-[11px] text-fg-subtle">Sumber nilai stok dan jurnal</div>
-    </article>
+    {% include 'tenancy/partials/metric.html' with label='Biaya rata-rata berjalan' value=average_cost detail='Rata-rata tertimbang persediaan' icon='layers' is_currency=True %}
+    {% include 'tenancy/partials/metric.html' with label='Nilai persediaan' value=inventory_value detail='Sumber nilai stok dan jurnal' icon='boxes' is_currency=True %}
   {% else %}
-    <article class="metric-card motion-safe:animate-metric-enter transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:animate-none motion-reduce:transform-none sm:col-span-2">
-      <div class="flex items-start justify-between gap-3">
-        <p class="text-xs font-medium text-fg-muted">Kategori subjek harga</p>
-        <span class="metric-icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='mushroom' size='h-4 w-4' %}</span>
-      </div>
-      <div class="mt-3 text-2xl font-bold tracking-tight">{{ adapter_label }}</div>
-      <div class="mt-1 text-[11px] text-fg-subtle">Harga pasar tidak mengubah nilai persediaan atau jurnal</div>
-    </article>
+    {% include 'tenancy/partials/metric.html' with label='Kategori subjek harga' value=adapter_label detail='Harga pasar tidak mengubah nilai persediaan atau jurnal' icon='mushroom' is_text=True %}
   {% endif %}
 </section>
 
@@ -116,11 +81,11 @@
             <td class="whitespace-nowrap">{{ snapshot.effective_at|date:'d M Y, H:i' }}</td>
             <td>
               <div class="font-semibold">{{ snapshot.get_event_type_display }}</div>
-              {% if snapshot.correction_of_id %}<div class="text-[11px] text-fg-subtle">Koreksi dari snapshot #{{ snapshot.correction_of_id }}</div>{% endif %}
-              {% if snapshot.source_type %}<div class="text-[11px] text-fg-subtle">{{ snapshot.source_type }}{% if snapshot.source_id %} #{{ snapshot.source_id }}{% endif %}</div>{% endif %}
+              {% if snapshot.correction_of_id %}<div class="text-xs text-fg-subtle">Koreksi dari snapshot #{{ snapshot.correction_of_id }}</div>{% endif %}
+              {% if snapshot.source_type %}<div class="text-xs text-fg-subtle">{{ snapshot.source_type }}{% if snapshot.source_id %} #{{ snapshot.source_id }}{% endif %}</div>{% endif %}
             </td>
             <td>{{ snapshot.get_price_role_display }}</td>
-            <td class="font-semibold">{{ snapshot.amount|rupiah }}{% if snapshot.unit_label %} <span class="text-[11px] font-normal text-fg-subtle">/ {{ snapshot.unit_label }}</span>{% endif %}</td>
+            <td class="font-semibold">{{ snapshot.amount|rupiah }}{% if snapshot.unit_label %} <span class="text-xs font-normal text-fg-subtle">/ {{ snapshot.unit_label }}</span>{% endif %}</td>
             <td>{{ snapshot.previous_amount|rupiah }}</td>
             <td>{{ snapshot.quantity_affected|angka_ringkas }}{% if snapshot.unit_label %} {{ snapshot.unit_label }}{% endif %}</td>
             <td class="{% if snapshot.value_delta < 0 %}text-danger{% elif snapshot.value_delta > 0 %}text-success{% endif %}">{{ snapshot.value_delta|rupiah }}</td>
@@ -149,7 +114,7 @@
   </div>
 </section>
 
-<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-[11px] text-fg-subtle sm:flex-row">
+<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-xs text-fg-subtle sm:flex-row">
   <span>© {% now 'Y' %} Hifa · Manajemen budidaya jamur</span>
   <span>{{ tenant.name }} · Riwayat harga</span>
 </footer>
