@@ -32,11 +32,11 @@ FEATURES = [
 BASIC_FEATURES = [
     "dashboard", "stock-material", "settings", "production-baglog", "mixing", "logging",
     "sterilization", "inoculation", "production-overhead", "hpp-report", "baglog-stock",
-    "sales", "mushroom-sales", "mushroom-harvest", "mushroom-invoice", "finance",
-    "audit-trail",
+    "sales", "customer", "mushroom-sales", "mushroom-harvest", "mushroom-invoice",
+    "finance", "audit-trail",
 ]
 PRO_FEATURES = [
-    *BASIC_FEATURES, "hr", "production-bibit", "customer", "reporting",
+    *BASIC_FEATURES, "hr", "production-bibit", "reporting",
 ]
 PLAN_SPECS = {
     Plan.Code.BASIC: (
@@ -46,7 +46,7 @@ PLAN_SPECS = {
     ),
     Plan.Code.PRO: (
         "Pro",
-        "Paket Basic ditambah SDM, produksi bibit, pelanggan, dan laporan analitik.",
+        "Paket Basic ditambah SDM, produksi bibit, dan laporan analitik.",
         PRO_FEATURES,
     ),
     Plan.Code.PREMIUM: (

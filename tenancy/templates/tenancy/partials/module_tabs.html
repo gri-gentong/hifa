@@ -34,9 +34,24 @@
   <a href="{% url 'finance-opening' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'finance-opening' or request.resolver_match.url_name == 'finance-opening-create' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'finance-opening' or request.resolver_match.url_name == 'finance-opening-create' %} aria-current="page"{% endif %}>Saldo Awal</a>
   <a href="{% url 'finance-report-trial' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'finance-report-trial' or request.resolver_match.url_name == 'finance-report-income' or request.resolver_match.url_name == 'finance-report-balance' or request.resolver_match.url_name == 'finance-report-ledger' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'finance-report-trial' or request.resolver_match.url_name == 'finance-report-income' or request.resolver_match.url_name == 'finance-report-balance' or request.resolver_match.url_name == 'finance-report-ledger' %} aria-current="page"{% endif %}>Laporan</a>
 </nav>
+{% elif module == 'sales' %}
+<nav class="module-tabs" aria-label="Navigasi modul penjualan">
+  <a href="{% url 'sales-dashboard' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'sales-dashboard' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'sales-dashboard' %} aria-current="page"{% endif %}>Ringkasan</a>
+  <a href="{% url 'sales-order-list' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'sales-order-list' or request.resolver_match.url_name == 'sales-order-create' or request.resolver_match.url_name == 'sales-order-detail' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'sales-order-list' or request.resolver_match.url_name == 'sales-order-create' or request.resolver_match.url_name == 'sales-order-detail' %} aria-current="page"{% endif %}>Pesanan</a>
+  <a href="{% url 'sales-invoice-list' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'sales-invoice-list' or request.resolver_match.url_name == 'sales-invoice-detail' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'sales-invoice-list' or request.resolver_match.url_name == 'sales-invoice-detail' %} aria-current="page"{% endif %}>Tagihan</a>
+  <a href="{% url 'sales-receivable-list' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'sales-receivable-list' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'sales-receivable-list' %} aria-current="page"{% endif %}>Piutang</a>
+  <a href="{% url 'sales-price-list' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'sales-price-list' or request.resolver_match.url_name == 'sales-price-create' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'sales-price-list' or request.resolver_match.url_name == 'sales-price-create' %} aria-current="page"{% endif %}>Harga Jual</a>
+  {% if sales_features.customer or customer_enabled %}
+    <a href="{% url 'sales-customer-list' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'sales-customer-list' or request.resolver_match.url_name == 'sales-customer-create' or request.resolver_match.url_name == 'sales-customer-update' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'sales-customer-list' or request.resolver_match.url_name == 'sales-customer-create' or request.resolver_match.url_name == 'sales-customer-update' %} aria-current="page"{% endif %}>Pelanggan</a>
+  {% endif %}
+  <a href="{% url 'sales-report' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'sales-report' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'sales-report' %} aria-current="page"{% endif %}>Laporan</a>
+</nav>
 {% elif module == 'reporting' %}
 <nav class="module-tabs" aria-label="Navigasi pelaporan">
   <a href="{% url 'hpp-report' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'hpp-report' or request.resolver_match.url_name == 'hpp-report-pdf' or request.resolver_match.url_name == 'hpp-report-excel' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'hpp-report' or request.resolver_match.url_name == 'hpp-report-pdf' or request.resolver_match.url_name == 'hpp-report-excel' %} aria-current="page"{% endif %}>Laporan HPP</a>
+  {% if sales_report_available or sales_features.sales %}
+  <a href="{% url 'sales-report' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'sales-report' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'sales-report' %} aria-current="page"{% endif %}>Laporan Penjualan</a>
+  {% endif %}
 </nav>
 {% elif module == 'settings' %}
 <nav class="module-tabs" aria-label="Navigasi pengaturan workspace">

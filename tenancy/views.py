@@ -1099,6 +1099,70 @@ def global_search(request):
                 "Produksi",
             )
 
+    if feature_enabled(tenant, "sales"):
+        from sales.models import SalesInvoice, SalesOrder
+
+        orders = (
+            SalesOrder.objects.filter(tenant=tenant)
+            .select_related("customer")
+            .filter(
+                Q(order_number__icontains=query)
+                | Q(customer_name__icontains=query)
+            )
+            .order_by("-order_date", "-id")[:limit]
+        )
+        for order in orders:
+            add_result(
+                "order",
+                order.order_number or f"Pesanan #{order.pk}",
+                f"Pesanan · {order.customer_name} · {order.get_status_display()}",
+                reverse("sales-order-detail", args=[order.pk]),
+                "Penjualan",
+            )
+        invoices = (
+            SalesInvoice.objects.filter(tenant=tenant)
+            .select_related("customer", "order")
+            .filter(
+                Q(invoice_number__icontains=query)
+                | Q(customer_name__icontains=query)
+            )
+            .order_by("-invoice_date", "-id")[:limit]
+        )
+        for invoice in invoices:
+            add_result(
+                "invoice",
+                invoice.invoice_number or f"Tagihan #{invoice.pk}",
+                f"Tagihan · {invoice.customer_name}",
+                reverse("sales-invoice-detail", args=[invoice.pk]),
+                "Penjualan",
+            )
+
+    if feature_enabled(tenant, "customer"):
+        from sales.models import Customer
+
+        customers = (
+            Customer.objects.filter(tenant=tenant)
+            .filter(
+                Q(name__icontains=query)
+                | Q(phone__icontains=query)
+                | Q(email__icontains=query)
+            )
+            .order_by("name", "id")[:limit]
+        )
+        for customer in customers:
+            contact = " · ".join(
+                part for part in (customer.phone, customer.email) if part
+            )
+            add_result(
+                "customer",
+                customer.name,
+                f"Pelanggan · {contact}" if contact else "Pelanggan",
+                reverse("sales-customer-list")
+                + "?"
+                + urlencode({"q": customer.name}),
+                "Penjualan",
+            )
+
     if feature_enabled(tenant, "finance"):
         from finance.models import JournalEntry
 

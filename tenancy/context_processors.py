@@ -16,17 +16,22 @@ NAV_ROUTE_MAP = {
     "production-overhead": "production-overhead",
     "hpp-report": "hpp-report",
     "production-bibit": "production-bibit",
+    "sales": "sales-dashboard",
+    "customer": "sales-customer-list",
     "finance": "finance-dashboard",
     "audit-trail": "audit-trail",
 }
 
 # Pemetaan prefix nama route ke fitur induk agar menu tetap aktif di subhalaman.
+# Prefix fitur yang lebih spesifik harus ditempatkan sebelum prefix induknya.
 NAV_ACTIVE_PREFIXES = {
     "dashboard": ("dashboard",),
     "stock-material": ("material-", "supplier-"),
     "production-bibit": ("production-bibit",),
     "production-baglog": ("production-",),
     "hpp-report": ("hpp-report",),
+    "customer": ("sales-customer-",),
+    "sales": ("sales-",),
     "finance": ("finance-",),
     "audit-trail": ("audit-trail",),
 }
@@ -249,6 +254,17 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
                     item["url_name"],
                     "cart",
                     active=active_code == feature.code,
+                ),
+            )
+        elif feature.code == "customer":
+            add(
+                "penjualan",
+                _nav_item(
+                    feature.name,
+                    item["url_name"],
+                    "users",
+                    active=active_code == "customer",
+                    description="Master pelanggan dan kontak penagihan.",
                 ),
             )
         elif feature.code == "finance":
@@ -484,6 +500,31 @@ def build_command_actions(*, tenant, user, membership, can_audit):
             "bibit f0 f1 f2",
             "Kelola batch bibit.",
         )
+    if feature_enabled(tenant, "sales"):
+        add(
+            "Buka penjualan",
+            "sales-dashboard",
+            "cart",
+            "penjualan sales pesanan tagihan piutang",
+            "Pantau pesanan, tagihan, dan piutang penjualan.",
+        )
+        add(
+            "Buat pesanan",
+            "sales-order-create",
+            "plus",
+            "pesanan order baru penjualan",
+            "Catat pesanan pelanggan baru.",
+            enabled=can_manage,
+        )
+    if feature_enabled(tenant, "customer"):
+        add(
+            "Tambah pelanggan",
+            "sales-customer-create",
+            "users",
+            "pelanggan customer baru kontak",
+            "Tambahkan master pelanggan baru.",
+            enabled=can_manage,
+        )
     if feature_enabled(tenant, "finance"):
         add(
             "Buka keuangan",
@@ -551,6 +592,8 @@ def shell_context(request):
             "context_bar": {},
             "command_actions": [],
             "audit_trail_available": False,
+            "sales_features": {"sales": False, "customer": False},
+            "sales_report_available": False,
             "active_feature_code": "",
             "STATIC_VERSION": settings.STATIC_VERSION,
         }
@@ -570,6 +613,10 @@ def shell_context(request):
             or current.role in ("owner", "admin", "manager")
         )
     )
+    sales_features = {
+        "sales": bool(tenant and feature_enabled(tenant, "sales")),
+        "customer": bool(tenant and feature_enabled(tenant, "customer")),
+    }
     nav_features = get_nav_features(user.pk, tenant)
     nav_groups = build_nav_groups(
         nav_features,
@@ -592,6 +639,8 @@ def shell_context(request):
             can_audit=can_audit,
         ),
         "audit_trail_available": can_audit,
+        "sales_features": sales_features,
+        "sales_report_available": sales_features["sales"],
         "active_feature_code": active_feature_code(request),
         "STATIC_VERSION": settings.STATIC_VERSION,
     }
