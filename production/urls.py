@@ -35,6 +35,12 @@ urlpatterns = [
         views.inoculation_create,
         name="production-inoculation-create",
     ),
+    path("overhead/", views.production_overhead, name="production-overhead"),
+    path(
+        "overhead/tutup/",
+        views.production_overhead_close,
+        name="production-overhead-close",
+    ),
     path("bibit/", views.production_bibit_list, name="production-bibit"),
     path(
         "bibit/baru/",

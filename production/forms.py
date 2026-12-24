@@ -16,6 +16,7 @@ from .models import (
     MixingBatch,
     MixingRecipe,
     MixingRecipeVersion,
+    ProductionOverheadItem,
     SterilizationRun,
     Variety,
 )
@@ -781,3 +782,50 @@ class BibitCancelForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         style_fields(self)
+
+
+class ProductionOverheadItemForm(forms.Form):
+    """Satu baris biaya overhead bulanan dengan input angka Indonesia."""
+
+    field_spans = {
+        "category": "half",
+        "amount": "half",
+        "description": "full",
+    }
+
+    category = forms.ChoiceField(
+        label="Kategori",
+        choices=ProductionOverheadItem.Category.choices,
+    )
+    description = forms.CharField(
+        label="Keterangan",
+        max_length=180,
+        widget=forms.TextInput(
+            attrs={"placeholder": "Contoh: Sewa kumbung bulanan"}
+        ),
+    )
+    amount = AngkaDecimalField(
+        label="Jumlah",
+        min_value=Decimal("0.01"),
+        max_digits=19,
+        decimal_places=4,
+        widget=AngkaInput(preset="rupiah", attrs={"placeholder": "0"}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        style_fields(self)
+
+    def clean_description(self):
+        description = (self.cleaned_data.get("description") or "").strip()
+        if not description:
+            raise forms.ValidationError("Keterangan wajib diisi.")
+        return description
+
+    def clean_amount(self):
+        amount = self.cleaned_data.get("amount")
+        if amount is None or amount <= 0:
+            raise forms.ValidationError(
+                "Jumlah overhead harus lebih besar dari nol."
+            )
+        return amount

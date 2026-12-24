@@ -12,9 +12,11 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from core.angka import format_angka
+from core.periods import month_label, month_value, parse_month, shift_month
 from inventory.models import Material
 from tenancy.access import (
     is_tenant_manager,
+    is_tenant_owner,
     tenant_access_required,
     tenant_roles_required,
 )
@@ -35,6 +37,7 @@ from .forms import (
     MaterialLineForm,
     MixingForm,
     MixingRecipeForm,
+    ProductionOverheadItemForm,
     SterilizationForm,
 )
 from .models import (
@@ -44,7 +47,17 @@ from .models import (
     InoculationRun,
     MixingBatch,
     MixingRecipe,
+    ProductionOverheadItem,
     SterilizationRun,
+)
+from .overhead import (
+    category_totals,
+    close_overhead_month,
+    delete_overhead_item,
+    overhead_close_preview,
+    overhead_items,
+    overhead_summary,
+    save_overhead_item,
 )
 from .services import (
     INOCULATION_SUPPORT_KINDS,
@@ -170,6 +183,51 @@ def production_bibit_manager_required(view_func):
     return wrapped
 
 
+def production_overhead_required(view_func):
+    """Wajib fitur Overhead Produksi aktif untuk tenant."""
+
+    @wraps(view_func)
+    @tenant_access_required
+    def wrapped(request, *args, **kwargs):
+        if not feature_enabled(request.tenant, "production-overhead"):
+            return HttpResponseForbidden(
+                "Fitur Overhead Produksi belum aktif untuk tenant ini."
+            )
+        return view_func(request, *args, **kwargs)
+
+    return wrapped
+
+
+def production_overhead_manager_required(view_func):
+    """Aksi overhead hanya untuk owner, admin, atau manajer tenant."""
+
+    @wraps(view_func)
+    def wrapped(request, *args, **kwargs):
+        guarded = production_overhead_required(
+            tenant_roles_required(
+                Membership.Role.OWNER,
+                Membership.Role.ADMIN,
+                Membership.Role.MANAGER,
+            )(view_func)
+        )
+        return guarded(request, *args, **kwargs)
+
+    return wrapped
+
+
+def production_overhead_owner_required(view_func):
+    """Tutup bulan overhead hanya untuk owner tenant."""
+
+    @wraps(view_func)
+    def wrapped(request, *args, **kwargs):
+        guarded = production_overhead_required(
+            tenant_roles_required(Membership.Role.OWNER)(view_func)
+        )
+        return guarded(request, *args, **kwargs)
+
+    return wrapped
+
+
 def production_stage_manager_required(stage):
     """Aksi tulis tahap produksi wajib fitur tahap dan peran pengelola."""
 
@@ -191,10 +249,13 @@ def production_stage_manager_required(stage):
 
 
 def _enabled_stage_features(tenant):
-    return {
+    features = {
         stage: feature_enabled(tenant, code)
         for stage, code in STAGE_FEATURES.items()
     }
+    features["overhead"] = feature_enabled(tenant, "production-overhead")
+    features["hpp"] = feature_enabled(tenant, "hpp-report")
+    return features
 
 
 def _base_context(request):
@@ -1672,3 +1733,141 @@ def production_bibit_cancel(request, batch_id):
     else:
         messages.error(request, "Alasan pembatalan wajib diisi.")
     return redirect("production-bibit")
+
+
+# ===== Overhead Produksi =====
+
+
+def _overhead_context(
+    request,
+    *,
+    month_start=None,
+    form=None,
+    modal_open=False,
+    edit_item=None,
+    edit_form=None,
+    edit_modal_open=False,
+):
+    tenant = request.tenant
+    month_start = month_start or parse_month(request.GET.get("month"))
+    items = list(overhead_items(tenant, month_start))
+    for item in items:
+        if edit_item is not None and edit_item.pk == item.pk and edit_form is not None:
+            item.edit_form = edit_form
+        else:
+            item.edit_form = ProductionOverheadItemForm(
+                initial={
+                    "category": item.category,
+                    "description": item.description,
+                    "amount": item.amount,
+                }
+            )
+    summary = overhead_summary(tenant, month_start)
+    preview = overhead_close_preview(tenant, month_start)
+    is_final = preview["is_final"]
+    can_close_month = is_tenant_owner(request.user, tenant)
+    return {
+        **_base_context(request),
+        "page_title": "Overhead Produksi",
+        "month_start": month_start,
+        "month_value": month_value(month_start),
+        "month_label": month_label(month_start),
+        "previous_month": month_value(shift_month(month_start, -1)),
+        "next_month": month_value(shift_month(month_start, 1)),
+        "items": items,
+        "summary": summary,
+        "categories": category_totals(tenant, month_start),
+        "preview": preview,
+        "is_final": is_final,
+        "status_tone": "success" if is_final else "warning",
+        "status_icon": "check" if is_final else "clock",
+        "form": form or ProductionOverheadItemForm(),
+        "modal_open": modal_open,
+        "edit_item": edit_item,
+        "edit_modal_open": edit_modal_open,
+        "can_close_month": can_close_month,
+    }
+
+
+@production_overhead_manager_required
+def production_overhead(request):
+    tenant = request.tenant
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "delete_overhead":
+            item = get_object_or_404(
+                ProductionOverheadItem, pk=request.POST.get("item_id"), tenant=tenant
+            )
+            month_start = item.period.period
+            try:
+                delete_overhead_item(tenant=tenant, item_id=item.pk)
+            except ValueError as error:
+                messages.error(request, str(error))
+            else:
+                messages.success(request, "Item overhead berhasil dihapus.")
+            return redirect(
+                f"{reverse('production-overhead')}?month={month_value(month_start)}"
+            )
+
+        month_start = parse_month(request.POST.get("month"))
+        edit_item = None
+        item_id = request.POST.get("item_id")
+        if item_id:
+            edit_item = get_object_or_404(
+                ProductionOverheadItem, pk=item_id, tenant=tenant
+            )
+        form = ProductionOverheadItemForm(request.POST)
+        if form.is_valid():
+            try:
+                saved = save_overhead_item(
+                    tenant=tenant,
+                    user=request.user,
+                    month_start=month_start,
+                    category=form.cleaned_data["category"],
+                    description=form.cleaned_data["description"],
+                    amount=form.cleaned_data["amount"],
+                    item=edit_item,
+                )
+            except ValueError as error:
+                form.add_error(None, str(error))
+            else:
+                saved_month = saved.period.period
+                messages.success(request, "Item overhead berhasil disimpan.")
+                return redirect(
+                    f"{reverse('production-overhead')}?month={month_value(saved_month)}"
+                )
+        messages.error(
+            request, "Item overhead belum tersimpan. Periksa kembali data pada formulir."
+        )
+        context = _overhead_context(
+            request,
+            month_start=month_start,
+            form=form if edit_item is None else None,
+            modal_open=edit_item is None,
+            edit_item=edit_item,
+            edit_form=form if edit_item is not None else None,
+            edit_modal_open=edit_item is not None,
+        )
+        return render(request, "production/overhead.html", context)
+
+    return render(request, "production/overhead.html", _overhead_context(request))
+
+
+@production_overhead_owner_required
+@require_POST
+def production_overhead_close(request):
+    month_start = parse_month(request.POST.get("month"))
+    try:
+        close_overhead_month(
+            tenant=request.tenant, user=request.user, month_start=month_start
+        )
+    except ValueError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(
+            request,
+            f"Overhead {month_label(month_start)} berhasil ditutup dan dialokasikan ke Logging.",
+        )
+    return redirect(
+        f"{reverse('production-overhead')}?month={month_value(month_start)}"
+    )

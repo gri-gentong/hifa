@@ -663,6 +663,251 @@ class InoculationAllocation(models.Model):
         return self.lot_number or f"Alokasi Inokulasi #{self.pk}"
 
 
+class ProductionOverheadPeriod(models.Model):
+    """Wadah biaya overhead bulanan tenant untuk pool baglog.
+
+    Periode dibuat otomatis saat item pertama disimpan. Status ``final``
+    dikunci saat tutup bulan dan tidak dapat dibuka kembali atau dihapus.
+    """
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draf"
+        FINAL = "final", "Final"
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant",
+        on_delete=models.CASCADE,
+        related_name="production_overhead_periods",
+    )
+    period = models.DateField(help_text="Selalu tanggal 1 bulan terkait.")
+    status = models.CharField(
+        max_length=12, choices=Status.choices, default=Status.DRAFT
+    )
+    baglog_count = models.PositiveIntegerField(default=0)
+    total_cost = models.DecimalField(max_digits=19, decimal_places=4, default=0)
+    rate_per_baglog = models.DecimalField(max_digits=27, decimal_places=8, default=0)
+    provisional_rate_per_baglog = models.DecimalField(
+        max_digits=27, decimal_places=8, default=0
+    )
+    provisional_total = models.DecimalField(
+        max_digits=19, decimal_places=4, default=0
+    )
+    true_up_total = models.DecimalField(max_digits=19, decimal_places=4, default=0)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="production_overhead_periods_created",
+    )
+    finalized_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="production_overhead_periods_finalized",
+    )
+    finalized_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-period"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "period"],
+                name="uniq_tenant_overhead_period",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "status", "period"],
+                name="prod_oh_period_tenant_status",
+            )
+        ]
+
+    def __str__(self):
+        return f"Overhead {self.period:%m/%Y} — {self.get_status_display()}"
+
+    def save(self, *args, **kwargs):
+        if self.period and self.period.day != 1:
+            self.period = self.period.replace(day=1)
+        if self.pk:
+            previous = (
+                ProductionOverheadPeriod.objects.filter(pk=self.pk)
+                .values_list("status", flat=True)
+                .first()
+            )
+            if previous == self.Status.FINAL and self.status != self.Status.FINAL:
+                raise ValueError(
+                    "Periode overhead yang sudah final tidak dapat dibuka kembali."
+                )
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        status = self.status
+        if self.pk:
+            status = (
+                ProductionOverheadPeriod.objects.filter(pk=self.pk)
+                .values_list("status", flat=True)
+                .first()
+                or status
+            )
+        if status == self.Status.FINAL:
+            raise ValueError("Periode overhead yang sudah final tidak dapat dihapus.")
+        return super().delete(*args, **kwargs)
+
+
+class ProductionOverheadItem(models.Model):
+    """Satu baris biaya overhead produksi pada bulan tertentu."""
+
+    class Category(models.TextChoices):
+        RENT = "rent", "Sewa"
+        UTILITIES = "utilities", "Listrik, air & internet"
+        DEPRECIATION = "depreciation", "Penyusutan"
+        LABOR = "labor", "Tenaga kerja produksi"
+        ADMIN = "admin", "Administrasi"
+        OTHER = "other", "Lain-lain"
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant",
+        on_delete=models.CASCADE,
+        related_name="production_overhead_items",
+    )
+    period = models.ForeignKey(
+        ProductionOverheadPeriod, on_delete=models.CASCADE, related_name="items"
+    )
+    category = models.CharField(max_length=20, choices=Category.choices)
+    description = models.CharField(max_length=180)
+    amount = models.DecimalField(
+        max_digits=19,
+        decimal_places=4,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="production_overhead_items_created",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["category", "id"]
+        indexes = [
+            models.Index(
+                fields=["tenant", "period"], name="prod_oh_item_tenant_period"
+            )
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0),
+                name="overhead_item_amount_positive",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.get_category_display()} — {self.amount}"
+
+    def save(self, *args, **kwargs):
+        if self.period.tenant_id != self.tenant_id:
+            raise ValueError("Periode overhead harus berasal dari tenant yang sama.")
+        if self.period.status == ProductionOverheadPeriod.Status.FINAL:
+            raise ValueError("Overhead pada periode final tidak dapat diubah.")
+        if self.pk:
+            previous = ProductionOverheadItem.objects.select_related("period").get(
+                pk=self.pk
+            )
+            if previous.period.status == ProductionOverheadPeriod.Status.FINAL:
+                raise ValueError("Overhead pada periode final tidak dapat diubah.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.period.status == ProductionOverheadPeriod.Status.FINAL:
+            raise ValueError("Overhead pada periode final tidak dapat dihapus.")
+        return super().delete(*args, **kwargs)
+
+
+class ProductionOverheadAllocation(models.Model):
+    """Snapshot alokasi pool overhead ke satu catatan Logging."""
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant",
+        on_delete=models.CASCADE,
+        related_name="production_overhead_allocations",
+    )
+    period = models.ForeignKey(
+        ProductionOverheadPeriod, on_delete=models.PROTECT, related_name="allocations"
+    )
+    logging = models.OneToOneField(
+        BaglogLogging,
+        on_delete=models.PROTECT,
+        related_name="overhead_allocation",
+    )
+    baglog_count = models.PositiveIntegerField()
+    rate_per_baglog = models.DecimalField(max_digits=27, decimal_places=8)
+    amount = models.DecimalField(max_digits=19, decimal_places=4)
+    provisional_rate_per_baglog = models.DecimalField(
+        max_digits=27, decimal_places=8, default=0
+    )
+    provisional_amount = models.DecimalField(
+        max_digits=19, decimal_places=4, default=0
+    )
+    true_up_amount = models.DecimalField(max_digits=19, decimal_places=4, default=0)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="production_overhead_allocations_created",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["logging__process_date", "logging_id"]
+        indexes = [
+            models.Index(
+                fields=["tenant", "period"], name="prod_oh_alloc_tenant_period"
+            )
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(baglog_count__gt=0),
+                name="overhead_allocation_baglogs_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(rate_per_baglog__gte=0),
+                name="overhead_allocation_rate_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(amount__gte=0),
+                name="overhead_allocation_amount_nonnegative",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Alokasi {self.logging} — {self.amount}"
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            raise ValueError("Alokasi overhead yang sudah disimpan tidak dapat diedit.")
+        if (
+            self.tenant_id != self.period.tenant_id
+            or self.tenant_id != self.logging.tenant_id
+        ):
+            raise ValueError("Periode dan Logging harus berasal dari tenant yang sama.")
+        if self.period.status != ProductionOverheadPeriod.Status.FINAL:
+            raise ValueError("Alokasi hanya boleh dibuat untuk periode final.")
+        if self.logging.process_date.replace(day=1) != self.period.period:
+            raise ValueError("Logging harus berada pada bulan periode overhead.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Alokasi overhead tidak dapat dihapus.")
+
+
 class BibitProduct(models.Model):
     """Katalog bibit per varietas dan filial; stok tetap tersimpan di Material."""
 

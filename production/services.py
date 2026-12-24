@@ -28,6 +28,7 @@ from .models import (
     MixingRecipe,
     MixingRecipeLine,
     MixingRecipeVersion,
+    ProductionOverheadPeriod,
     SterilizationInput,
     SterilizationRun,
     SterilizationRunMaterial,
@@ -503,6 +504,16 @@ def create_baglog_logging(
 ):
     """Catat Logging satu batch Mixing dan konsumsi bahan pendukungnya."""
     _lock_tenant(tenant)
+    month_start = process_date.replace(day=1)
+    if ProductionOverheadPeriod.objects.filter(
+        tenant=tenant,
+        period=month_start,
+        status=ProductionOverheadPeriod.Status.FINAL,
+    ).exists():
+        raise ValueError(
+            f"Overhead bulan {process_date:%m/%Y} sudah ditutup; Logging baru "
+            "tidak dapat dicatat pada bulan tersebut."
+        )
     batch = (
         MixingBatch.objects.select_for_update(of=("self",))
         .filter(pk=mixing_batch_id, tenant=tenant)

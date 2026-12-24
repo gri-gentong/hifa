@@ -13,6 +13,8 @@ NAV_ROUTE_MAP = {
     "dashboard": "dashboard",
     "stock-material": "material-list",
     "production-baglog": "production-dashboard",
+    "production-overhead": "production-overhead",
+    "hpp-report": "hpp-report",
     "production-bibit": "production-bibit",
     "finance": "finance-dashboard",
     "audit-trail": "audit-trail",
@@ -24,6 +26,7 @@ NAV_ACTIVE_PREFIXES = {
     "stock-material": ("material-", "supplier-"),
     "production-bibit": ("production-bibit",),
     "production-baglog": ("production-",),
+    "hpp-report": ("hpp-report",),
     "finance": ("finance-",),
     "audit-trail": ("audit-trail",),
 }
@@ -196,6 +199,15 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
             ),
         )
 
+    def child_by_code(parent_code, child_code):
+        parent = feature_by_code.get(parent_code)
+        if not parent:
+            return None
+        for child in parent.get("children", []):
+            if child["feature"].code == child_code:
+                return child
+        return None
+
     for item in nav_features:
         feature = item.get("feature")
         if feature is None or not item.get("url_name"):
@@ -215,6 +227,20 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
                     ),
                 ),
             )
+            if feature.code == "production-baglog":
+                overhead_child = child_by_code(feature.code, "production-overhead")
+                if overhead_child and overhead_child.get("url_name"):
+                    add(
+                        "produksi",
+                        _nav_item(
+                            "Overhead Produksi",
+                            overhead_child["url_name"],
+                            "coins",
+                            active=url_name
+                            in {"production-overhead", "production-overhead-close"},
+                            description="Biaya overhead bulanan dan alokasi ke Logging.",
+                        ),
+                    )
         elif feature.code in ("sales", "mushroom-sales"):
             add(
                 "penjualan",
@@ -253,6 +279,18 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
                     "finance-report-ledger",
                 },
                 description="Neraca saldo, laba rugi, neraca, dan buku besar.",
+            ),
+        )
+    hpp_child = child_by_code("production-baglog", "hpp-report")
+    if hpp_child and hpp_child.get("url_name"):
+        add(
+            "laporan",
+            _nav_item(
+                "Laporan HPP",
+                hpp_child["url_name"],
+                "file-spreadsheet",
+                active=url_name in {"hpp-report", "hpp-report-pdf", "hpp-report-excel"},
+                description="HPP per lot baglog dan rekap 12 bulan.",
             ),
         )
 

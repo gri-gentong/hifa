@@ -1,6 +1,6 @@
 # Status Proyek — Hifa
 
-Diperbarui: 2026-12-23.
+Diperbarui: 2026-12-24.
 
 ## Tahap saat ini
 
@@ -10,6 +10,7 @@ Diperbarui: 2026-12-23.
 **Tambahan — Impor dan ekspor Excel persediaan bahan (selesai).**
 **Tambahan — UI Produksi Baglog: Mixing, Logging, Sterilisasi, Inokulasi (selesai).**
 **Tambahan — Modul Produksi Bibit dan Pengaturan Usaha (selesai).**
+**Tambahan — Overhead Produksi dan Laporan HPP (selesai).**
 
 Fondasi Tahap 0 tetap tersedia:
 
@@ -405,6 +406,36 @@ Implementasi **Hifa Ledger Process ERP** selesai pada cabang `feat/process-erp`:
 - Template platform, auth, dan produksi dibersihkan dari warna hardcoded dan
   memakai `status_badge.html`/token tema.
 
+
+Implementasi **Overhead Produksi dan Laporan HPP** selesai:
+
+- Model `ProductionOverheadPeriod`, `ProductionOverheadItem`, dan
+  `ProductionOverheadAllocation` (`production/0004`) dengan periode bulanan per
+  tenant, kategori biaya (sewa, utilitas, penyusutan, tenaga kerja produksi,
+  administrasi, lain-lain), status draf/final, serta constraint unik item dan
+  alokasi per periode.
+- Layanan `production/overhead.py`: tambah/ubah/hapus item draf, ringkasan dan
+  total kategori, pratinjau tutup bulan, penutupan periode oleh owner dengan
+  alokasi proporsional jumlah baglog Logging (pembulatan kumulatif; sisa pada
+  Logging terakhir), dan guard penolakan Logging baru pada bulan yang sudah
+  final.
+- Halaman `/produksi/overhead/` dengan feature flag `production-overhead`,
+  izin baca owner/admin/manager, tulis owner/admin/manager, tutup bulan khusus
+  owner, modal item, ringkasan SignalStrip, pratinjau alokasi, dan badge status
+  periode memakai `status_badge.html`.
+- Laporan HPP `/laporan/hpp/` (`hpp-report`) dengan feature flag `hpp-report`,
+  izin owner/admin/manager, snapshot komponen biaya lot Inokulasi (sumber,
+  bibit, bahan pendukung, overhead, total HPP, HPP/baglog, memo reject) tanpa
+  `shared_material_cost`/`machine_overhead`, overhead final atau provisional
+  dari tarif final terakhir, serta rekap 12 bulan berbobot baglog baik.
+- Ekspor PDF (`/laporan/hpp/pdf/`, WeasyPrint A4 landscape) dan Excel
+  (`/laporan/hpp/excel/`, lembar `HPP Lot` dan `Rekap Bulanan`, sanitasi teks
+  formula), tab aksesibel HPP per lot/Rekap 12 bulan, filter bulan, navigasi
+  bulan lalu/berikutnya, dan gaya cetak.
+- Navigasi sidebar, context processor, tab modul produksi/pelaporan, dan tes
+  domain/view untuk perhitungan, provisional/final, isolasi tenant, peran,
+  feature flag, serta ekspor. `STATIC_VERSION` dinaikkan ke `0.1.26`.
+
 ## Tahap berikutnya
 
 Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
@@ -412,11 +443,12 @@ Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
 1. ~~Modul identitas & tenant melalui UI~~ (selesai).
 2. ~~Theme engine UI~~ (selesai — rincian di `docs/TEMA-UI.md`).
 3. ~~Modul inventori & keuangan inti~~ (selesai).
-4. ~~UI Produksi Baglog (Mixing, Logging, Sterilisasi, Inokulasi)~~ (selesai); lanjut overhead/HPP produksi, penjualan, portal, platform admin lanjutan.
-5. Modul `reporting`: laporan HPP, rekap produksi/panen/penjualan, ekspor PDF/Excel.
-6. Modul `hr`: pekerja, absensi BYOD, koreksi, kasbon, payroll (PPh 21/BPJS opsional).
-7. Modul `iot`: perangkat kumbung, ingest sensor, alert, jadwal penyiraman + override.
-8. Backend/API per modul di `/api/v1/`.
+4. ~~UI Produksi Baglog (Mixing, Logging, Sterilisasi, Inokulasi)~~ (selesai).
+5. ~~Overhead Produksi dan Laporan HPP~~ (selesai); lanjut penjualan, portal, platform admin lanjutan.
+6. Modul `reporting`: rekap produksi/panen/penjualan dan laporan lanjutan, ekspor PDF/Excel.
+7. Modul `hr`: pekerja, absensi BYOD, koreksi, kasbon, payroll (PPh 21/BPJS opsional).
+8. Modul `iot`: perangkat kumbung, ingest sensor, alert, jadwal penyiraman + override.
+9. Backend/API per modul di `/api/v1/`.
 
 ## Backlog lanjutan Theme engine
 
