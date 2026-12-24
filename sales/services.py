@@ -1,4 +1,4 @@
-"""Layanan domain Penjualan: pelanggan, produk, harga jual, stok, dan metrik."""
+"""Layanan domain Penjualan: pelanggan, produk, harga jual, stok, pesanan, dan metrik."""
 
 import re
 from datetime import date, datetime, timedelta
@@ -17,9 +17,11 @@ from .models import (
     SalesInvoice,
     SalesInvoiceLine,
     SalesOrder,
+    SalesOrderLine,
     SalesPayment,
     SalesPrice,
     SalesProduct,
+    SalesReservation,
     SalesReservationMovement,
 )
 from .products import require_supported_adapter
@@ -200,6 +202,13 @@ def _require_tenant_id(tenant):
     if not tenant_id:
         raise ValueError("Tenant wajib diisi.")
     return tenant_id
+
+
+def _require_tenant_row(queryset, pk, tenant_id, label):
+    row = queryset.filter(pk=pk, tenant_id=tenant_id).first()
+    if row is None:
+        raise ValueError(f"{label} tidak ditemukan pada tenant ini.")
+    return row
 
 
 def _resolve_sales_price_row(*, tenant, customer, product, on_date):
@@ -579,3 +588,285 @@ def sales_metrics(tenant, *, month_start=None):
         "month_revenue": month_revenue,
         "invoice_count": len(month_invoice_totals),
     }
+
+
+def _lock_sales_order(order_id, tenant_id):
+    order_pk = _as_pk(order_id, "Pesanan")
+    if order_pk is None:
+        raise ValueError("Pesanan wajib diisi.")
+    order = (
+        SalesOrder.objects.select_for_update(of=("self",))
+        .filter(pk=order_pk, tenant_id=tenant_id)
+        .first()
+    )
+    if order is None:
+        raise ValueError("Pesanan tidak ditemukan pada tenant ini.")
+    return order
+
+
+def create_sales_order(*, tenant, customer_id, user, order_date, note="", lines):
+    """Buat pesanan submitted dengan snapshot pelanggan, produk, dan harga."""
+    tenant_id = _require_tenant_id(tenant)
+    customer_pk = _as_pk(customer_id, "Pelanggan")
+    if customer_pk is None:
+        raise ValueError("Pelanggan wajib diisi.")
+    order_date = _as_date(order_date, "Tanggal pesanan")
+    if order_date > timezone.localdate():
+        raise ValueError("Tanggal pesanan tidak boleh melebihi hari ini.")
+    note = (note or "").strip()
+    if len(note) > 500:
+        raise ValueError("Catatan pesanan maksimal 500 karakter.")
+
+    if lines is None:
+        raw_lines = []
+    else:
+        raw_lines = list(lines)
+    if not raw_lines:
+        raise ValueError("Pesanan wajib memiliki minimal satu baris.")
+
+    prepared_lines = []
+    seen_products = set()
+    for raw in raw_lines:
+        if not isinstance(raw, dict):
+            raise ValueError("Baris pesanan tidak valid.")
+        product_pk = _as_pk(raw.get("product_id"), "Produk penjualan")
+        if product_pk is None:
+            raise ValueError("Produk penjualan wajib diisi.")
+        if product_pk in seen_products:
+            raise ValueError("Produk duplikat tidak boleh ada dalam satu pesanan.")
+        seen_products.add(product_pk)
+        quantity = _decimal(raw.get("quantity"), 4, "Jumlah")
+        prepared_lines.append((product_pk, quantity))
+
+    with transaction.atomic():
+        tenant_id = _lock_tenant(tenant)
+        customer = _require_tenant_row(
+            Customer.objects.all(),
+            customer_pk,
+            tenant_id,
+            "Pelanggan",
+        )
+        if not customer.is_active:
+            raise ValueError("Pelanggan tidak aktif.")
+
+        validated_lines = []
+        for product_pk, quantity in prepared_lines:
+            product = _require_tenant_row(
+                SalesProduct.objects.select_related(
+                    "variety",
+                    "bibit_product",
+                    "material",
+                ),
+                product_pk,
+                tenant_id,
+                "Produk penjualan",
+            )
+            adapter = require_supported_adapter(product)
+            if not product.is_active:
+                raise ValueError("Produk penjualan tidak aktif.")
+            if not adapter.is_source_active(product):
+                raise ValueError("Sumber produk penjualan tidak aktif.")
+            quantity = adapter.validate_quantity(product, quantity)
+            unit_price = current_sales_price(
+                tenant=tenant,
+                customer=customer,
+                product=product,
+                on_date=order_date,
+            )
+            validated_lines.append((product, quantity, unit_price))
+
+        order = SalesOrder(
+            tenant_id=tenant_id,
+            customer=customer,
+            order_date=order_date,
+            note=note,
+            created_by=user,
+        )
+        order.save()
+        for product, quantity, unit_price in validated_lines:
+            SalesOrderLine.objects.create(
+                order=order,
+                product=product,
+                product_type=product.product_type,
+                product_name=product.name,
+                unit_label=product.unit_label,
+                quantity=quantity,
+                unit_price=unit_price,
+            )
+        return order
+
+
+def order_line_progress(line):
+    """Hitung progres pemenuhan dan reservasi satu baris pesanan."""
+    ordered = Decimal(line.quantity)
+    fulfilled = sum(
+        (
+            Decimal(value)
+            for value in line.invoice_lines.values_list("quantity", flat=True)
+        ),
+        ZERO,
+    )
+    reserved = sum(
+        (
+            Decimal(value)
+            for value in SalesReservationMovement.objects.filter(
+                reservation__order_line_id=line.pk
+            ).values_list("quantity_delta", flat=True)
+        ),
+        ZERO,
+    )
+    shortage = ordered - fulfilled - reserved
+    if shortage < ZERO:
+        shortage = ZERO
+    return {
+        "ordered": ordered,
+        "fulfilled": fulfilled,
+        "reserved": reserved,
+        "shortage": shortage,
+    }
+
+
+def _reserve_available(order, *, user=None, on_date=None):
+    """Cadangkan stok FIFO yang tersedia untuk sisa kebutuhan seluruh baris."""
+    tenant = order.tenant
+    lines = (
+        order.lines.select_related(
+            "product__variety",
+            "product__bibit_product",
+            "product__material",
+        )
+        .order_by("id")
+    )
+    for line in lines:
+        progress = order_line_progress(line)
+        remaining = progress["ordered"] - progress["fulfilled"] - progress["reserved"]
+        if remaining <= ZERO:
+            continue
+        product = line.product
+        adapter = require_supported_adapter(product)
+        rows = stock_rows(tenant=tenant, product=product, on_date=on_date)
+        for row in rows:
+            if remaining <= ZERO:
+                break
+            take = min(remaining, row.available)
+            if take <= ZERO:
+                continue
+            adapter.make_reservation(
+                tenant=tenant,
+                product=product,
+                order_line=line,
+                quantity=take,
+                stock_row=row,
+                user=user,
+            )
+            remaining -= take
+    return order
+
+
+def confirm_sales_order(*, tenant, order_id, user, on_date=None):
+    """Konfirmasi pesanan submitted dan cadangkan stok FIFO yang tersedia."""
+    with transaction.atomic():
+        tenant_id = _lock_tenant(tenant)
+        order = _lock_sales_order(order_id, tenant_id)
+        if order.status != SalesOrder.Status.SUBMITTED:
+            raise ValueError(
+                "Hanya pesanan berstatus diajukan (submitted) yang dapat dikonfirmasi."
+            )
+        _reserve_available(order, user=user, on_date=on_date)
+        order.status = SalesOrder.Status.APPROVED
+        order.confirmed_by = user
+        order.confirmed_at = timezone.now()
+        order.save(
+            update_fields=["status", "confirmed_by", "confirmed_at", "updated_at"]
+        )
+        return order
+
+
+def reserve_new_sales_stock(*, tenant, order_id, user, on_date=None):
+    """Cadangkan stok baru untuk pesanan approved/partial tanpa ubah status."""
+    with transaction.atomic():
+        tenant_id = _lock_tenant(tenant)
+        order = _lock_sales_order(order_id, tenant_id)
+        if order.status not in (
+            SalesOrder.Status.APPROVED,
+            SalesOrder.Status.PARTIAL,
+        ):
+            raise ValueError(
+                "Hanya pesanan berstatus disetujui (approved) atau dipenuhi "
+                "sebagian (partial) yang dapat dicadangkan."
+            )
+        _reserve_available(order, user=user, on_date=on_date)
+        return order
+
+
+def reject_or_cancel_sales_order(*, tenant, order_id, user, cancel=False):
+    """Tolak pesanan submitted atau batalkan pesanan approved/partial."""
+    with transaction.atomic():
+        tenant_id = _lock_tenant(tenant)
+        order = _lock_sales_order(order_id, tenant_id)
+        if cancel:
+            if order.status not in (
+                SalesOrder.Status.APPROVED,
+                SalesOrder.Status.PARTIAL,
+            ):
+                raise ValueError(
+                    "Hanya pesanan berstatus disetujui (approved) atau dipenuhi "
+                    "sebagian (partial) yang dapat dibatalkan."
+                )
+            reservations = (
+                SalesReservation.objects.filter(order_line__order_id=order.pk)
+                .select_related("order_line__order")
+                .order_by("created_at", "id")
+            )
+            for reservation in reservations:
+                balance = sum(
+                    (
+                        Decimal(value)
+                        for value in reservation.movements.values_list(
+                            "quantity_delta", flat=True
+                        )
+                    ),
+                    ZERO,
+                )
+                if balance <= ZERO:
+                    continue
+                SalesReservationMovement.objects.create(
+                    reservation=reservation,
+                    quantity_delta=-balance,
+                    note=f"Pembatalan pesanan {order.order_number}",
+                    created_by=user,
+                )
+            order.status = SalesOrder.Status.CANCELLED
+        else:
+            if order.status != SalesOrder.Status.SUBMITTED:
+                raise ValueError(
+                    "Hanya pesanan berstatus diajukan (submitted) yang dapat ditolak."
+                )
+            order.status = SalesOrder.Status.REJECTED
+        order.save(update_fields=["status", "updated_at"])
+        return order
+
+
+def order_queryset(tenant, *, status="", customer_id=None, search=""):
+    """Queryset pesanan tenant untuk daftar/view dengan filter standar."""
+    tenant_id = getattr(tenant, "pk", None)
+    if not tenant_id:
+        return SalesOrder.objects.none()
+    queryset = (
+        SalesOrder.objects.filter(tenant_id=tenant_id)
+        .select_related("customer", "created_by")
+        .prefetch_related("lines")
+    )
+    status_value = (status or "").strip()
+    if status_value:
+        queryset = queryset.filter(status=status_value)
+    if customer_id not in (None, ""):
+        queryset = queryset.filter(
+            customer_id=_as_pk(customer_id, "Pelanggan")
+        )
+    term = (search or "").strip()
+    if term:
+        queryset = queryset.filter(
+            Q(order_number__icontains=term) | Q(customer_name__icontains=term)
+        )
+    return queryset.order_by("-order_date", "-id")
