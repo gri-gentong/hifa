@@ -24,9 +24,16 @@ from .models import (
     SalesReservation,
     SalesReservationMovement,
 )
-from .products import require_supported_adapter
+from .products import StockRow, require_supported_adapter
 
 ZERO = Decimal("0")
+MONEY = Decimal("0.01")
+
+PAYMENT_STATUS_META = {
+    "unpaid": ("Belum dibayar", "warning", "clock"),
+    "partial": ("Dibayar sebagian", "info", "clock"),
+    "paid": ("Lunas", "success", "check"),
+}
 
 _PHONE_PATTERN = re.compile(r"^[0-9+\-\s().]+$")
 
@@ -870,3 +877,427 @@ def order_queryset(tenant, *, status="", customer_id=None, search=""):
             Q(order_number__icontains=term) | Q(customer_name__icontains=term)
         )
     return queryset.order_by("-order_date", "-id")
+
+
+def fulfill_sales_order(
+    *,
+    tenant,
+    order_id,
+    user,
+    quantities,
+    invoice_date=None,
+):
+    """Penuhi pesanan approved/partial dengan tagihan, reservasi, dan jurnal."""
+    if not isinstance(quantities, dict):
+        raise ValueError("Daftar jumlah pemenuhan tidak valid.")
+    if invoice_date is None:
+        invoice_date = timezone.localdate()
+    else:
+        invoice_date = _as_date(invoice_date, "Tanggal tagihan")
+
+    with transaction.atomic():
+        tenant_id = _lock_tenant(tenant)
+        order = _lock_sales_order(order_id, tenant_id)
+        if order.status not in (
+            SalesOrder.Status.APPROVED,
+            SalesOrder.Status.PARTIAL,
+        ):
+            raise ValueError(
+                "Hanya pesanan berstatus disetujui (approved) atau dipenuhi "
+                "sebagian (partial) yang dapat dipenuhi."
+            )
+        if invoice_date < order.order_date:
+            raise ValueError(
+                "Tanggal tagihan tidak boleh mendahului tanggal pesanan."
+            )
+        if invoice_date > timezone.localdate():
+            raise ValueError("Tanggal tagihan tidak boleh melebihi hari ini.")
+
+        lines = list(
+            order.lines.select_related(
+                "product__variety",
+                "product__bibit_product",
+                "product__material",
+            ).order_by("id")
+        )
+        lines_by_id = {line.pk: line for line in lines}
+        requested = {}
+        for raw_line_id, raw_quantity in quantities.items():
+            line_pk = _as_pk(raw_line_id, "Baris pesanan")
+            if line_pk is None:
+                raise ValueError("Baris pesanan tidak valid.")
+            if line_pk in requested:
+                raise ValueError("Baris pesanan duplikat dalam jumlah pemenuhan.")
+            if line_pk not in lines_by_id:
+                raise ValueError(
+                    "Baris pesanan tidak ditemukan pada pesanan ini."
+                )
+            quantity = _decimal(raw_quantity, 4, "Jumlah")
+            if quantity < ZERO:
+                raise ValueError("Jumlah pemenuhan tidak boleh negatif.")
+            line = lines_by_id[line_pk]
+            if quantity > ZERO:
+                adapter = require_supported_adapter(line.product)
+                quantity = adapter.validate_quantity(line.product, quantity)
+            requested[line_pk] = quantity
+
+        planned = []
+        for line in lines:
+            quantity = requested.get(line.pk, ZERO)
+            if quantity <= ZERO:
+                continue
+            progress = order_line_progress(line)
+            remaining = progress["ordered"] - progress["fulfilled"]
+            if quantity > remaining:
+                raise ValueError("Jumlah pemenuhan melebihi sisa pesanan.")
+            if quantity > progress["reserved"]:
+                raise ValueError("Jumlah pemenuhan melebihi reservasi aktif.")
+            adapter = require_supported_adapter(line.product)
+            reservations = list(
+                line.reservations.select_related(
+                    "allocation__run", "material"
+                )
+                .prefetch_related("movements")
+                .order_by("created_at", "id")
+            )
+            need = quantity
+            for reservation in reservations:
+                if need <= ZERO:
+                    break
+                balance = sum(
+                    (
+                        Decimal(movement.quantity_delta)
+                        for movement in reservation.movements.all()
+                    ),
+                    ZERO,
+                )
+                if balance <= ZERO:
+                    continue
+                take = min(need, balance)
+                if reservation.allocation_id:
+                    process_date = reservation.allocation.run.process_date
+                    if invoice_date < process_date:
+                        raise ValueError(
+                            "Tanggal tagihan tidak boleh mendahului tanggal "
+                            "proses inokulasi."
+                        )
+                source = (
+                    reservation.allocation
+                    if reservation.allocation_id
+                    else reservation.material
+                )
+                stock_row = StockRow(source=source, available=balance)
+                snapshot = adapter.cost_snapshot(
+                    stock_row=stock_row, quantity=take
+                )
+                line_total = (line.unit_price * take).quantize(
+                    MONEY, rounding=ROUND_HALF_UP
+                )
+                planned.append(
+                    {
+                        "line": line,
+                        "adapter": adapter,
+                        "reservation": reservation,
+                        "quantity": take,
+                        "line_total": line_total,
+                        "snapshot": snapshot,
+                    }
+                )
+                need -= take
+            if need > ZERO:
+                raise ValueError(
+                    "Reservasi aktif tidak mencukupi jumlah pemenuhan."
+                )
+
+        total = sum((item["line_total"] for item in planned), ZERO)
+        if total <= ZERO:
+            raise ValueError("Total tagihan harus lebih besar dari nol.")
+
+        invoice = SalesInvoice(
+            tenant_id=tenant_id,
+            order=order,
+            customer=order.customer,
+            invoice_date=invoice_date,
+            total=total,
+            created_by=user,
+        )
+        invoice.save()
+
+        created_lines = []
+        lines_by_product = {}
+        for item in planned:
+            line = item["line"]
+            reservation = item["reservation"]
+            snapshot = item["snapshot"]
+            take = item["quantity"]
+            SalesReservationMovement.objects.create(
+                reservation=reservation,
+                quantity_delta=-take,
+                note=f"Pemenuhan tagihan {invoice.invoice_number}",
+                created_by=user,
+            )
+            invoice_line = SalesInvoiceLine(
+                invoice=invoice,
+                order_line=line,
+                product=line.product,
+                product_type=line.product_type,
+                product_name=line.product_name,
+                unit_label=line.unit_label,
+                allocation=snapshot["allocation"],
+                material=snapshot["material"],
+                quantity=take,
+                unit_price=line.unit_price,
+                line_total=item["line_total"],
+                unit_cost=snapshot["unit_cost"],
+                cost_total=snapshot["cost_total"],
+                cost_status=snapshot["cost_status"],
+                cost_finalized_at=snapshot["cost_finalized_at"],
+            )
+            invoice_line.save()
+            created_lines.append(invoice_line)
+            key = line.product_id
+            if key not in lines_by_product:
+                lines_by_product[key] = (line.product, item["adapter"], [])
+            lines_by_product[key][2].append(invoice_line)
+
+        for product, adapter, product_lines in lines_by_product.values():
+            adapter.after_fulfill(
+                tenant=tenant,
+                product=product,
+                invoice_lines=product_lines,
+                user=user,
+            )
+
+        revenue_by_type = {}
+        cogs_by_type = {}
+        for invoice_line in created_lines:
+            product_type = invoice_line.product_type
+            revenue_by_type[product_type] = (
+                revenue_by_type.get(product_type, ZERO)
+                + invoice_line.line_total
+            )
+            cogs_by_type[product_type] = (
+                cogs_by_type.get(product_type, ZERO)
+                + invoice_line.cost_total
+            )
+        revenue_by_type = {
+            key: value.quantize(MONEY, rounding=ROUND_HALF_UP)
+            for key, value in revenue_by_type.items()
+        }
+        cogs_by_type = {
+            key: value.quantize(MONEY, rounding=ROUND_HALF_UP)
+            for key, value in cogs_by_type.items()
+        }
+
+        from finance.posting import post_sales_invoice
+
+        post_sales_invoice(
+            tenant=tenant,
+            invoice_id=invoice.pk,
+            invoice_number=invoice.invoice_number,
+            invoice_date=invoice.invoice_date,
+            total=invoice.total,
+            revenue_by_type=revenue_by_type,
+            cogs_by_type=cogs_by_type,
+            customer_id=order.customer_id,
+            customer_name=order.customer_name,
+            user=user,
+        )
+
+        all_fulfilled = all(
+            order_line_progress(line)["fulfilled"] >= Decimal(line.quantity)
+            for line in lines
+        )
+        order.status = (
+            SalesOrder.Status.FULFILLED
+            if all_fulfilled
+            else SalesOrder.Status.PARTIAL
+        )
+        order.save(update_fields=["status", "updated_at"])
+        return invoice
+
+
+def _lock_sales_invoice(invoice_id, tenant_id):
+    invoice_pk = _as_pk(invoice_id, "Tagihan")
+    if invoice_pk is None:
+        raise ValueError("Tagihan wajib diisi.")
+    invoice = (
+        SalesInvoice.objects.select_for_update(of=("self",))
+        .filter(pk=invoice_pk, tenant_id=tenant_id)
+        .first()
+    )
+    if invoice is None:
+        raise ValueError("Tagihan tidak ditemukan pada tenant ini.")
+    return invoice
+
+
+def _invoice_paid_total(invoice):
+    return sum(
+        (Decimal(payment.amount) for payment in invoice.payments.all()),
+        ZERO,
+    )
+
+
+def invoice_balance(invoice):
+    """Sisa piutang tagihan: total dikurangi seluruh pembayaran."""
+    return Decimal(invoice.total) - _invoice_paid_total(invoice)
+
+
+def _invoice_payment_code(invoice):
+    paid = _invoice_paid_total(invoice)
+    total = Decimal(invoice.total)
+    if paid <= ZERO:
+        return "unpaid"
+    if paid >= total:
+        return "paid"
+    return "partial"
+
+
+def invoice_payment_status(invoice):
+    """Status pembayaran tagihan beserta label, tone, dan ikon tampilan."""
+    code = _invoice_payment_code(invoice)
+    label, tone, icon = PAYMENT_STATUS_META[code]
+    return {"status": code, "label": label, "tone": tone, "icon": icon}
+
+
+def record_sales_payment(
+    *,
+    tenant,
+    invoice_id,
+    user,
+    payment_date=None,
+    amount,
+    reference="",
+    note="",
+):
+    """Catat pembayaran tagihan dan posting jurnalnya dalam satu transaksi."""
+    if payment_date is None:
+        payment_date = timezone.localdate()
+    else:
+        payment_date = _as_date(payment_date, "Tanggal pembayaran")
+    amount_value = _decimal(amount, 2, "Jumlah pembayaran")
+    reference = (reference or "").strip()
+    note = (note or "").strip()
+    if len(reference) > 100:
+        raise ValueError("Referensi pembayaran maksimal 100 karakter.")
+    if len(note) > 240:
+        raise ValueError("Catatan pembayaran maksimal 240 karakter.")
+
+    with transaction.atomic():
+        tenant_id = _lock_tenant(tenant)
+        invoice = _lock_sales_invoice(invoice_id, tenant_id)
+        if payment_date < invoice.invoice_date:
+            raise ValueError(
+                "Tanggal pembayaran tidak boleh mendahului tanggal tagihan."
+            )
+        if payment_date > timezone.localdate():
+            raise ValueError(
+                "Tanggal pembayaran tidak boleh melebihi hari ini."
+            )
+        if amount_value <= ZERO:
+            raise ValueError("Jumlah pembayaran harus lebih dari 0.")
+        if amount_value > invoice_balance(invoice):
+            raise ValueError("Nominal pembayaran melebihi sisa tagihan.")
+
+        payment = SalesPayment(
+            invoice=invoice,
+            payment_date=payment_date,
+            amount=amount_value,
+            reference=reference,
+            note=note,
+            created_by=user,
+        )
+        payment.save()
+
+        from finance.posting import post_sales_payment
+
+        post_sales_payment(
+            tenant=tenant,
+            payment_id=payment.pk,
+            invoice_number=invoice.invoice_number,
+            payment_date=payment.payment_date,
+            amount=payment.amount,
+            customer_id=invoice.customer_id,
+            customer_name=invoice.customer_name,
+            user=user,
+        )
+        return payment
+
+
+def invoice_queryset(
+    tenant,
+    *,
+    payment_status="",
+    status="",
+    cost_status="",
+    customer_id=None,
+    search="",
+):
+    """Queryset tagihan tenant dengan filter pembayaran, biaya, pelanggan, cari."""
+    tenant_id = getattr(tenant, "pk", None)
+    if not tenant_id:
+        return SalesInvoice.objects.none()
+    queryset = (
+        SalesInvoice.objects.filter(tenant_id=tenant_id)
+        .select_related("order", "customer")
+        .prefetch_related("payments", "lines")
+    )
+    payment_value = (payment_status or status or "").strip()
+    if payment_value:
+        if payment_value not in PAYMENT_STATUS_META:
+            return SalesInvoice.objects.none()
+        matching_ids = [
+            invoice.pk
+            for invoice in queryset
+            if _invoice_payment_code(invoice) == payment_value
+        ]
+        queryset = queryset.filter(pk__in=matching_ids)
+    cost_value = (cost_status or "").strip()
+    if cost_value == "provisional":
+        queryset = queryset.filter(
+            lines__cost_status=SalesInvoiceLine.CostStatus.PROVISIONAL
+        ).distinct()
+    elif cost_value == "final":
+        queryset = (
+            queryset.filter(lines__isnull=False)
+            .exclude(lines__cost_status=SalesInvoiceLine.CostStatus.PROVISIONAL)
+            .distinct()
+        )
+    elif cost_value:
+        return SalesInvoice.objects.none()
+    if customer_id not in (None, ""):
+        queryset = queryset.filter(
+            customer_id=_as_pk(customer_id, "Pelanggan")
+        )
+    term = (search or "").strip()
+    if term:
+        queryset = queryset.filter(
+            Q(invoice_number__icontains=term)
+            | Q(customer_name__icontains=term)
+            | Q(order__order_number__icontains=term)
+        )
+    return queryset.order_by("-invoice_date", "-id")
+
+
+def receivable_queryset(
+    tenant,
+    *,
+    status="",
+    payment_status="",
+    customer_id=None,
+    search="",
+):
+    """Queryset tagihan tenant yang masih memiliki sisa piutang."""
+    status_value = (payment_status or status or "").strip()
+    queryset = invoice_queryset(
+        tenant,
+        payment_status=status_value,
+        customer_id=customer_id,
+        search=search,
+    )
+    receivable_ids = [
+        invoice.pk
+        for invoice in queryset
+        if invoice_balance(invoice) > ZERO
+    ]
+    return queryset.filter(pk__in=receivable_ids)
