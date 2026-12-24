@@ -17,15 +17,23 @@ from core.excel import (
     sanitize_excel_text,
     set_column_widths,
 )
-from core.periods import month_value, parse_month, shift_month
+from core.periods import month_label, month_value, parse_month, shift_month
 from tenancy.access import tenant_roles_required
 from tenancy.models import Membership
 from tenancy.services import feature_enabled
 
 from .hpp import build_report
+from .sales import build_sales_report
 
 REPORT_ROLES = (Membership.Role.OWNER, Membership.Role.ADMIN, Membership.Role.MANAGER)
+SALES_REPORT_ROLES = REPORT_ROLES
 FORBIDDEN_MESSAGE = "Fitur Laporan HPP belum aktif untuk tenant ini."
+SALES_FORBIDDEN_MESSAGE = "Fitur Laporan Penjualan belum aktif untuk tenant ini."
+SALES_REPORT_NOTE = (
+    "Late cost mengoreksi HPP tanpa mengubah snapshot awal. Tabel late cost "
+    "difilter berdasarkan periode overhead bulan terpilih, sedangkan rincian "
+    "tagihan memakai HPP snapshot awal agar total bulanan tetap rekonsiliasi."
+)
 REPORT_NOTE = (
     "HPP per lot adalah snapshot biaya saat Inokulasi selesai ditambah "
     "alokasi overhead produksi final; bila periode belum final, dipakai "
@@ -201,6 +209,55 @@ def _style_lot_row(sheet, row_number):
         sheet.cell(row_number, column).number_format = "#,##0"
     for column in range(7, 14):
         sheet.cell(row_number, column).number_format = "#,##0.0000"
+
+
+def sales_report_required(view_func):
+    """Wajib fitur Penjualan aktif dan peran pengelola tenant."""
+
+    @wraps(view_func)
+    @tenant_roles_required(*SALES_REPORT_ROLES)
+    def wrapped(request, *args, **kwargs):
+        if not feature_enabled(request.tenant, "sales"):
+            return HttpResponseForbidden(SALES_FORBIDDEN_MESSAGE)
+        return view_func(request, *args, **kwargs)
+
+    return wrapped
+
+
+def _sales_report_context(request):
+    month_start = parse_month(request.GET.get("month"))
+    report = build_sales_report(request.tenant, month_start)
+    current_month = timezone.localdate().replace(day=1)
+    return {
+        "tenant": request.tenant,
+        "page_title": "Laporan Penjualan",
+        "module": "reporting",
+        "report": report,
+        "metrics": report.metrics,
+        "by_product_type": report.by_product_type,
+        "by_product": report.by_product,
+        "by_customer": report.by_customer,
+        "invoices": report.invoices,
+        "late_costs": report.late_costs,
+        "payments": report.payments,
+        "receivables": report.receivables,
+        "month_start": report.month_start,
+        "month_label": month_label(month_start),
+        "month_value": month_value(report.month_start),
+        "current_month_value": month_value(current_month),
+        "previous_month_value": month_value(shift_month(report.month_start, -1)),
+        "next_month_value": month_value(shift_month(report.month_start, 1)),
+        "generated_at": timezone.localtime(),
+        "report_note": SALES_REPORT_NOTE,
+    }
+
+
+@sales_report_required
+@require_GET
+def sales_report(request):
+    return render(
+        request, "reporting/sales_report.html", _sales_report_context(request)
+    )
 
 
 def _write_month_sheet(sheet, context):
