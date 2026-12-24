@@ -1,65 +1,95 @@
-# Penjualan Baglog Order-to-Cash — Desain
+# Penjualan Multi-Produk Order-to-Cash — Desain (Tahap 1: Baglog)
 
 Tanggal: 24 Desember 2026
 Status: Draf untuk persetujuan
-Ruang lingkup: Hifa ERP tahap Penjualan Baglog order-to-cash (pelanggan,
-harga jual, pesanan, reservasi lot, pemenuhan sebagian, tagihan, pembayaran,
-piutang, HPP, late cost, jurnal, dan laporan) — baglog-only.
+Ruang lingkup: inti order-to-cash generik untuk produk baglog, bibit, jamur
+segar, dan bahan baku; implementasi tahap ini mengaktifkan penjualan **baglog**
+terlebih dahulu. Mencakup pelanggan, harga jual, pesanan, reservasi stok,
+pemenuhan sebagian, tagihan, pembayaran, piutang, HPP, late cost, jurnal, dan
+laporan. Tahap berikutnya (bibit, bahan baku, jamur segar) memakai inti yang
+sama tanpa merombak skema dokumen penjualan.
 
 ## 1. Latar Belakang dan Tujuan
 
 Hifa sudah memiliki produksi baglog sampai Inokulasi dengan nomor lot dan
-snapshot HPP per lot (`InoculationAllocation`), overhead produksi bulanan, dan
-laporan HPP. Modul `sales/` baru berisi placeholder, sehingga alur penjualan
-baglog belum dapat dijalankan dari pesanan pelanggan sampai penerimaan kas dan
-laporan margin.
+snapshot HPP per lot (`InoculationAllocation`), overhead produksi bulanan,
+laporan HPP, stok bahan baku berbasis `MaterialBalance`, dan stok bibit sebagai
+`Material` yang tertaut ke `BibitProduct`. Modul `sales/` baru berisi
+placeholder, sehingga alur penjualan belum dapat dijalankan dari pesanan
+pelanggan sampai penerimaan kas dan laporan margin.
 
-Tahap ini membangun alur order-to-cash baglog yang utuh:
+Selain baglog, Hifa juga menjual/memperdagangkan bibit, jamur segar (kelak
+setelah modul panen tersedia), dan kemungkinan bahan baku. Karena itu skema
+dan layanan inti penjualan dirancang generik sejak awal, dengan adapter per
+jenis produk untuk ketersediaan stok, reservasi, dan snapshot HPP.
 
-1. Master pelanggan tenant-scoped dan daftar harga jual per varietas/pelanggan
+Tahap 1 (didesain dan diimplementasikan sekarang) membangun inti generik
+tersebut dan mengaktifkan alur penjualan baglog secara utuh:
+
+1. Master pelanggan tenant-scoped dan daftar harga jual per produk/pelanggan
    yang berlaku menurut tanggal.
-2. Pesanan baglog dengan snapshot harga, konfirmasi, reservasi lot FIFO dari
-   `InoculationAllocation.good_count`, dan kekurangan stok yang dapat
-   dicadangkan ulang saat stok baru tersedia.
-3. Pemenuhan sebagian/penuh yang mengurangi stok lot dan membuat tagihan
-   beserta snapshot HPP per baris.
-4. Pembayaran sebagian/penuh, piutang, dan penjagaan kelebihan bayar.
-5. Penyesuaian HPP (late cost) saat periode overhead sumber lot menjadi final.
-6. Jurnal keuangan untuk tagihan dan pembayaran bila fitur `finance` aktif.
-7. Halaman operasional penjualan dan laporan bulanan ringkasan penjualan.
+2. Katalog `SalesProduct` generik untuk identitas produk yang dijual
+   (baglog via varietas, bibit via `BibitProduct`, bahan baku via `Material`,
+   jamur segar disiapkan untuk adapter berikutnya).
+3. Pesanan dengan snapshot harga, konfirmasi, reservasi stok FIFO, dan
+   kekurangan stok yang dapat dicadangkan ulang saat stok baru tersedia.
+4. Pemenuhan sebagian/penuh yang membuat tagihan beserta snapshot HPP per
+   baris; untuk baglog stok berasal dari lot Inokulasi.
+5. Pembayaran sebagian/penuh, piutang, dan penjagaan kelebihan bayar.
+6. Penyesuaian HPP (late cost) saat periode overhead sumber lot baglog menjadi
+   final.
+7. Jurnal keuangan multi-produk: pendapatan dan HPP dipisah per jenis produk
+   dengan mapping akun masing-masing.
+8. Halaman operasional penjualan baglog dan laporan bulanan penjualan dengan
+   rincian per jenis produk.
 
 Referensi perilaku diambil dari `miselium` dan disesuaikan dengan Hifa:
 Hifa tidak memiliki rak/kumbung, pemeriksaan kesiapan panen, atau alur
-fruiting. Stok jual berasal langsung dari lot hasil Inokulasi.
+fruiting. Untuk baglog, stok jual berasal langsung dari lot hasil Inokulasi.
 
 ## 2. Cakupan dan Non-Cakupan
 
 ### Termasuk
-- Model dan migrasi `sales`: `Customer`, `BaglogSalePrice`, `BaglogOrder`,
-  `BaglogOrderLine`, `BaglogReservation`, `BaglogReservationMovement`,
-  `BaglogInvoice`, `BaglogInvoiceLine`, `BaglogLateCost`, `BaglogPayment`.
+- Model dan migrasi `sales`:
+  `Customer`, `SalesProduct`, `SalesPrice`, `SalesOrder`, `SalesOrderLine`,
+  `SalesReservation`, `SalesReservationMovement`, `SalesInvoice`,
+  `SalesInvoiceLine`, `SalesLateCost`, `SalesPayment`.
+- Registry adapter produk `sales/products.py` (antarmuka stok, reservasi,
+  snapshot HPP, dan akun jurnal per jenis produk) dengan adapter baglog
+  lengkap; adapter bibit/bahan baku/jamur disiapkan sebagai kontrak dan
+  ditolak dengan pesan jelas sampai tahap implementasinya.
 - Layanan domain di `sales/services.py` dan `sales/costs.py`.
 - Form dan view native Django di `sales/` untuk ringkasan, pesanan, tagihan,
-  piutang, harga jual, dan pelanggan.
+  piutang, harga jual, dan pelanggan (UI tahap ini menampilkan produk baglog).
 - Halaman laporan bulanan `/laporan/penjualan/` di app `reporting`.
-- Hook penutupan overhead produksi ke pencatatan late cost.
-- Fungsi posting jurnal `post_baglog_invoice` dan `post_baglog_payment` di
-  `finance/posting.py`.
+- Hook penutupan overhead produksi ke pencatatan late cost baglog.
+- Fungsi posting jurnal `post_sales_invoice` (multi-jenis produk) dan
+  `post_sales_payment` di `finance/posting.py`.
+- Pemetaan akun baru untuk bibit dan bahan baku serta mapping per jenis produk
+  di `finance/models.py` dan `finance/services.py`.
 - Integrasi fitur `sales` dan `customer`, navigasi sidebar/tab modul,
   command palette/global search, dan audit trail untuk model `sales`.
-- Tes domain, model, form, view, izin, feature gating, isolasi tenant, jurnal,
-  laporan, audit trail, dan UI.
+- Tes domain, model, form, view, izin, feature gating, isolasi tenant, jurnal
+  multi-produk, laporan, audit trail, dan UI.
 
-### Tidak termasuk
-- Alur panen, jamur segar, fruiting, rak/kumbung, atau kesiapan panen.
+### Tidak termasuk (tahap ini)
+- Implementasi UI, adapter stok, dan reservasi penjualan **bibit**,
+  **bahan baku**, dan **jamur segar**. Skema inti dan mapping akunnya sudah
+  disiapkan, tetapi form/aksi penjualan tahap ini hanya menerima produk
+  bertipe baglog. Penjualan jenis lain diaktifkan bertahap dengan menambah
+  adapter dan tab/filter produk tanpa migrasi ulang tabel dokumen inti.
+- Modul panen, stok jamur segar, fruiting, rak/kumbung, atau kesiapan panen.
+- Alur pengurangan stok fisik bahan/bibit saat penjualan (mutasi
+  `MaterialMovement` jenis penjualan) — dirancang sebagai bagian adapter
+  material pada tahap penjualan bibit/bahan baku. Pada tahap ini hanya stok
+  baglog yang dikonsumsi melalui baris tagihan.
 - Portal pelanggan, faktur pajak, PPN, diskon bertingkat, termin pembayaran,
   atau aging piutang berbasis jatuh tempo.
 - Pengiriman/logistik, surat jalan, dan retur penjualan.
 - Ekspor PDF/Excel laporan penjualan (cukup halaman layar pada tahap ini;
   ekspor dapat ditambahkan setelah tampilan stabil).
-- Jurnal kapitalisasi produksi `WIP_BAGLOG → FINISHED_BAGLOG` dan jurnal beban
-  overhead (lihat §11).
-- Jurnal terpisah untuk late cost (lihat §11).
+- Jurnal kapitalisasi produksi `WIP_BAGLOG → FINISHED_BAGLOG`, jurnal beban
+  overhead, dan jurnal terpisah untuk late cost (lihat §11).
 - Perubahan data historis setelah pesanan, tagihan, pembayaran, atau mutasi
   reservasi dibuat; semua dokumen bisnis append-only.
 
@@ -67,23 +97,36 @@ fruiting. Stok jual berasal langsung dari lot hasil Inokulasi.
 
 - **Tenant-scoped eksplisit**: semua query memfilter `tenant=request.tenant`;
   relasi lintas tenant ditolak di model dan service.
-- **Snapshot harga**: harga satuan pesanan disalin dari `BaglogSalePrice` saat
-  pesanan dibuat; perubahan harga berikutnya tidak mengubah pesanan lama.
-- **Snapshot HPP**: HPP per baglog dan status finalitasnya disalin ke baris
+- **Inti generik, adapter per produk**: dokumen penjualan (harga, pesanan,
+  tagihan, pembayaran, jurnal) hanya mengenal `SalesProduct` dan
+  `product_type`. Perbedaan stok/HPP (lot baglog vs saldo material, FIFO vs
+  rata-rata tertimbang, late cost overhead) diisolasi di adapter produk.
+- **Snapshot produk dan harga**: nama produk, jenis, satuan, dan harga satuan
+  disalin ke baris pesanan/tagihan saat dokumen dibuat; perubahan katalog atau
+  harga berikutnya tidak mengubah dokumen lama.
+- **Snapshot HPP**: HPP per unit dan status finalitasnya disalin ke baris
   tagihan saat pemenuhan; late cost hanya menambah baris delta, tidak mengubah
   snapshot awal.
-- **Stok lot FIFO**: ketersediaan berasal dari
-  `InoculationAllocation.good_count` dikurangi kuantitas terjual dan reservasi
-  aktif; tidak ada tabel stok fisik terpisah.
 - **Append-only**: pesanan, baris pesanan, reservasi, mutasi reservasi,
   tagihan, baris tagihan, late cost, dan pembayaran tidak dapat diedit/dihapus;
   koreksi dilakukan dengan pembatalan/pelepasan reservasi atau dokumen baru.
 - **Pembulatan deterministik**: nilai penjualan (harga satuan, total baris,
   total tagihan, pembayaran) memakai 2 desimal Rupiah (`ROUND_HALF_UP`) agar
-  sama dengan presisi jurnal keuangan; HPP per baglog dan total HPP/late cost
-  tetap memakai 4 desimal dari laporan HPP.
+  sama dengan presisi jurnal keuangan; kuantitas memakai 4 desimal; HPP per
+  unit dan total HPP/late cost memakai 4 desimal dari laporan HPP.
 - **Satu alur status**: status pesanan dan status pembayaran diturunkan dari
   aksi bisnis, bukan diisi manual.
+
+### 3.1 Jenis produk
+
+`SalesProduct.ProductType`:
+
+| Kode | Label | Sumber stok/HPP (rencana) | Status tahap ini |
+|---|---|---|---|
+| `baglog` | Baglog | Lot `InoculationAllocation` per varietas, FIFO, HPP + overhead | Aktif |
+| `bibit` | Bibit | `Material` milik `BibitProduct` (saldo `MaterialBalance`, biaya rata-rata) | Skema siap, adapter/UI menyusul |
+| `mushroom` | Jamur segar | Menunggu desain panen/stok jamur segar | Skema siap, adapter/UI menyusul |
+| `material` | Bahan baku | `Material` (saldo `MaterialBalance`, biaya rata-rata) | Skema siap, adapter/UI menyusul |
 
 ## 4. Model Data (`sales`)
 
@@ -108,43 +151,83 @@ Aturan:
   Model `delete()` menolak bila sudah dipakai pesanan/harga; pelanggan belum
   terpakai boleh dihapus hanya lewat admin/test.
 
-### 4.2 `BaglogSalePrice`
-Riwayat harga jual append-only per tenant, varietas, dan pelanggan opsional.
+### 4.2 `SalesProduct`
+Identitas produk yang dapat dijual, menghubungkan dokumen penjualan generik
+dengan sumber stok/HPP di modul produksi/inventori.
 
-Field: `tenant` FK CASCADE related_name `baglog_sale_prices`; `variety` FK
-`production.Variety` PROTECT related_name `baglog_sale_prices`; `customer` FK
-`Customer` PROTECT null/blank related_name `baglog_sale_prices`; `price_per_baglog`
-Decimal(19,2) validasi > 0; `effective_from` DateField; `created_by` FK user
-SET_NULL; `created_at`.
+Field: `tenant` FK CASCADE related_name `sales_products`; `product_type`
+CharField(16) pilihan `baglog`/`bibit`/`mushroom`/`material`; `name`
+CharField(180); `unit_label` CharField(40); `variety` FK
+`production.Variety` PROTECT null/blank related_name `sales_products`;
+`bibit_product` FK `production.BibitProduct` PROTECT null/blank related_name
+`sales_products`; `material` FK `inventory.Material` PROTECT null/blank
+related_name `sales_products`; `is_active` Boolean default True;
+`created_at`, `updated_at`.
+
+Pemetaan referensi:
+- `baglog` wajib mengisi `variety`; nama = nama varietas, satuan default
+  `"baglog"`.
+- `bibit` wajib mengisi `bibit_product`; nama = representasi `BibitProduct`
+  (varietas + filial), satuan mengikuti satuan `material` bibit.
+- `material` wajib mengisi `material`; nama dan satuan mengikuti material.
+- `mushroom` disiapkan; sumber stoknya ditentukan oleh adapter tahap panen.
+
+Aturan:
+- Unique parsial:
+  - `(tenant, product_type, variety)` bila `variety` terisi →
+    `uniq_sales_product_variety`;
+  - `(tenant, bibit_product)` bila `bibit_product` terisi →
+    `uniq_sales_product_bibit`;
+  - `(tenant, material)` bila `material` terisi →
+    `uniq_sales_product_material`.
+- Index `(tenant, product_type, is_active, name)`.
+- `save()` menormalkan `name`/`unit_label`, memvalidasi referensi sesuai
+  `product_type` dan tenant yang sama; referensi yang tidak sesuai jenis produk
+  ditolak.
+- `delete()` menolak bila sudah dirujuk harga, pesanan, reservasi, atau baris
+  tagihan; produk dinonaktifkan lewat `is_active`.
+- Produk baglog disediakan otomatis saat varietas aktif pertama kali dipakai di
+  harga/pesanan (`resolve_baglog_product`), idempoten per tenant+varietas.
+
+### 4.3 `SalesPrice`
+Riwayat harga jual append-only per tenant, produk, dan pelanggan opsional.
+
+Field: `tenant` FK CASCADE related_name `sales_prices`; `product` FK
+`SalesProduct` PROTECT related_name `sales_prices`; `customer` FK `Customer`
+PROTECT null/blank related_name `sales_prices`; `price_per_unit` Decimal(19,2)
+validasi > 0; `effective_from` DateField; `created_by` FK user SET_NULL;
+`created_at`.
 
 Aturan:
 - `customer=None` berarti harga dasar tenant; `customer` terisi berarti harga
   khusus pelanggan aktif tenant yang sama.
-- Unique `(tenant, variety, customer, effective_from)` untuk harga khusus dan
+- Unique `(tenant, product, customer, effective_from)` untuk harga khusus dan
   unique parsial untuk harga dasar (`customer IS NULL`) agar satu tanggal tidak
   punya dua harga untuk cakupan sama.
-- Index `(tenant, variety, customer, effective_from)`.
+- Index `(tenant, product, customer, effective_from)`.
 - `save()` hanya insert (`pk` sudah ada → `ValueError`), memvalidasi tenant
-  varietas/pelanggan, `price_per_baglog > 0`, dan menormalkan tanggal.
+  produk/pelanggan, produk didukung adapter pada tahap aktif, `price_per_unit >
+  0`, dan menormalkan tanggal.
 - `delete()` selalu `ValueError`.
-- Harga berlaku pada tanggal `D` = baris dengan `effective_from <= D` terbaru
-  (urut `effective_from` lalu `id`) untuk pelanggan itu; bila tidak ada, pakai
-  harga dasar tenant pada tanggal yang sama; bila tetap tidak ada → error
-  "Harga jual baglog untuk jenis ... belum diatur pada tanggal ...".
+- Harga berlaku pada tanggal `D` = baris untuk produk tersebut dengan
+  `effective_from <= D` terbaru (urut `effective_from` lalu `id`) untuk
+  pelanggan itu; bila tidak ada, pakai harga dasar tenant pada tanggal yang
+  sama; bila tetap tidak ada → error `"Harga jual untuk {nama produk} belum
+  diatur pada tanggal {tanggal}."`.
 
-### 4.3 `BaglogOrder`
+### 4.4 `SalesOrder`
 Pesanan pelanggan dengan nomor tenant-scoped.
 
 Status: `submitted` ("Diajukan"), `approved` ("Disetujui"), `partial`
 ("Dipenuhi sebagian"), `fulfilled` ("Dipenuhi"), `rejected` ("Ditolak"),
 `cancelled` ("Dibatalkan").
 
-Field: `tenant` FK CASCADE related_name `baglog_orders`; `customer` FK
-`Customer` PROTECT related_name `baglog_orders`; `order_number`
+Field: `tenant` FK CASCADE related_name `sales_orders`; `customer` FK
+`Customer` PROTECT related_name `sales_orders`; `order_number`
 CharField(32) editable=False; `order_date` DateField default localdate; `status`
 CharField(16) default submitted; `note` CharField(500) blank; `created_by` FK
-user SET_NULL related_name `baglog_orders_created`; `confirmed_by` FK user
-SET_NULL related_name `baglog_orders_confirmed`; `confirmed_at` DateTimeField
+user SET_NULL related_name `sales_orders_created`; `confirmed_by` FK user
+SET_NULL related_name `sales_orders_confirmed`; `confirmed_at` DateTimeField
 null/blank; `created_at`, `updated_at`.
 
 Aturan:
@@ -156,44 +239,55 @@ Aturan:
   tidak boleh diubah setelah tersimpan.
 - `delete()` selalu `ValueError`.
 
-### 4.4 `BaglogOrderLine`
-Satu baris varietas pada pesanan.
+### 4.5 `SalesOrderLine`
+Satu baris produk pada pesanan.
 
-Field: `order` FK CASCADE related_name `lines`; `variety` FK `Variety` PROTECT
-related_name `baglog_order_lines`; `quantity` PositiveIntegerField validasi > 0;
-`unit_price` Decimal(19,2) snapshot harga; `created_at`.
+Field: `order` FK CASCADE related_name `lines`; `product` FK `SalesProduct`
+PROTECT related_name `sales_order_lines`; `product_type` CharField(16) snapshot
+jenis produk; `product_name` CharField(180) snapshot; `unit_label`
+CharField(40) snapshot; `quantity` Decimal(15,4) validasi > 0; `unit_price`
+Decimal(19,2) snapshot harga; `created_at`.
 
 Aturan:
-- Unique `(order, variety)` → `uniq_baglog_order_line_variety`.
+- Unique `(order, product)` → `uniq_sales_order_line_product`.
 - Check `quantity > 0` dan `unit_price > 0`.
-- `save()` hanya insert; validasi varietas satu tenant dengan order; `delete()`
-  selalu ditolak.
+- `save()` hanya insert; validasi produk satu tenant dengan order, snapshot
+  `product_type`/`product_name`/`unit_label` sesuai produk, dan kuantitas
+  lolos validasi adapter (untuk baglog harus bilangan bulat). `delete()` selalu
+  ditolak.
 - Tidak ada edit baris; pesanan salah ditolak/dibatalkan lalu dibuat ulang.
 
-### 4.5 `BaglogReservation`
-Cadangan kuantitas satu lot untuk satu baris pesanan. Saldo reservasi
-diturunkan dari ledger `BaglogReservationMovement`.
+### 4.6 `SalesReservation`
+Cadangan kuantitas satu sumber stok untuk satu baris pesanan. Sumber stok
+berupa FK nullable sesuai jenis produk; saldo reservasi diturunkan dari ledger
+`SalesReservationMovement`.
 
-Field: `order_line` FK PROTECT related_name `reservations`; `allocation` FK
-`production.InoculationAllocation` PROTECT related_name `sales_reservations`;
-`quantity` PositiveIntegerField > 0; `created_by` FK user SET_NULL; `created_at`.
+Field: `order_line` FK PROTECT related_name `reservations`; `product` FK
+`SalesProduct` PROTECT related_name `sales_reservations`; `allocation` FK
+`production.InoculationAllocation` PROTECT null/blank related_name
+`sales_reservations`; `material` FK `inventory.Material` PROTECT null/blank
+related_name `sales_reservations`; `quantity` Decimal(15,4) validasi > 0;
+`created_by` FK user SET_NULL; `created_at`.
 
 Aturan:
-- Check `quantity > 0`; index `(allocation, created_at)`.
+- Check `quantity > 0` dan minimal satu sumber (`allocation` atau `material`)
+  terisi; index `(allocation, created_at)`, `(material, created_at)`.
 - `save()` hanya insert; di dalam transaksi mengunci baris `Tenant`,
-  `allocation`, dan `order_line`; memvalidasi tenant sama, varietas lot sama
-  dengan baris pesanan, dan kuantitas tersedia cukup:
-  `good_count - terjual - reservasi aktif >= quantity`.
-- `good_count` adalah stok fisik lot; `terjual` = jumlah `BaglogInvoiceLine`
-  untuk alokasi itu; `reservasi aktif` = jumlah saldo mutasi seluruh reservasi
-  alokasi itu (`sum(quantity_delta)`).
+  `order_line`, dan baris sumber stok; memvalidasi:
+  - produk reservasi = produk baris pesanan;
+  - sumber stok sesuai adapter jenis produk (tahap ini: `baglog` →
+    `allocation`; `bibit`/`material` → `material` milik produk; `mushroom`
+    belum didukung);
+  - tenant sumber = tenant pesanan;
+  - untuk baglog, varietas lot sama dengan varietas produk;
+  - kuantitas tersedia cukup menurut adapter.
 - `delete()` selalu ditolak.
 
-### 4.6 `BaglogReservationMovement`
+### 4.7 `SalesReservationMovement`
 Ledger append-only perubahan saldo reservasi.
 
 Field: `reservation` FK PROTECT related_name `movements`; `quantity_delta`
-IntegerField nonzero; `note` CharField(240) blank; `created_by` FK user
+Decimal(15,4) nonzero; `note` CharField(240) blank; `created_by` FK user
 SET_NULL; `created_at`.
 
 Aturan:
@@ -204,74 +298,92 @@ Aturan:
   - saldo reservasi setelah mutasi berada di `[0, reservation.quantity]`;
   - total reservasi aktif + terpenuhi pada baris pesanan tidak melebihi
     `order_line.quantity`; total aktif dihitung dari seluruh mutasi reservasi
-    baris tersebut, terpenuhi dari jumlah `BaglogInvoiceLine.order_line`.
+    baris tersebut, terpenuhi dari jumlah `SalesInvoiceLine.order_line`.
 - `delete()` selalu ditolak.
 
-### 4.7 `BaglogInvoice`
+### 4.8 `SalesInvoice`
 Tagihan yang lahir dari pemenuhan pesanan.
 
-Field: `tenant` FK CASCADE related_name `baglog_invoices`; `order` FK
-`BaglogOrder` PROTECT related_name `invoices`; `invoice_number`
+Field: `tenant` FK CASCADE related_name `sales_invoices`; `order` FK
+`SalesOrder` PROTECT related_name `invoices`; `invoice_number`
 CharField(36) editable=False; `invoice_date` DateField default localdate;
 `total` Decimal(19,2) default 0; `created_by` FK user SET_NULL; `created_at`.
 
 Aturan:
 - Unique `(tenant, invoice_number)`; index `(tenant, invoice_date)`,
   `(tenant, order)`.
-- Nomor `INV-BG-YYYYMMDD-0001` per tenant per tanggal invoice di bawah lock
+- Nomor `INV-YYYYMMDD-0001` per tenant per tanggal invoice di bawah lock
   tenant, dihitung dari nomor berurutan tertinggi.
 - `save()` hanya insert; validasi order satu tenant; total dihitung service
   dari jumlah `line_total`; `delete()` selalu ditolak.
-- Pembayaran dan sisa tagihan dihitung dari `BaglogPayment` (bukan kolom saldo
+- Satu tagihan dapat memuat beberapa jenis produk (mengikuti baris pesanan);
+  jurnal memecah pendapatan dan HPP per jenis produk.
+- Pembayaran dan sisa tagihan dihitung dari `SalesPayment` (bukan kolom saldo
   yang bisa drift).
 
-### 4.8 `BaglogInvoiceLine`
-Baris tagihan yang mengikat harga pesanan dan snapshot HPP lot.
+### 4.9 `SalesInvoiceLine`
+Baris tagihan yang mengikat snapshot produk/harga pesanan dan snapshot HPP dari
+sumber stok.
 
-Status biaya: `provisional` ("Provisional"), `final` ("Final"). Snapshot HPP
-selalu dapat dihitung dari alokasi Inokulasi, sehingga status `unset` tidak
-dipakai.
+Status biaya: `provisional` ("Provisional"), `final` ("Final"). Tahap ini
+baglog selalu dapat dihitung dari alokasi Inokulasi (provisional atau final
+menurut status periode overhead); adapter material kelak menetapkan `final`
+dari biaya rata-rata saat pemenuhan.
 
 Field: `invoice` FK PROTECT related_name `lines`; `order_line` FK
-`BaglogOrderLine` PROTECT related_name `invoice_lines`; `allocation` FK
-`InoculationAllocation` PROTECT related_name `sales_invoice_lines`; `quantity`
-PositiveIntegerField > 0; `unit_price` Decimal(19,2); `line_total`
-Decimal(19,2); `unit_cost` Decimal(27,8) default 0; `cost_total`
-Decimal(19,4) default 0; `cost_status` CharField(12) default provisional;
-`cost_finalized_at` DateTimeField null/blank.
+`SalesOrderLine` PROTECT related_name `invoice_lines`; `product` FK
+`SalesProduct` PROTECT related_name `sales_invoice_lines`; `product_type`
+CharField(16); `product_name` CharField(180); `unit_label` CharField(40);
+`allocation` FK `production.InoculationAllocation` PROTECT null/blank
+related_name `sales_invoice_lines`; `material` FK `inventory.Material` PROTECT
+null/blank related_name `sales_invoice_lines`; `quantity` Decimal(15,4);
+`unit_price` Decimal(19,2); `line_total` Decimal(19,2); `unit_cost`
+Decimal(27,8) default 0; `cost_total` Decimal(19,4) default 0; `cost_status`
+CharField(12) choices default provisional; `cost_finalized_at` DateTimeField
+null/blank; `created_at`.
 
 Aturan:
 - Check `quantity > 0`, `unit_price > 0`, `cost_total >= 0`; index
-  `(allocation, invoice)`, `(invoice, order_line)`.
-- `save()` hanya insert; validasi:
-  - `order_line.order == invoice.order`;
-  - `allocation.variety == order_line.variety` dan tenant lot = tenant
-    invoice;
+  `(allocation, invoice)`, `(material, invoice)`, `(invoice, order_line)`,
+  `(invoice, product)`.
+- `save()` hanya insert dan snapshot tidak dapat diubah, kecuali satu kali
+  transisi status biaya `provisional → final` yang hanya boleh memperbarui
+  `cost_status` dan `cost_finalized_at` lewat `update_fields` di bawah lock
+  (pola yang sama dengan penautan jurnal pada dokumen append-only lain).
+- Validasi saat insert:
+  - `order_line.order == invoice.order`, `product == order_line.product`, dan
+    snapshot produk sama dengan baris pesanan;
+  - sumber stok sesuai adapter (`baglog` → `allocation`, lot satu tenant dan
+    varietas sama; `bibit`/`material` → `material`);
   - `unit_price == order_line.unit_price`;
   - `line_total == unit_price * quantity` (kuantum 2 desimal);
   - `cost_total == unit_cost * quantity` (kuantum 4 desimal).
 - `delete()` selalu ditolak.
 
-### 4.9 `BaglogLateCost`
-Baris selisih HPP setelah tagihan terbit karena overhead sumber lot menjadi
-final. Tidak mengubah snapshot awal baris tagihan.
+### 4.10 `SalesLateCost`
+Baris selisih HPP setelah tagihan terbit. Untuk baglog dipicu saat periode
+overhead sumber lot menjadi final; model disiapkan generik untuk koreksi HPP
+jenis lain di masa depan. Tidak mengubah snapshot awal baris tagihan.
 
-Field: `tenant` FK CASCADE related_name `baglog_late_costs`; `invoice_line` FK
-`BaglogInvoiceLine` PROTECT related_name `late_costs`; `overhead_period` FK
+Field: `tenant` FK CASCADE related_name `sales_late_costs`; `invoice_line` FK
+`SalesInvoiceLine` PROTECT related_name `late_costs`; `overhead_period` FK
 `production.ProductionOverheadPeriod` PROTECT null/blank related_name
-`baglog_late_costs`; `amount` Decimal(19,4); `unit_cost_before`
+`sales_late_costs`; `amount` Decimal(19,4); `unit_cost_before`
 Decimal(27,8); `unit_cost_after` Decimal(27,8); `note` CharField(240) blank;
 `created_by` FK user SET_NULL; `created_at`.
 
 Aturan:
 - Check `amount != 0`; index `(tenant, overhead_period)`.
+- Unique `(invoice_line, overhead_period)` bila `overhead_period` terisi →
+  `uniq_sales_late_cost_line_period`, untuk idempotensi per periode.
 - `save()` hanya insert; validasi satu tenant dengan invoice line dan periode
-  overhead; `delete()` selalu ditolak.
+  overhead; baris late cost overhead hanya untuk `invoice_line.product_type ==
+  baglog` dengan sumber `allocation`; `delete()` selalu ditolak.
 
-### 4.10 `BaglogPayment`
+### 4.11 `SalesPayment`
 Pembayaran atas tagihan.
 
-Field: `invoice` FK `BaglogInvoice` PROTECT related_name `payments`;
+Field: `invoice` FK `SalesInvoice` PROTECT related_name `payments`;
 `payment_date` DateField default localdate; `amount` Decimal(19,2) > 0;
 `reference` CharField(100) blank; `note` CharField(240) blank; `created_by` FK
 user SET_NULL; `created_at`.
@@ -283,90 +395,133 @@ Aturan:
 - Tidak ada tabel kredit/nota; koreksi pembayaran belum tersedia pada tahap
   ini.
 
-## 5. Layanan Penjualan (`sales/services.py`)
+## 5. Adapter Produk dan Layanan Penjualan
 
-### 5.1 Pelanggan dan harga
+### 5.1 Antarmuka adapter (`sales/products.py`)
+
+Registry `PRODUCT_ADAPTERS` memetakan `SalesProduct.ProductType` ke adapter.
+Kontrak adapter:
+
+- `validate_quantity(product, quantity)` — validasi satuan/ketelitian
+  kuantitas; baglog wajib bilangan bulat.
+- `product_for_variety(tenant, variety)` / penyediaan `SalesProduct` untuk
+  jenis yang didukung.
+- `stock_rows(tenant, product, on_date=None)` — daftar sumber stok tersedia
+  FIFO/berurutan beserta `available`.
+- `make_reservation(...)` — menentukan field sumber (`allocation`/`material`)
+  dan memvalidasi ketersediaan di bawah lock.
+- `cost_snapshot(source, quantity)` — mengembalikan `(unit_cost, cost_total,
+  cost_status, cost_finalized_at)` dan data sumber untuk baris tagihan.
+- `after_fulfill(...)` — hook pasca-pemenuhan (tahap ini baglog tidak perlu
+  mutasi tambahan karena stok terjual dihitung dari baris tagihan).
+- `supports_late_cost` — hanya adapter baglog yang `True`.
+- `journal_accounts()` — pasangan key akun pendapatan, HPP, dan persediaan.
+
+Adapter tahap ini:
+- **BaglogAdapter** (aktif): stok dari `InoculationAllocation.good_count`
+  dikurangi terjual (`SalesInvoiceLine.quantity` per alokasi) dan reservasi
+  aktif (saldo mutasi reservasi per alokasi); urut FIFO `run.process_date`,
+  `id`; HPP dari `reporting/hpp.py`; late cost dari penutupan overhead.
+- **BibitAdapter**, **MaterialAdapter**, **MushroomAdapter**: kontrak dan
+  mapping akun tersedia, tetapi implementasi/slot UI belum diaktifkan; service
+  menolak pembuatan harga/pesanan jenis ini dengan pesan bahwa penjualan jenis
+  tersebut belum tersedia. Rencana adapter material: ketersediaan =
+  `MaterialBalance.on_hand` dikurangi terjual dan reservasi aktif, HPP =
+  `average_unit_cost` saat pemenuhan (`final`), dan pemenuhan mengurangi stok
+  lewat mutasi keluar material pada tahap implementasinya.
+- `SUPPORTED_PRODUCT_TYPES = {SalesProduct.ProductType.BAGLOG}` dipakai
+  form/view untuk membatasi pilihan produk; penambahan tipe berikutnya cukup
+  menambah adapter dan memperluas konstanta ini.
+
+### 5.2 Pelanggan dan harga
 - `customer_queryset(tenant, *, search="", active_only=False)` — daftar
   pelanggan tenant.
 - `save_customer(*, tenant, user, name, phone, email, address, note,
   is_active=True, customer=None)` — transaksi atomik, validasi nama unik per
   tenant, normalisasi teks, simpan pelanggan. Edit tidak mengubah riwayat
   transaksi.
-- `current_baglog_price(*, tenant, customer, variety, on_date)` — resolusi harga
+- `resolve_baglog_product(tenant, variety, *, user=None)` — get-or-create
+  `SalesProduct` bertipe baglog untuk varietas tenant dan sinkronkan nama;
+  idempoten.
+- `current_sales_price(*, tenant, customer, product, on_date)` — resolusi harga
   khusus pelanggan lalu harga dasar; error jelas bila belum ada.
-- `save_sale_price(*, tenant, user, variety_id, customer_id, price_per_baglog,
-  effective_from)` — transaksi atomik, validasi varietas/pelanggan aktif satu
-  tenant, tolak duplikat cakupan+tanggal, insert `BaglogSalePrice`; tidak
-  menyediakan edit/delete.
-- `sale_price_rows(tenant, *, variety_id=None, customer_id=None, on_date=None)`
-  — baris harga untuk daftar dengan label status berlaku/akan datang dan harga
-  yang berlaku saat ini per cakupan.
+- `save_sale_price(*, tenant, user, product_id, customer_id, price_per_unit,
+  effective_from)` — transaksi atomik, validasi produk aktif satu tenant dan
+  jenisnya didukung adapter, pelanggan aktif satu tenant, tolak duplikat
+  cakupan+tanggal, insert `SalesPrice`; tidak menyediakan edit/delete.
+- `save_baglog_price(*, tenant, user, variety_id, customer_id, price_per_unit,
+  effective_from)` — pembungkus tipis yang memanggil `resolve_baglog_product`
+  lalu `save_sale_price` (dipakai form harga tahap ini).
+- `sale_price_rows(tenant, *, product_type=None, variety_id=None,
+  customer_id=None, on_date=None)` — baris harga untuk daftar dengan label
+  status berlaku/akan datang dan harga yang berlaku saat ini per cakupan.
 
-### 5.2 Ketersediaan stok lot
-- `allocation_stock_row(allocation)` — `good_count`, `sold`, `reserved`,
-  `available`; semua dihitung dengan Python Decimal/int dari query tenant.
-- `stock_rows(*, tenant, variety, on_date=None)`:
-  - ambil `InoculationAllocation` tenant untuk varietas tersebut,
-    `select_related("run", "variety")`, urut `run.process_date`, `id` (FIFO);
-  - `sold` = jumlah `BaglogInvoiceLine.quantity` per alokasi;
-  - `reserved` = jumlah saldo mutasi reservasi aktif per alokasi;
-  - `available = max(good_count - sold - reserved, 0)`;
-  - hanya baris `available > 0` yang dikembalikan.
-  - Tidak ada pemeriksaan kesiapan/inkubasi; seluruh `good_count` dianggap
-    stok jual. Parameter `on_date` dipertahankan untuk kompatibilitas
-    tanda tangan dan masa depan, tetapi tidak memfilter lot.
-- `baglog_sales_metrics(tenant, *, month_start=None)` — total stok baik,
+### 5.3 Ketersediaan stok dan metrik
+- `stock_rows(*, tenant, product, on_date=None)` — delegasi ke adapter;
+  hanya baris dengan `available > 0`. Untuk baglog: `InoculationAllocation`
+  tenant untuk varietas produk, `select_related("run", "variety")`, urut
+  `run.process_date`, `id` (FIFO), `available = good_count - sold - reserved`;
+  tidak ada pemeriksaan kesiapan/inkubasi.
+- `baglog_stock_rows(tenant, *, variety_id=None)` — convenience untuk halaman
+  stok/ringkasan tahap ini.
+- `sales_metrics(tenant, *, month_start=None)` — total stok baglog baik,
   terjual, dicadangkan, tersedia, pesanan aktif, piutang, pendapatan bulan
-  berjalan, dan jumlah tagihan; dipakai dashboard.
+  berjalan, dan jumlah tagihan; dipakai dashboard. Metrik stok mengikuti
+  adapter yang aktif (`baglog_stock`).
 
-### 5.3 Pesanan dan reservasi
-- `create_baglog_order(*, tenant, customer_id, user, order_date, note, lines)`:
+### 5.4 Pesanan dan reservasi
+- `create_sales_order(*, tenant, customer_id, user, order_date, note, lines)`:
   - transaksi atomik, lock tenant;
   - pelanggan harus aktif dan milik tenant;
-  - minimal satu baris; varietas aktif satu tenant; satu varietas hanya sekali
-    per pesanan; `quantity` bilangan bulat > 0;
-  - setiap baris mengambil `current_baglog_price` pada `order_date` dan
-    disimpan sebagai snapshot `unit_price`;
-  - membuat `BaglogOrder` berstatus `submitted` dan baris-barisnya.
-- `confirm_baglog_order(*, tenant, order_id, user, on_date=None)`:
+  - minimal satu baris; setiap baris berisi `product_id` dan `quantity`;
+    produk aktif milik tenant, jenisnya didukung adapter, satu produk hanya
+    sekali per pesanan, `quantity > 0` dan lolos `validate_quantity`;
+  - setiap baris mengambil `current_sales_price` pada `order_date` dan
+    menyimpan snapshot harga serta snapshot produk;
+  - membuat `SalesOrder` berstatus `submitted` dan baris-barisnya.
+- `confirm_sales_order(*, tenant, order_id, user, on_date=None)`:
   - hanya `submitted`; lock tenant dan order;
   - panggil `_reserve_available` untuk mencadangkan stok FIFO yang tersedia;
     kekurangan boleh menunggu (pesanan tetap `approved`);
   - isi `confirmed_by`, `confirmed_at`, status `approved`.
-- `reserve_new_baglog_stock(*, tenant, order_id, user, on_date=None)`:
+- `reserve_new_sales_stock(*, tenant, order_id, user, on_date=None)`:
   - hanya `approved`/`partial`; lock tenant dan order; jalankan reservasi FIFO
     untuk sisa kebutuhan yang belum tercadangkan; tidak mengubah status.
 - `_reserve_available`:
   - per baris urut `id`, hitung sisa = `quantity - terpenuhi - reservasi aktif`;
-  - iterasi `stock_rows(tenant, variety)` FIFO; ambil `min(sisa, available)`;
-  - buat `BaglogReservation` dan `BaglogReservationMovement(+take)` dengan
-    catatan nomor pesanan.
-- `reject_or_cancel_baglog_order(*, tenant, order_id, user, cancel=False)`:
+  - iterasi `stock_rows(tenant, product)` sesuai urutan adapter; ambil
+    `min(sisa, available)`;
+  - buat `SalesReservation` (sumber sesuai adapter) dan
+    `SalesReservationMovement(+take)` dengan catatan nomor pesanan.
+- `reject_or_cancel_sales_order(*, tenant, order_id, user, cancel=False)`:
   - `reject` hanya dari `submitted` → `rejected`;
   - `cancel` hanya dari `approved`/`partial` → `cancelled`; lepaskan seluruh
     saldo reservasi aktif dengan mutasi negatif bernote nomor pesanan;
   - status lain ditolak.
-- `fulfill_baglog_order(*, tenant, order_id, user, quantities, invoice_date=None)`:
+- `fulfill_sales_order(*, tenant, order_id, user, quantities,
+  invoice_date=None)`:
   - hanya `approved`/`partial`; lock tenant + order;
-  - `quantities` memetakan id baris pesanan → jumlah integer ≥ 0; baris asing
-    ditolak; jumlah tidak boleh melebihi sisa pesanan maupun reservasi aktif
-    baris; total tagihan harus > 0;
-  - buat `BaglogInvoice` dan nomor di bawah lock tenant;
+  - `quantities` memetakan id baris pesanan → jumlah ≥ 0; baris asing ditolak;
+    jumlah tidak boleh melebihi sisa pesanan maupun reservasi aktif baris;
+    total tagihan harus > 0;
+  - buat `SalesInvoice` dan nomor di bawah lock tenant;
   - untuk tiap baris, konsumsi reservasi aktif urut `created_at`, `id`; tiap
-    pengambilan membuat mutasi reservasi negatif dan `BaglogInvoiceLine`
-    dengan lot, qty, harga snapshot, serta snapshot HPP (`unit_cost`,
-    `cost_total`, `cost_status`, `cost_finalized_at`);
-  - `cost_status` = `final` bila seluruh Logging sumber lot sudah berperiode
-    overhead final, selain itu `provisional`;
+    pengambilan membuat mutasi reservasi negatif dan `SalesInvoiceLine`
+    dengan sumber stok, snapshot produk/harga, serta snapshot HPP dari adapter
+    (`unit_cost`, `cost_total`, `cost_status`, `cost_finalized_at`);
+  - untuk baglog, `cost_status = final` bila seluruh Logging sumber lot sudah
+    berperiode overhead final, selain itu `provisional`;
+  - panggil hook `after_fulfill` adapter sebelum commit;
   - total invoice = jumlah `line_total`; status order menjadi `fulfilled` bila
     seluruh baris terpenuhi, selain itu `partial`;
-  - panggil `post_baglog_invoice` di transaksi yang sama; error jurnal
-    membatalkan seluruh pemenuhan.
-- `record_baglog_payment(*, tenant, invoice_id, user, payment_date, amount,
+  - panggil `post_sales_invoice` di transaksi yang sama dengan rincian
+    pendapatan dan HPP per jenis produk; error jurnal membatalkan seluruh
+    pemenuhan.
+- `record_sales_payment(*, tenant, invoice_id, user, payment_date, amount,
   reference="", note="")`:
   - transaksi atomik, lock tenant + invoice;
   - `amount > 0` dan `amount <= total - jumlah pembayaran`;
-  - buat `BaglogPayment`, lalu panggil `post_baglog_payment` di transaksi yang
+  - buat `SalesPayment`, lalu panggil `post_sales_payment` di transaksi yang
     sama; error jurnal membatalkan pembayaran.
 - `invoice_balance(invoice)`, `invoice_payment_status(invoice)`:
   - saldo = `invoice.total - sum(payments.amount)`;
@@ -401,18 +556,20 @@ Aturan:
     `production.overhead.close_overhead_month` di dalam transaksi yang sama
     setelah alokasi overhead dibuat (import lazy untuk menghindari siklus);
   - lock tenant; hitung ulang `overhead_rate_data` dan `final_months`;
-  - iterasi seluruh `BaglogInvoiceLine` tenant berstatus `provisional`
-    (select related/prefetch sumber) dan baris belum final;
+  - iterasi seluruh `SalesInvoiceLine` tenant bertipe baglog berstatus
+    `provisional` (select related/prefetch sumber) dan baris belum final;
   - target total = `unit_cost_baru * quantity` (kuantum 4 desimal); delta =
     target − (line.cost_total + jumlah late cost yang sudah ada);
-  - bila delta ≠ 0, buat `BaglogLateCost` dengan `overhead_period`,
+  - bila delta ≠ 0, buat `SalesLateCost` dengan `overhead_period`,
     `unit_cost_before = current_total / quantity` (8 desimal), `unit_cost_after`,
-    catatan tanggal periode;
+    catatan tanggal periode; unique per `(invoice_line, overhead_period)`
+    menjaga idempotensi;
   - bila semua Logging sumber lot sudah final, update baris menjadi
     `cost_status=final` dan `cost_finalized_at`; baris dengan sumber belum
     final tetap provisional;
   - idempoten: pemanggilan ulang tidak membuat delta nol; periode final tidak
     dapat dibuka kembali sehingga late cost tidak berulang untuk periode sama.
+  - adapter non-baglog tidak memiliki late cost overhead pada tahap ini.
 - `sales_month_metrics(tenant, month_start)`:
   - tagihan pada bulan berjalan: pendapatan, HPP termasuk late cost, margin,
     jumlah tagihan;
@@ -423,36 +580,72 @@ Aturan:
   - piutang akhir bulan = total tagihan bertanggal ≤ akhir bulan dikurangi
     pembayaran bertanggal ≤ akhir bulan.
 
-## 7. Integrasi Keuangan (`finance/posting.py`)
+## 7. Integrasi Keuangan (`finance/`)
 
-Tambahkan dua fungsi mengikuti pola `post_material_*`: gate fitur `finance`,
-`ensure_ledger`, floor tanggal ke `finance_start_date` + catatan
-"diakui saat mulai buku besar", status `POSTED` untuk owner dan `DRAFT` untuk
-peran lain, serta `create_journal` idempoten lewat `source_key`.
+### 7.1 Mapping akun per jenis produk
 
-### 7.1 `post_baglog_invoice`
+Tambahkan key `AccountMapping.Key` baru (dan `MAPPING_RULES`, COA default,
+serta `MAPPING_TEMPLATE` di `finance/services.py`):
+- `SALES_REVENUE_BIBIT` — "Penjualan bibit" (akun default 4300, revenue)
+- `COGS_BIBIT` — "HPP bibit" (5300, cogs)
+- `SALES_REVENUE_MATERIAL` — "Penjualan bahan baku" (4400, revenue)
+- `COGS_MATERIAL` — "HPP bahan baku" (5400, cogs)
+
+Key yang sudah ada dipakai apa adanya: `SALES_REVENUE_BAGLOG`/`COGS_BAGLOG`
+(4100/5100), `SALES_REVENUE_MUSHROOM`/`COGS_MUSHROOM` (4200/5200),
+`FINISHED_BAGLOG` (1320), `MUSHROOM_INVENTORY` (1330), dan
+`RAW_MATERIAL_INVENTORY` (1300).
+
+Peta akun adapter:
+
+| Jenis produk | Pendapatan | HPP | Persediaan (kredit saat COGS) |
+|---|---|---|---|
+| `baglog` | `SALES_REVENUE_BAGLOG` | `COGS_BAGLOG` | `FINISHED_BAGLOG` |
+| `bibit` | `SALES_REVENUE_BIBIT` | `COGS_BIBIT` | `RAW_MATERIAL_INVENTORY` |
+| `mushroom` | `SALES_REVENUE_MUSHROOM` | `COGS_MUSHROOM` | `MUSHROOM_INVENTORY` |
+| `material` | `SALES_REVENUE_MATERIAL` | `COGS_MATERIAL` | `RAW_MATERIAL_INVENTORY` |
+
+Catatan: stok bibit saat ini diposting ke `RAW_MATERIAL_INVENTORY` oleh
+produksi bibit, sehingga penjualan bibit mengkredit akun yang sama sampai ada
+pemisahan akun persediaan bibit. Migrasi katalog akun baru perlu diikuti
+`initialize_tenant`/upgrade COA untuk tenant lama agar akun dan mapping baru
+tersedia.
+
+### 7.2 `post_sales_invoice`
 - Parameter: `tenant`, `invoice_id`, `invoice_number`, `invoice_date`, `total`,
-  `cost_total`, `memo=None`, `customer_id`, `customer_name`, `user`.
+  `revenue_by_type` (map `product_type` → total pendapatan 2 desimal),
+  `cogs_by_type` (map `product_type` → total snapshot HPP 2 desimal),
+  `memo=None`, `customer_id`, `customer_name`, `user`.
 - Bila `finance` nonaktif → `None`.
-- Total tagihan > 0 (sudah 2 desimal, sama persis dengan `JournalLine`):
-  - `Dr AR` / `Cr SALES_REVENUE_BAGLOG` sebesar total tagihan;
-  - bila `cost_total > 0`: `Dr COGS_BAGLOG` / `Cr FINISHED_BAGLOG` sebesar
-    `_money(cost_total)` (snapshot HPP 4 desimal dibulatkan ke 2 desimal untuk
-    jurnal; laporan HPP tetap 4 desimal).
+- Floor tanggal ke `finance_start_date` + catatan "diakui saat mulai buku
+  besar", status `POSTED` untuk owner dan `DRAFT` untuk peran lain, serta
+  `create_journal` idempoten lewat `source_key` (pola `post_material_*`).
+- Baris jurnal:
+  - `Dr AR` sebesar total tagihan;
+  - untuk tiap jenis produk dengan pendapatan > 0: `Cr` akun pendapatan jenis
+    tersebut sebesar nilai map (total pendapatan harus sama dengan total
+    tagihan);
+  - untuk tiap jenis produk dengan HPP > 0: `Dr` akun HPP jenis tersebut dan
+    `Cr` akun persediaan jenis tersebut sebesar nilai map (snapshot HPP 4
+    desimal dibulatkan ke 2 desimal per jenis produk untuk jurnal; laporan HPP
+    tetap 4 desimal). Debit dan kredit COGS memakai angka bulat yang sama
+    sehingga jurnal seimbang.
+  - Jika mapping akun salah satu jenis produk belum diatur, posting gagal dan
+    transaksi pemenuhan rollback.
 - `entry_type=SALES`, `source_module="sales"`,
-  `source_type="baglog_invoice"`, `source_id=str(invoice_id)`,
-  `source_key=f"baglog_invoice:{invoice_id}"`, party customer.
-- Deskripsi: `Penjualan baglog {invoice_number} · {customer_name}` + catatan
-  pengakuan tanggal, maksimal 255 karakter.
+  `source_type="sales_invoice"`, `source_id=str(invoice_id)`,
+  `source_key=f"sales_invoice:{invoice_id}"`, party customer.
+- Deskripsi: `Penjualan {label jenis produk} {invoice_number} ·
+  {customer_name}` + catatan pengakuan tanggal, maksimal 255 karakter.
 
-### 7.2 `post_baglog_payment`
+### 7.3 `post_sales_payment`
 - Parameter: `tenant`, `payment_id`, `invoice_number`, `payment_date`, `amount`,
   `user`.
 - Bila `finance` nonaktif → `None`.
 - `Dr CASH` / `Cr AR` sebesar pembayaran.
 - `entry_type=SALES`, `source_module="sales"`,
-  `source_type="baglog_payment"`, `source_id=str(payment_id)`,
-  `source_key=f"baglog_payment:{payment_id}"`.
+  `source_type="sales_payment"`, `source_id=str(payment_id)`,
+  `source_key=f"sales_payment:{payment_id}"`.
 - Deskripsi: `Pembayaran tagihan {invoice_number}` + catatan pengakuan tanggal.
 - Error validasi/posting dibungkus `ValueError("Jurnal ... gagal dibuat: ...")`
   sehingga transaksi sumber rollback.
@@ -467,7 +660,10 @@ peran lain, serta `create_journal` idempoten lewat `source_key`.
   late cost diposting, piutang akhir bulan.
 - Tabs aksesibel: "Ringkasan" dan "Piutang & Pembayaran".
 - Ringkasan:
-  - tabel penjualan per varietas: qty terjual, pendapatan, HPP, margin;
+  - tabel penjualan per jenis produk (`product_type`): qty, pendapatan, HPP,
+    margin (tahap ini berisi baglog; kolom siap untuk jenis lain);
+  - tabel penjualan per produk (snapshot `product_name`; untuk baglog tampil
+    per varietas): qty, pendapatan, HPP, margin;
   - tabel penjualan per pelanggan: jumlah tagihan, pendapatan, HPP, margin;
   - rincian tagihan bulan terpilih: nomor (mono), tanggal, pelanggan,
     total, status biaya (badge), HPP termasuk late cost, margin;
@@ -480,8 +676,9 @@ peran lain, serta `create_journal` idempoten lewat `source_key`.
     pelanggan, total, dibayar s.d. bulan, saldo.
 - Fungsi domain di `reporting/sales.py` (dataclass/report builder) memakai
   ulang `invoice_totals` dan `sales_month_metrics`; tidak menduplikasi rumus
-  HPP.
-- Tautan silang ke `/laporan/hpp/` untuk detail HPP lot.
+  HPP. Pengelompokan produk memakai snapshot `product_type`/`product_name`
+  pada baris tagihan.
+- Tautan silang ke `/laporan/hpp/` untuk detail HPP lot baglog.
 - Tidak ada PDF/Excel pada tahap ini (lihat non-cakupan).
 
 ## 9. Akses, Fitur, dan Navigasi
@@ -495,6 +692,10 @@ peran lain, serta `create_journal` idempoten lewat `source_key`.
     agar tidak menyebut pelanggan sebagai eksklusif Pro). Instalasi lama perlu
     menjalankan `manage.py seed_catalog` agar langganan Basic mendapat fitur
     `customer`.
+  - Tahap penjualan bibit/bahan baku/jamur kelak dapat memakai gating fitur
+    masing-masing (`production-bibit`, `stock-material`, `mushroom-invoice`)
+    di atas fitur inti `sales`; tahap ini seluruh halaman penjualan memakai
+    fitur `sales`.
 - **Peran**:
   - semua anggota aktif boleh melihat daftar/detail pesanan, tagihan, piutang,
     harga jual, pelanggan, dan ringkasan; halaman laporan penjualan mengikuti
@@ -521,9 +722,10 @@ peran lain, serta `create_journal` idempoten lewat `source_key`.
     (nomor/nama pelanggan), dan pelanggan (nama/kontak) bila fitur aktif.
 - **Audit trail**:
   - tambahkan `sales` ke `_eligible()` dan `audited_model_labels()` di
-    `tenancy/audit_trail.py`; `Customer`, pesanan, reservasi, mutasi, tagihan,
-    late cost, dan pembayaran tercatat create/update/delete sesuai sinyal
-    existing; dokumen append-only tetap teraudit saat dibuat.
+    `tenancy/audit_trail.py`; `Customer`, `SalesProduct`, harga, pesanan,
+    reservasi, mutasi, tagihan, late cost, dan pembayaran tercatat
+    create/update/delete sesuai sinyal existing; dokumen append-only tetap
+    teraudit saat dibuat.
 
 ## 10. UI dan Kontrak Tampilan
 
@@ -534,11 +736,14 @@ token desain Hifa. Aturan Ledger: tanpa warna status hardcoded, tanpa
 angka tabular, teks minimal 12px, dan maksimal satu `.btn-primary` di luar
 modal per halaman.
 
+UI tahap ini hanya menampilkan produk baglog; elemen yang menunya generik
+(misalnya jenis produk) dibangun siap untuk jenis lain.
+
 ### 10.1 Ringkasan `/penjualan/` (`sales-dashboard`)
-- Signal strip: stok tersedia, stok dicadangkan, pesanan aktif, piutang
+- Signal strip: stok baglog tersedia, stok dicadangkan, pesanan aktif, piutang
   belum lunas, pendapatan bulan berjalan.
-- Panel stok siap jual per varietas/lot (FIFO): lot mono, varietas, tanggal
-  inokulasi, baik, terjual, dicadangkan, tersedia.
+- Panel stok baglog siap jual per varietas/lot (FIFO): lot mono, varietas,
+  tanggal inokulasi, baik, terjual, dicadangkan, tersedia.
 - Daftar pesanan terbaru dan tagihan terbaru dengan badge status; tautan cepat
   sesuai peran.
 
@@ -554,7 +759,8 @@ modal per halaman.
   berlaku/akan datang), tombol "Tambah harga".
 - `/penjualan/harga/baru/`: form harga dengan input angka Indonesia
   (`AngkaDecimalField`), validasi duplikat dan harga > 0; setelah simpan
-  kembali ke daftar dengan toast. Tidak ada edit/hapus.
+  kembali ke daftar dengan toast. Tidak ada edit/hapus. Harga disimpan ke
+  `SalesPrice` untuk `SalesProduct` baglog varietas terpilih.
 
 ### 10.4 Pesanan
 - `/penjualan/pesanan/`: filter status, pelanggan, dan pencarian nomor/nama
@@ -565,8 +771,9 @@ modal per halaman.
   Form menegaskan harga diambil dari daftar harga berlaku pada tanggal
   pesanan.
 - `/penjualan/pesanan/<id>/`: ringkasan status/nomor/pelanggan/tanggal, progress
-  per baris (dipesan, terpenuhi, dicadangkan, kekurangan), rincian reservasi
-  (lot mono, qty, sisa saldo), daftar tagihan terkait, dan aksi kondisional:
+  per baris (produk, dipesan, terpenuhi, dicadangkan, kekurangan), rincian
+  reservasi (lot mono, qty, sisa saldo), daftar tagihan terkait, dan aksi
+  kondisional:
   - `submitted`: tombol Konfirmasi (btn-primary) dan Tolak (secondary/danger
     sesuai konvensi);
   - `approved`/`partial`: tombol Cadangkan Stok Baru bila ada kekurangan, dan
@@ -585,7 +792,7 @@ modal per halaman.
   (badge); paginasi.
 - `/penjualan/tagihan/<id>/`: identitas tagihan, pelanggan, pesanan, total,
   dibayar, sisa (tabular), status pembayaran dan status biaya; tabel baris
-  (varietas, lot mono, qty, harga, line total, HPP/baglog, HPP total, status
+  (produk, lot/sumber mono, qty, harga, line total, HPP/unit, HPP total, status
   biaya); daftar late cost; ringkasan HPP/margin; riwayat pembayaran; modal
   pembayaran (tanggal, nominal default sisa, referensi, catatan) dengan tombol
   "Catat pembayaran" (satu-satunya btn-primary halaman).
@@ -602,22 +809,36 @@ modal per halaman.
 - Sejak tahap Produksi Baglog, konsumsi bahan sudah didebit ke `WIP_BAGLOG`.
   Belum ada jurnal yang memindahkan `WIP_BAGLOG` ke `FINISHED_BAGLOG` saat lot
   Inokulasi selesai, dan belum ada jurnal beban overhead karena mapping beban
-  overhead belum lengkap.
+  overhead belum lengkap. Untuk bibit, hasil produksi sudah dikreditkan dari
+  `WIP_BIBIT` ke `RAW_MATERIAL_INVENTORY` (belum ke akun persediaan bibit
+  terpisah).
 - **Keputusan ruang lingkup yang sudah dikonfirmasi**: tahap ini memposting
-  jurnal penjualan lengkap (AR/pendapatan dan COGS/persediaan) seperti §7,
-  sedangkan jurnal kapitalisasi produksi, jurnal overhead, dan jurnal late cost
-  ditunda ke tahap akuntansi tersendiri. Akibatnya, `FINISHED_BAGLOG` dapat
-  bersaldo negatif sementara sampai tahap kapitalisasi diimplementasikan.
-  Keterbatasan ini harus dicatat pada dokumentasi/status dan catatan jurnal.
+  jurnal penjualan lengkap (AR/pendapatan dan COGS/persediaan) untuk jenis
+  produk yang dijual, dengan pemecahan akun per jenis produk seperti §7,
+  sedangkan jurnal kapitalisasi produksi baglog, jurnal overhead, dan jurnal
+  late cost ditunda ke tahap akuntansi tersendiri. Akibatnya,
+  `FINISHED_BAGLOG` dapat bersaldo negatif sementara sampai tahap kapitalisasi
+  diimplementasikan. Keterbatasan ini harus dicatat pada dokumentasi/status
+  dan catatan jurnal.
 - Late cost dicatat sebagai dokumen domain dan memengaruhi laporan HPP/margin,
   tetapi **belum dijurnal terpisah** pada tahap ini; penjurnalannya menunggu
   desain kapitalisasi produksi/overhead agar tidak menambah selisih akun
   persediaan.
+- Penjualan bibit/bahan baku kelak mengkredit `RAW_MATERIAL_INVENTORY` (karena
+  stoknya tercatat di sana) dan membutuhkan mutasi keluar fisik saat pemenuhan
+  agar saldo material dan jurnal konsisten; keduanya bagian dari adapter tahap
+  berikutnya, bukan tahap ini.
 
 ## 12. Migrasi, Integrasi, dan Kompatibilitas
 
-- Migrasi baru `sales/migrations/0001_initial.py`; tidak mengubah model
-  produksi/inventori/finance yang sudah ada selain hook layanan.
+- Migrasi baru `sales/migrations/0001_initial.py` untuk seluruh model generik
+  (tahap ini hanya `SalesProduct` baglog yang dibuat otomatis dari varietas).
+- Migrasi `finance` untuk menambah pilihan `AccountMapping.Key` baru
+  (`SALES_REVENUE_BIBIT`, `COGS_BIBIT`, `SALES_REVENUE_MATERIAL`,
+  `COGS_MATERIAL`) beserta `MAPPING_RULES` dan COA/mapping template default;
+  `initialize_tenant`/seed COA idempoten menyiapkan akun dan mapping baru untuk
+  tenant yang di-upgrade. Tidak ada perubahan pada model produksi/inventori
+  yang sudah ada selain hook layanan.
 - `production/overhead.py`: setelah alokasi dibuat di
   `close_overhead_month`, panggil `post_late_costs_for_overhead(period=period,
   user=user)` secara lazy import di dalam transaksi yang sama.
@@ -646,38 +867,52 @@ modal per halaman.
    dengan keterbatasan yang dicatat di §11.
 3. **Presisi nilai penjualan**: nilai penjualan (harga, total tagihan,
    pembayaran) memakai 2 desimal agar sinkron persis dengan jurnal keuangan;
-   HPP/late cost tetap 4 desimal untuk laporan.
+   kuantitas 4 desimal; HPP/late cost tetap 4 desimal untuk laporan.
 4. **Periode late cost di laporan**: difilter berdasarkan
    `overhead_period.period` (bulan periode overhead), bukan bulan pembuatan.
 5. **Status biaya baris tagihan**: hanya `provisional` dan `final`; snapshot
-   HPP selalu tersedia saat pemenuhan sehingga status `unset` tidak dipakai.
+   HPP baglog selalu tersedia saat pemenuhan sehingga status `unset` tidak
+   dipakai.
+6. **Cakupan multi-produk bertahap**: inti order-to-cash, harga, tagihan,
+   pembayaran, dan jurnal dibuat generik untuk jenis produk baglog, bibit,
+   jamur segar, dan bahan baku dengan adapter serta mapping akun per jenis.
+   Implementasi tahap ini mengaktifkan alur baglog terlebih dahulu; adapter
+   dan UI bibit/bahan baku/jamur menyusul memakai inti yang sama.
 
 ## 14. Strategi Pengujian
 
-- **Model**: constraint unik tenant/nomor, validasi tenant, imutabilitas
-  append-only, larangan delete, check nominal/kuantitas, nomor otomatis
-  berurutan, snapshot harga/HPP.
+- **Model**: constraint unik tenant/nomor/produk, validasi referensi
+  `SalesProduct` per jenis produk, validasi tenant, imutabilitas append-only,
+  larangan delete, check nominal/kuantitas, nomor otomatis berurutan, snapshot
+  produk/harga/HPP.
+- **Adapter produk**: registry menolak jenis produk yang belum didukung untuk
+  harga/pesanan/reservasi; adapter baglog memvalidasi kuantitas bulat dan
+  ketersediaan; `sales_products` baglog dibuat idempoten dari varietas.
 - **Layanan pelanggan & harga**: buat/edit pelanggan, unik nama, resolusi harga
-  khusus > dasar, filter `effective_from`, error harga belum diatur, tolak
-  duplikat, tolak edit/hapus harga.
-- **Stok & reservasi**: FIFO lintas lot/varietas, stok kurang tetap approved
-  dengan shortage, cadangkan ulang setelah ada lot baru, tolak over-reserve,
-  tenant/varietas salah, pelepasan reservasi saat batal, saldo mutasi tidak
-  negatif/melebihi batas.
+  khusus > dasar per produk, filter `effective_from`, error harga belum diatur,
+  tolak duplikat, tolak edit/hapus harga, tolak harga untuk produk/jenis belum
+  didukung.
+- **Stok & reservasi baglog**: FIFO lintas lot/varietas, stok kurang tetap
+  approved dengan shortage, cadangkan ulang setelah ada lot baru, tolak
+  over-reserve, tenant/varietas salah, pelepasan reservasi saat batal, saldo
+  mutasi tidak negatif/melebihi batas.
 - **Pemenuhan & tagihan**: pemenuhan sebagian dan penuh, snapshot harga/HPP,
   status biaya provisional/final, tolak overfulfill/overreserve/tanpa reservasi,
   update status partial/fulfilled, nomor invoice unik, total invoice tepat.
 - **Pembayaran & piutang**: bayar sebagian/lunas, tolak overpay/nominal nol,
   saldo dan status pembayaran, laporan piutang, pembayaran tenant lain ditolak.
 - **Late cost**: tutup overhead memicu delta positif/negatif, status final
-  hanya saat semua sumber lot final, tidak ada delta nol, idempotensi, tenant
-  isolation, rollback bila error.
+  hanya saat semua sumber lot final, tidak ada delta nol, idempotensi, unique
+  per periode, tenant isolation, rollback bila error.
 - **Jurnal**: fitur finance nonaktif tidak membuat jurnal; owner posted, peran
-  lain draft; mapping AR/pendapatan/COGS/persediaan/kas; idempotensi source_key;
-  error posting rollback pemenuhan/pembayaran; floor tanggal buku besar.
+  lain draft; mapping AR/pendapatan/COGS/persediaan/kas per jenis produk
+  (termasuk uji unit `post_sales_invoice` multi-jenis produk untuk memastikan
+  pemecahan akun dan keseimbangan jurnal); idempotensi source_key; error posting
+  rollback pemenuhan/pembayaran; floor tanggal buku besar; mapping belum diatur
+  menggagalkan posting.
 - **Laporan**: metrik bulan terpilih, HPP termasuk late cost, margin,
-  pembayaran, piutang akhir bulan, breakdown varietas/pelanggan, filter bulan,
-  isolasi tenant, gating fitur/peran.
+  pembayaran, piutang akhir bulan, breakdown jenis produk/produk/pelanggan,
+  filter bulan, isolasi tenant, gating fitur/peran.
 - **View & UI**: semua halaman 200/403 sesuai fitur/peran, action POST menolak
   operator/viewer, form validasi, filter/pagination, tab aksesibel, badge status,
   maksimal satu `.btn-primary` di luar modal, tanpa warna hardcoded/`rounded-2xl`,
