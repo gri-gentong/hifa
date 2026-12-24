@@ -177,7 +177,7 @@ def test_pratinjau_dan_konfirmasi_membuat_bahan_saldo_awal_dan_jurnal(
     assert movement.kind == MaterialMovement.Kind.OPENING
     assert movement.note == "Impor saldo awal dari Excel"
     assert movement.finance_journal is not None
-    assert Account.objects.filter(tenant=tenant).count() == 40
+    assert Account.objects.filter(tenant=tenant).count() == 44
     assert UnitOfMeasure.objects.filter(tenant=tenant).count() == 9
 
     bekatul = Material.objects.get(tenant=tenant, name="Bekatul")

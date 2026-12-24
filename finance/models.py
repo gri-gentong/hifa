@@ -526,6 +526,10 @@ MAPPING_RULES = {
     "COGS_BAGLOG": ({"cogs"}, {"cogs"}),
     "SALES_REVENUE_MUSHROOM": ({"revenue"}, {"revenue"}),
     "COGS_MUSHROOM": ({"cogs"}, {"cogs"}),
+    "SALES_REVENUE_BIBIT": ({"revenue"}, {"revenue", "other_income"}),
+    "COGS_BIBIT": ({"cogs"}, {"cogs"}),
+    "SALES_REVENUE_MATERIAL": ({"revenue"}, {"revenue", "other_income"}),
+    "COGS_MATERIAL": ({"cogs"}, {"cogs"}),
     "WRITE_OFF_EXPENSE": ({"expense"}, {"operating_expense"}),
     "PAYROLL_EXPENSE": ({"expense"}, {"operating_expense"}),
     "PAYROLL_PAYABLE": ({"liability"}, {"current_liability"}),
@@ -556,6 +560,10 @@ class AccountMapping(models.Model):
         COGS_BAGLOG = "COGS_BAGLOG", "HPP baglog"
         SALES_REVENUE_MUSHROOM = "SALES_REVENUE_MUSHROOM", "Penjualan jamur segar"
         COGS_MUSHROOM = "COGS_MUSHROOM", "HPP jamur segar"
+        SALES_REVENUE_BIBIT = "SALES_REVENUE_BIBIT", "Penjualan bibit"
+        COGS_BIBIT = "COGS_BIBIT", "HPP bibit"
+        SALES_REVENUE_MATERIAL = "SALES_REVENUE_MATERIAL", "Penjualan bahan baku"
+        COGS_MATERIAL = "COGS_MATERIAL", "HPP bahan baku"
         WRITE_OFF_EXPENSE = "WRITE_OFF_EXPENSE", "Beban write-off / kerugian produksi"
         PAYROLL_EXPENSE = "PAYROLL_EXPENSE", "Beban tenaga kerja produksi"
         PAYROLL_PAYABLE = "PAYROLL_PAYABLE", "Utang upah"

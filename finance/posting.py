@@ -18,9 +18,24 @@ from .services import create_journal, ensure_ledger, ledger_setup_status, mappin
 
 MONEY = Decimal("0.01")
 
+SALES_TYPE_LABELS = {
+    "baglog": "baglog",
+    "bibit": "bibit",
+    "mushroom": "jamur segar",
+    "material": "bahan baku",
+}
+
 
 def _money(value):
     return Decimal(value or 0).quantize(MONEY, rounding=ROUND_HALF_UP)
+
+
+def _rounded_by_type(values):
+    return {
+        product_type: _money(amount)
+        for product_type, amount in values.items()
+        if _money(amount) > 0
+    }
 
 
 def _error_text(error):
@@ -77,6 +92,12 @@ def _supplier_party(party):
     if not party:
         return "", "", ""
     return "supplier", str(party.pk), party.name[:120]
+
+
+def _customer_party(party_type, party_id, party_name):
+    if not party_id:
+        return "", "", ""
+    return (party_type or "customer"), str(party_id), (party_name or "")[:120]
 
 
 def post_material_receipt(
@@ -482,4 +503,167 @@ def post_material_price_adjustment(
     except (ValidationError, ValueError) as error:
         raise ValueError(
             f"Jurnal koreksi harga bahan gagal dibuat: {_error_text(error)}"
+        ) from error
+
+
+def post_sales_invoice(
+    *,
+    tenant,
+    invoice_id,
+    invoice_number,
+    invoice_date,
+    total,
+    revenue_by_type,
+    cogs_by_type,
+    memo=None,
+    customer_id,
+    customer_name,
+    user=None,
+):
+    """Catat tagihan penjualan multi-produk beserta HPP snapshot."""
+    try:
+        if not _ledger_gate(tenant, user):
+            return None
+        total = _money(total)
+        revenue = _rounded_by_type(revenue_by_type)
+        cogs = _rounded_by_type(cogs_by_type)
+        revenue_total = sum(revenue.values(), Decimal("0"))
+        if total <= 0:
+            raise ValueError("Total tagihan harus lebih besar dari nol.")
+        if revenue_total != total:
+            raise ValueError("Rincian pendapatan tidak sama dengan total tagihan.")
+        date_value, recognized_note = _ledger_date_with_note(tenant, invoice_date)
+        accounts_receivable = mapping_account(tenant, "AR", date_value)
+        lines = [
+            {
+                "account": accounts_receivable,
+                "debit": total,
+                "memo": "Piutang penjualan",
+                "cost_center": "sales",
+            }
+        ]
+        for product_type, amount in sorted(revenue.items()):
+            key = f"SALES_REVENUE_{product_type.upper()}"
+            lines.append(
+                {
+                    "account": mapping_account(tenant, key, date_value),
+                    "credit": amount,
+                    "memo": f"Pendapatan {SALES_TYPE_LABELS.get(product_type, product_type)}",
+                    "cost_center": "sales",
+                }
+            )
+        for product_type, amount in sorted(cogs.items()):
+            cogs_key = f"COGS_{product_type.upper()}"
+            inventory_key = {
+                "baglog": "FINISHED_BAGLOG",
+                "mushroom": "MUSHROOM_INVENTORY",
+            }.get(product_type, "RAW_MATERIAL_INVENTORY")
+            memo_label = SALES_TYPE_LABELS.get(product_type, product_type)
+            lines.extend(
+                [
+                    {
+                        "account": mapping_account(tenant, cogs_key, date_value),
+                        "debit": amount,
+                        "memo": f"HPP {memo_label}",
+                        "cost_center": "sales",
+                    },
+                    {
+                        "account": mapping_account(tenant, inventory_key, date_value),
+                        "credit": amount,
+                        "memo": f"Persediaan {memo_label}",
+                        "cost_center": "sales",
+                    },
+                ]
+            )
+        type_label = ", ".join(
+            SALES_TYPE_LABELS.get(product_type, product_type)
+            for product_type in sorted(revenue)
+        )
+        description = (
+            f"Penjualan {type_label} {invoice_number} · "
+            f"{customer_name}{recognized_note}"
+        )[:255]
+        if memo:
+            description = f"{description} — {memo}"[:255]
+        party_type, party_id, party_name = _customer_party(
+            "customer", customer_id, customer_name
+        )
+        return create_journal(
+            tenant=tenant,
+            date_value=date_value,
+            description=description,
+            lines=lines,
+            entry_type=JournalEntry.EntryType.SALES,
+            source_module="sales",
+            source_type="sales_invoice",
+            source_id=str(invoice_id),
+            source_key=f"sales_invoice:{invoice_id}",
+            party_type=party_type,
+            party_id=party_id,
+            party_name=party_name,
+            user=user,
+            status=_journal_status(tenant, user),
+        )
+    except (ValidationError, ValueError) as error:
+        raise ValueError(
+            f"Jurnal penjualan gagal dibuat: {_error_text(error)}"
+        ) from error
+
+
+def post_sales_payment(
+    *,
+    tenant,
+    payment_id,
+    invoice_number,
+    payment_date,
+    amount,
+    customer_id=None,
+    customer_name="",
+    user=None,
+):
+    """Catat pembayaran tagihan penjualan: kas bertambah, piutang berkurang."""
+    try:
+        if not _ledger_gate(tenant, user):
+            return None
+        amount = _money(amount)
+        if amount <= 0:
+            return None
+        date_value, recognized_note = _ledger_date_with_note(tenant, payment_date)
+        cash = mapping_account(tenant, "CASH", date_value)
+        receivable = mapping_account(tenant, "AR", date_value)
+        party_type, party_id, party_name = _customer_party(
+            "customer", customer_id, customer_name
+        )
+        return create_journal(
+            tenant=tenant,
+            date_value=date_value,
+            description=f"Pembayaran tagihan {invoice_number}{recognized_note}"[:255],
+            lines=[
+                {
+                    "account": cash,
+                    "debit": amount,
+                    "memo": "Kas diterima",
+                    "cost_center": "sales",
+                },
+                {
+                    "account": receivable,
+                    "credit": amount,
+                    "memo": "Pelunasan piutang",
+                    "cost_center": "sales",
+                },
+            ],
+            entry_type=JournalEntry.EntryType.SALES,
+            source_module="sales",
+            source_type="sales_payment",
+            source_id=str(payment_id),
+            source_key=f"sales_payment:{payment_id}",
+            party_type=party_type,
+            party_id=party_id,
+            party_name=party_name,
+            user=user,
+            status=_journal_status(tenant, user),
+        )
+    except (ValidationError, ValueError) as error:
+        raise ValueError(
+            f"Jurnal pembayaran penjualan gagal dibuat: {_error_text(error)}"
         ) from error
