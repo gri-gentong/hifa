@@ -58,7 +58,7 @@ fruiting. Stok jual berasal langsung dari lot hasil Inokulasi.
 - Ekspor PDF/Excel laporan penjualan (cukup halaman layar pada tahap ini;
   ekspor dapat ditambahkan setelah tampilan stabil).
 - Jurnal kapitalisasi produksi `WIP_BAGLOG → FINISHED_BAGLOG` dan jurnal beban
-  overhead (lihat §11 dan §13).
+  overhead (lihat §11).
 - Jurnal terpisah untuk late cost (lihat §11).
 - Perubahan data historis setelah pesanan, tagihan, pembayaran, atau mutasi
   reservasi dibuat; semua dokumen bisnis append-only.
@@ -78,8 +78,10 @@ fruiting. Stok jual berasal langsung dari lot hasil Inokulasi.
 - **Append-only**: pesanan, baris pesanan, reservasi, mutasi reservasi,
   tagihan, baris tagihan, late cost, dan pembayaran tidak dapat diedit/dihapus;
   koreksi dilakukan dengan pembatalan/pelepasan reservasi atau dokumen baru.
-- **Pembulatan deterministik**: uang 4 desimal (`ROUND_HALF_UP`), harga satuan
-  4 desimal, HPP per baglog mengikuti kuantum 4 desimal dari laporan HPP.
+- **Pembulatan deterministik**: nilai penjualan (harga satuan, total baris,
+  total tagihan, pembayaran) memakai 2 desimal Rupiah (`ROUND_HALF_UP`) agar
+  sama dengan presisi jurnal keuangan; HPP per baglog dan total HPP/late cost
+  tetap memakai 4 desimal dari laporan HPP.
 - **Satu alur status**: status pesanan dan status pembayaran diturunkan dari
   aksi bisnis, bukan diisi manual.
 
@@ -112,7 +114,7 @@ Riwayat harga jual append-only per tenant, varietas, dan pelanggan opsional.
 Field: `tenant` FK CASCADE related_name `baglog_sale_prices`; `variety` FK
 `production.Variety` PROTECT related_name `baglog_sale_prices`; `customer` FK
 `Customer` PROTECT null/blank related_name `baglog_sale_prices`; `price_per_baglog`
-Decimal(19,4) validasi > 0; `effective_from` DateField; `created_by` FK user
+Decimal(19,2) validasi > 0; `effective_from` DateField; `created_by` FK user
 SET_NULL; `created_at`.
 
 Aturan:
@@ -159,7 +161,7 @@ Satu baris varietas pada pesanan.
 
 Field: `order` FK CASCADE related_name `lines`; `variety` FK `Variety` PROTECT
 related_name `baglog_order_lines`; `quantity` PositiveIntegerField validasi > 0;
-`unit_price` Decimal(19,4) snapshot harga; `created_at`.
+`unit_price` Decimal(19,2) snapshot harga; `created_at`.
 
 Aturan:
 - Unique `(order, variety)` → `uniq_baglog_order_line_variety`.
@@ -211,7 +213,7 @@ Tagihan yang lahir dari pemenuhan pesanan.
 Field: `tenant` FK CASCADE related_name `baglog_invoices`; `order` FK
 `BaglogOrder` PROTECT related_name `invoices`; `invoice_number`
 CharField(36) editable=False; `invoice_date` DateField default localdate;
-`total` Decimal(19,4) default 0; `created_by` FK user SET_NULL; `created_at`.
+`total` Decimal(19,2) default 0; `created_by` FK user SET_NULL; `created_at`.
 
 Aturan:
 - Unique `(tenant, invoice_number)`; index `(tenant, invoice_date)`,
@@ -226,15 +228,16 @@ Aturan:
 ### 4.8 `BaglogInvoiceLine`
 Baris tagihan yang mengikat harga pesanan dan snapshot HPP lot.
 
-Status biaya: `unset` ("Belum dihitung"), `provisional` ("Provisional"),
-`final` ("Final").
+Status biaya: `provisional` ("Provisional"), `final` ("Final"). Snapshot HPP
+selalu dapat dihitung dari alokasi Inokulasi, sehingga status `unset` tidak
+dipakai.
 
 Field: `invoice` FK PROTECT related_name `lines`; `order_line` FK
 `BaglogOrderLine` PROTECT related_name `invoice_lines`; `allocation` FK
 `InoculationAllocation` PROTECT related_name `sales_invoice_lines`; `quantity`
-PositiveIntegerField > 0; `unit_price` Decimal(19,4); `line_total`
-Decimal(19,4); `unit_cost` Decimal(27,8) default 0; `cost_total`
-Decimal(19,4) default 0; `cost_status` CharField(12) default unset;
+PositiveIntegerField > 0; `unit_price` Decimal(19,2); `line_total`
+Decimal(19,2); `unit_cost` Decimal(27,8) default 0; `cost_total`
+Decimal(19,4) default 0; `cost_status` CharField(12) default provisional;
 `cost_finalized_at` DateTimeField null/blank.
 
 Aturan:
@@ -245,7 +248,7 @@ Aturan:
   - `allocation.variety == order_line.variety` dan tenant lot = tenant
     invoice;
   - `unit_price == order_line.unit_price`;
-  - `line_total == unit_price * quantity` (kuantum 4 desimal);
+  - `line_total == unit_price * quantity` (kuantum 2 desimal);
   - `cost_total == unit_cost * quantity` (kuantum 4 desimal).
 - `delete()` selalu ditolak.
 
@@ -269,7 +272,7 @@ Aturan:
 Pembayaran atas tagihan.
 
 Field: `invoice` FK `BaglogInvoice` PROTECT related_name `payments`;
-`payment_date` DateField default localdate; `amount` Decimal(19,4) > 0;
+`payment_date` DateField default localdate; `amount` Decimal(19,2) > 0;
 `reference` CharField(100) blank; `note` CharField(240) blank; `created_by` FK
 user SET_NULL; `created_at`.
 
@@ -354,8 +357,7 @@ Aturan:
     dengan lot, qty, harga snapshot, serta snapshot HPP (`unit_cost`,
     `cost_total`, `cost_status`, `cost_finalized_at`);
   - `cost_status` = `final` bila seluruh Logging sumber lot sudah berperiode
-    overhead final, selain itu `provisional` (atau `unset` bila HPP tidak
-    tersedia);
+    overhead final, selain itu `provisional`;
   - total invoice = jumlah `line_total`; status order menjadi `fulfilled` bila
     seluruh baris terpenuhi, selain itu `partial`;
   - panggil `post_baglog_invoice` di transaksi yang sama; error jurnal
@@ -392,8 +394,8 @@ Aturan:
   - `late_cost = sum(line.late_costs.amount)`;
   - `cogs = sum(line.cost_total) + late_cost`;
   - `margin = invoice.total - cogs`;
-  - status biaya = `unset` bila ada baris unset, `provisional` bila ada baris
-    provisional, selain itu `final`; sertakan label tampilan.
+  - status biaya = `provisional` bila ada baris provisional, selain itu
+    `final`; sertakan label tampilan.
 - `post_late_costs_for_overhead(*, period, user)`:
   - hanya untuk periode `final`; dipanggil dari
     `production.overhead.close_overhead_month` di dalam transaksi yang sama
@@ -414,8 +416,10 @@ Aturan:
 - `sales_month_metrics(tenant, month_start)`:
   - tagihan pada bulan berjalan: pendapatan, HPP termasuk late cost, margin,
     jumlah tagihan;
-  - late cost yang diposting untuk periode overhead bulan terpilih;
-  - pembayaran diterima pada bulan terpilih;
+  - late cost difilter berdasarkan `overhead_period.period` = bulan terpilih
+    (bukan bulan `created_at`); tanggal pembuatan tetap ditampilkan pada
+    rincian laporan;
+  - pembayaran diterima pada bulan terpilih berdasarkan `payment_date`;
   - piutang akhir bulan = total tagihan bertanggal ≤ akhir bulan dikurangi
     pembayaran bertanggal ≤ akhir bulan.
 
@@ -430,10 +434,11 @@ peran lain, serta `create_journal` idempoten lewat `source_key`.
 - Parameter: `tenant`, `invoice_id`, `invoice_number`, `invoice_date`, `total`,
   `cost_total`, `memo=None`, `customer_id`, `customer_name`, `user`.
 - Bila `finance` nonaktif → `None`.
-- Total tagihan > 0:
-  - `Dr AR` / `Cr SALES_REVENUE_BAGLOG` sebesar total;
+- Total tagihan > 0 (sudah 2 desimal, sama persis dengan `JournalLine`):
+  - `Dr AR` / `Cr SALES_REVENUE_BAGLOG` sebesar total tagihan;
   - bila `cost_total > 0`: `Dr COGS_BAGLOG` / `Cr FINISHED_BAGLOG` sebesar
-    snapshot HPP.
+    `_money(cost_total)` (snapshot HPP 4 desimal dibulatkan ke 2 desimal untuk
+    jurnal; laporan HPP tetap 4 desimal).
 - `entry_type=SALES`, `source_module="sales"`,
   `source_type="baglog_invoice"`, `source_id=str(invoice_id)`,
   `source_key=f"baglog_invoice:{invoice_id}"`, party customer.
@@ -466,8 +471,8 @@ peran lain, serta `create_journal` idempoten lewat `source_key`.
   - tabel penjualan per pelanggan: jumlah tagihan, pendapatan, HPP, margin;
   - rincian tagihan bulan terpilih: nomor (mono), tanggal, pelanggan,
     total, status biaya (badge), HPP termasuk late cost, margin;
-  - rincian late cost bulan terpilih: tanggal, nomor tagihan, lot, periode
-    overhead, nominal delta.
+  - rincian late cost bulan terpilih (difilter `overhead_period.period`):
+    tanggal pembuatan, nomor tagihan, lot, periode overhead, nominal delta.
 - Piutang & Pembayaran:
   - daftar pembayaran bulan terpilih: tanggal, nomor tagihan, pelanggan,
     nominal, referensi;
@@ -598,23 +603,16 @@ modal per halaman.
   Belum ada jurnal yang memindahkan `WIP_BAGLOG` ke `FINISHED_BAGLOG` saat lot
   Inokulasi selesai, dan belum ada jurnal beban overhead karena mapping beban
   overhead belum lengkap.
-- Desain ini **menunda** jurnal kapitalisasi produksi dan jurnal overhead ke
-  tahap akuntansi tersendiri. Akibatnya, jurnal penjualan yang mengkredit
-  `FINISHED_BAGLOG` sebesar HPP snapshot dapat membuat saldo akun tersebut
-  negatif sampai tahap kapitalisasi diimplementasikan. Ini adalah keterbatasan
-  yang disengaja dan harus dicatat pada dokumentasi/status serta UI catatan
-  jurnal.
+- **Keputusan ruang lingkup yang sudah dikonfirmasi**: tahap ini memposting
+  jurnal penjualan lengkap (AR/pendapatan dan COGS/persediaan) seperti §7,
+  sedangkan jurnal kapitalisasi produksi, jurnal overhead, dan jurnal late cost
+  ditunda ke tahap akuntansi tersendiri. Akibatnya, `FINISHED_BAGLOG` dapat
+  bersaldo negatif sementara sampai tahap kapitalisasi diimplementasikan.
+  Keterbatasan ini harus dicatat pada dokumentasi/status dan catatan jurnal.
 - Late cost dicatat sebagai dokumen domain dan memengaruhi laporan HPP/margin,
   tetapi **belum dijurnal terpisah** pada tahap ini; penjurnalannya menunggu
   desain kapitalisasi produksi/overhead agar tidak menambah selisih akun
   persediaan.
-- Alternatif yang dapat dipilih saat persetujuan:
-  1. **Rekomendasi**: tetap posting jurnal tagihan lengkap (AR/pendapatan dan
-     COGS/persediaan) seperti §7, dengan keterbatasan di atas;
-  2. tunda sisi COGS/persediaan sampai tahap kapitalisasi (hanya AR/pendapatan
-     yang dijurnal);
-  3. perluas tahap ini untuk sekaligus mengerjakan kapitalisasi produksi dan
-     jurnal overhead (lingkup jauh lebih besar).
 
 ## 12. Migrasi, Integrasi, dan Kompatibilitas
 
@@ -635,15 +633,24 @@ modal per halaman.
 - Dokumentasi `docs/STATUS.md` dan `docs/LAPORAN.md` diperbarui setelah
   implementasi; `STATIC_VERSION` dinaikkan dan aset CSS dibangun ulang.
 
-## 13. Keputusan yang Perlu Dikonfirmasi
+## 13. Keputusan yang Sudah Dikonfirmasi
 
-1. **Kemasan fitur pelanggan**: setuju menambahkan fitur `customer` ke paket
-   Basic (via `seed_catalog`) agar penjualan Basic dapat membuat pelanggan?
-   Alternatif: halaman pelanggan digate oleh `sales` dan fitur `customer`
-   dibiarkan untuk kebutuhan lain — tidak direkomendasikan karena membingungkan.
-2. **Jurnal penjualan vs kapitalisasi produksi**: setuju dengan rekomendasi §11
-   (posting AR/pendapatan dan COGS/persediaan sekarang, tunda kapitalisasi
-   produksi/overhead dan jurnal late cost), atau pilih alternatif 2/3?
+1. **Kemasan fitur pelanggan**: fitur `customer` ditambahkan ke paket Basic
+   (via `seed_catalog`) agar tenant Basic dapat memakai master pelanggan untuk
+   penjualan; deskripsi paket Pro disesuaikan. Halaman pelanggan tetap digate
+   fitur `customer`; tenant Basic lama perlu menjalankan ulang
+   `manage.py seed_catalog`.
+2. **Jurnal penjualan vs kapitalisasi produksi**: memposting jurnal penjualan
+   lengkap (AR/pendapatan dan COGS/persediaan) sekarang; kapitalisasi
+   produksi, jurnal overhead, dan jurnal late cost ditunda ke tahap berikutnya
+   dengan keterbatasan yang dicatat di §11.
+3. **Presisi nilai penjualan**: nilai penjualan (harga, total tagihan,
+   pembayaran) memakai 2 desimal agar sinkron persis dengan jurnal keuangan;
+   HPP/late cost tetap 4 desimal untuk laporan.
+4. **Periode late cost di laporan**: difilter berdasarkan
+   `overhead_period.period` (bulan periode overhead), bukan bulan pembuatan.
+5. **Status biaya baris tagihan**: hanya `provisional` dan `final`; snapshot
+   HPP selalu tersedia saat pemenuhan sehingga status `unset` tidak dipakai.
 
 ## 14. Strategi Pengujian
 
