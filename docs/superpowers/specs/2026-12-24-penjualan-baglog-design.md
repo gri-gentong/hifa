@@ -195,6 +195,10 @@ Aturan:
   ditolak.
 - `delete()` menolak bila sudah dirujuk harga, pesanan, reservasi, atau baris
   tagihan; produk dinonaktifkan lewat `is_active`.
+- Menonaktifkan produk hanya memblokir pembuatan **harga dan pesanan baru**
+  dengan produk tersebut. Pesanan lama tetap sah dan dapat dikonfirmasi,
+  dicadangkan ulang, dipenuhi, atau dibatalkan; reservasi tidak dilepas
+  otomatis dan dokumen lama tetap menampilkan snapshot nama/satuan produk.
 - Produk baglog disediakan otomatis saat varietas aktif pertama kali dipakai di
   harga/pesanan (`resolve_baglog_product`), idempoten per tenant+varietas.
 
@@ -508,6 +512,9 @@ Adapter tahap ini:
   adapter yang aktif (`baglog_stock`).
 
 ### 5.4 Pesanan dan reservasi
+- Status aktif pelanggan dan produk hanya diperiksa saat membuat pesanan/harga
+  baru; transisi pesanan lama (`confirm`, `reserve_new`, `fulfill`, `reject`,
+  `cancel`) dan pembayaran tidak memeriksa ulang status aktif pelanggan/produk.
 - `create_sales_order(*, tenant, customer_id, user, order_date, note, lines)`:
   - transaksi atomik, lock tenant;
   - pelanggan harus aktif dan milik tenant;
@@ -585,9 +592,17 @@ Adapter tahap ini:
   - `allocation_source_loggings(allocation)`: kumpulan `BaglogLogging` unik
     dari `allocation.run.sources → sterilization_run.inputs → logging`.
   - `allocation_cost_snapshot(allocation, *, rates=None, final_months=None)`:
-    memakai `HppLot.from_allocation` + `overhead_for_allocation` untuk
-    mendapatkan `(unit_cost, cost_is_final)`; `cost_is_final` benar bila semua
-    logging sumber berada di bulan dengan `ProductionOverheadPeriod` final.
+    memakai `allocation.total_cost + overhead_for_allocation(...)` untuk
+    menghitung `total_cost` lot lalu `unit_cost = quantize(total_cost /
+    good_count, 8 desimal, ROUND_HALF_UP)`; mengembalikan `(unit_cost,
+    cost_is_final)` (plus total biaya lot bila dibutuhkan). `unit_cost` yang
+    dipakai snapshot penjualan adalah rasio **8 desimal belum dibulatkan ke 4
+    desimal**, bukan `HppLot.cost_per_baglog` yang ditampilkan laporan HPP
+    (4 desimal). `cost_is_final` benar bila semua logging sumber berada di
+    bulan dengan `ProductionOverheadPeriod` final. `cost_total` baris tagihan =
+    `quantize(unit_cost * quantity, 4 desimal)`; untuk penjualan satu lot penuh,
+    total kumulatif `cost_total + late_costs` sama dengan total biaya lot
+    laporan HPP pada kuantum 4 desimal.
   - Ekspose `_overhead_rate_data` sebagai `overhead_rate_data` atau pertahankan
     alias privat untuk kompatibilitas laporan yang sudah ada.
 - `invoice_totals(invoice)`:
@@ -603,8 +618,10 @@ Adapter tahap ini:
   - lock tenant; hitung ulang `overhead_rate_data` dan `final_months`;
   - iterasi seluruh `SalesInvoiceLine` tenant bertipe baglog berstatus
     `provisional` (select related/prefetch sumber) dan baris belum final;
-  - target total = `unit_cost_baru * quantity` (kuantum 4 desimal); delta =
-    target − (line.cost_total + jumlah late cost yang sudah ada);
+  - target total = `quantize(unit_cost_baru_8dp * quantity, 4 desimal)` di mana
+    `unit_cost_baru_8dp = quantize(total_cost_lot_baru / good_count, 8
+    desimal)` (rumus yang sama dengan snapshot awal); delta = target −
+    (line.cost_total + jumlah late cost yang sudah ada);
   - **semantik atribusi late cost**: delta yang dibukukan pada penutupan
     periode P adalah perubahan penuh HPP lot hasil evaluasi ulang HPP saat
     periode P ditutup (seluruh `rates`/`final_months` terbaru). Bila lot
@@ -743,9 +760,11 @@ tersedia.
   - baris produk/pelanggan yang hanya punya late cost periode M ditampilkan
     dengan qty 0 dan pendapatan 0; total setiap tabel sama dengan signal strip;
   - rincian tagihan bulan terpilih: nomor (mono), tanggal, pelanggan,
-    total, status biaya (badge), HPP snapshot, margin snapshot. Kolom ini
-    sengaja tidak mencampur late cost periode lain; koreksi late cost tampil
-    di tabel tersendiri;
+    total, status biaya (badge), HPP snapshot = jumlah `line.cost_total`, dan
+    margin snapshot = `invoice.total − HPP snapshot`. Kolom ini memakai
+    **hanya snapshot awal** (bukan `invoice_totals` yang memasukkan seluruh
+    late cost); late cost periode M tampil di tabel tersendiri sehingga bulan
+    lain tidak tercampur dan total tetap rekonsiliasi dengan signal strip;
   - rincian late cost periode M (difilter `overhead_period.period`):
     tanggal pembuatan, nomor tagihan, produk, pelanggan, lot, periode
     overhead, nominal delta.
@@ -755,9 +774,14 @@ tersedia.
   - daftar tagihan dengan saldo > 0 per akhir bulan: nomor, tanggal,
     pelanggan, total, dibayar s.d. bulan, saldo.
 - Fungsi domain di `reporting/sales.py` (dataclass/report builder) memakai
-  ulang `invoice_totals` dan `sales_month_metrics`; tidak menduplikasi rumus
-  HPP. Pengelompokan produk memakai snapshot `product_type`/`product_name`
-  pada baris tagihan.
+  `sales_month_metrics` sebagai dasar angka bulanan dan `invoice_totals` untuk
+  halaman/detail tagihan (HPP kumulatif termasuk semua late cost). Untuk tabel
+  bulanan, builder memakai helper snapshot `invoice_snapshot_totals` (jumlah
+  `line.cost_total` dan margin snapshot) ditambah `period_late_costs`; tidak
+  memakai `invoice_totals` lifetime di dalam tabel bulanan dan tidak
+  menduplikasi rumus HPP. Pengelompokan produk memakai snapshot
+  `product_type`/`product_name` pada baris tagihan, pelanggan memakai snapshot
+  `customer_name`.
 - Tautan silang ke `/laporan/hpp/` untuk detail HPP lot baglog.
 - Tidak ada PDF/Excel pada tahap ini (lihat non-cakupan).
 
@@ -776,6 +800,16 @@ tersedia.
     masing-masing (`production-bibit`, `stock-material`, `mushroom-invoice`)
     di atas fitur inti `sales`; tahap ini seluruh halaman penjualan memakai
     fitur `sales`.
+  - **Tenant dengan `sales` tanpa `customer`** (mis. paket kustom/data belum
+    di-seed): halaman penjualan tetap dapat diakses dan membaca/menampilkan
+    dokumen lama; daftar/pesanan/tagihan/laporan tetap berfungsi. Halaman
+    kelola pelanggan tetap 403 karena digate `customer`, tombol "Tambah
+    pelanggan" disembunyikan, dan form pesanan tetap boleh memilih pelanggan
+    aktif yang sudah ada. Bila belum ada pelanggan aktif, form pesanan
+    menampilkan empty state bahwa master pelanggan perlu diaktifkan/di-seed
+    (`manage.py seed_catalog` untuk tenant Basic) dan pembuatan pesanan
+    ditolak dengan pesan jelas. Semua paket standar (Basic/Pro/Premium) setelah
+    `seed_catalog` memiliki `sales` dan `customer` sekaligus.
 - **Peran**:
   - semua anggota aktif boleh melihat daftar/detail pesanan, tagihan, piutang,
     harga jual, pelanggan, dan ringkasan; halaman laporan penjualan mengikuti
@@ -980,6 +1014,16 @@ UI tahap ini hanya menampilkan produk baglog; elemen yang menunya generik
 9. **Integrasi pricing**: `SalesPrice` menjadi sumber tunggal harga jual;
    tahap ini tidak menulis `pricing.PriceSnapshot` atau mendaftarkan
    `SalesProduct` ke registry pricing.
+10. **Snapshot biaya per unit**: `SalesInvoiceLine.unit_cost` memakai rasio
+    total biaya lot / `good_count` berpresisi 8 desimal, bukan
+    `cost_per_baglog` 4 desimal laporan; `cost_total` tetap 4 desimal.
+11. **Rincian tagihan laporan bulanan**: memakai HPP snapshot dan margin
+    snapshot (tanpa late cost); late cost ditampilkan per periode di tabel
+    terpisah dan dimasukkan dalam breakdown bulanan. `invoice_totals` tetap
+    dipakai untuk detail tagihan kumulatif.
+12. **Tenant `sales` tanpa `customer`**: halaman penjualan tetap berfungsi
+    dengan pelanggan yang sudah ada; kelola pelanggan tetap 403 dan pembuatan
+    pesanan tanpa pelanggan aktif ditolak dengan pesan/empty state jelas.
 
 ## 14. Strategi Pengujian
 
@@ -1006,8 +1050,22 @@ UI tahap ini hanya menampilkan produk baglog; elemen yang menunya generik
   tolak tanggal bayar sebelum tanggal tagihan/tanggal masa depan, tolak tanggal
   invoice sebelum tanggal pesanan/tanggal masa depan, rollback bila periode
   jurnal tertutup.
-- **Pelanggan nonaktif**: menolak pesanan/harga baru tetapi pesanan lama tetap
-  bisa dikonfirmasi/dipenuhi/dibatalkan tanpa melepas reservasi otomatis.
+- **Pelanggan/produk nonaktif**: menolak pesanan/harga baru (dan harga produk
+  nonaktif) tetapi pesanan lama tetap bisa dikonfirmasi/dipenuhi/dibatalkan
+  tanpa melepas reservasi otomatis; snapshot nama produk/pelanggan tetap
+  tampil.
+- **Gating fitur silang**: tenant dengan `sales` tanpa `customer` tetap bisa
+  melihat penjualan dan memakai pelanggan yang sudah ada, tetapi halaman
+  pelanggan 403 dan pembuatan pesanan tanpa pelanggan aktif ditolak dengan
+  empty state yang jelas.
+- **Snapshot biaya 8 desimal**: uji `unit_cost` snapshot memakai rasio 8
+  desimal dari total biaya lot, bukan `cost_per_baglog` 4 desimal laporan;
+  penjualan lot penuh setelah semua overhead final menghasilkan total
+  `cost_total + late_costs` sama dengan total biaya lot pada kuantum 4 desimal;
+  penjualan sebagian memakai proporsi kuantitas yang sama.
+- **Rekonsiliasi laporan bulanan**: rincian tagihan bulan M memakai HPP snapshot
+  saja (bukan `invoice_totals` lifetime); tabel breakdown memasukkan late cost
+  periode M; total semuanya sama dengan signal strip.
 - **Late cost**: tutup overhead memicu delta positif/negatif, status final
   hanya saat semua sumber lot final, tidak ada delta nol, idempotensi, unique
   per periode, tenant isolation, rollback bila error; uji lot bersumber dari
