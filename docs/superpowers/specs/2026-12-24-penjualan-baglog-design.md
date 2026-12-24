@@ -93,6 +93,8 @@ fruiting. Untuk baglog, stok jual berasal langsung dari lot hasil Inokulasi.
   overhead, dan jurnal terpisah untuk late cost (lihat §11).
 - Perubahan data historis setelah pesanan, tagihan, pembayaran, atau mutasi
   reservasi dibuat; semua dokumen bisnis append-only.
+- Integrasi `SalesPrice`/penjualan ke `pricing.PriceSnapshot` atau registry
+  subjek harga `pricing` (lihat §12).
 
 ## 3. Prinsip Domain
 
@@ -102,9 +104,10 @@ fruiting. Untuk baglog, stok jual berasal langsung dari lot hasil Inokulasi.
   tagihan, pembayaran, jurnal) hanya mengenal `SalesProduct` dan
   `product_type`. Perbedaan stok/HPP (lot baglog vs saldo material, FIFO vs
   rata-rata tertimbang, late cost overhead) diisolasi di adapter produk.
-- **Snapshot produk dan harga**: nama produk, jenis, satuan, dan harga satuan
-  disalin ke baris pesanan/tagihan saat dokumen dibuat; perubahan katalog atau
-  harga berikutnya tidak mengubah dokumen lama.
+- **Snapshot produk, pelanggan, dan harga**: nama/jenis/satuan produk, harga
+  satuan, serta identitas pelanggan (nama, telepon, email, alamat) disalin ke
+  pesanan dan tagihan saat dokumen dibuat; perubahan katalog, harga, atau
+  master pelanggan berikutnya tidak mengubah dokumen dan laporan lama.
 - **Snapshot HPP**: HPP per unit dan status finalitasnya disalin ke baris
   tagihan saat pemenuhan; late cost hanya menambah baris delta, tidak mengubah
   snapshot awal.
@@ -229,15 +232,20 @@ Status: `submitted` ("Diajukan"), `approved` ("Disetujui"), `partial`
 `cancelled` ("Dibatalkan").
 
 Field: `tenant` FK CASCADE related_name `sales_orders`; `customer` FK
-`Customer` PROTECT related_name `sales_orders`; `order_number`
-CharField(32) editable=False; `order_date` DateField default localdate; `status`
-CharField(16) default submitted; `note` CharField(500) blank; `created_by` FK
-user SET_NULL related_name `sales_orders_created`; `confirmed_by` FK user
-SET_NULL related_name `sales_orders_confirmed`; `confirmed_at` DateTimeField
-null/blank; `created_at`, `updated_at`.
+`Customer` PROTECT related_name `sales_orders`; snapshot pelanggan
+`customer_name` CharField(180), `customer_phone` CharField(40) blank,
+`customer_email` EmailField blank, `customer_address` TextField blank;
+`order_number` CharField(32) editable=False; `order_date` DateField default
+localdate; `status` CharField(16) default submitted; `note` CharField(500)
+blank; `created_by` FK user SET_NULL related_name `sales_orders_created`;
+`confirmed_by` FK user SET_NULL related_name `sales_orders_confirmed`;
+`confirmed_at` DateTimeField null/blank; `created_at`, `updated_at`.
 
 Aturan:
 - Unique `(tenant, order_number)`; index `(tenant, status, order_date)`.
+- Snapshot pelanggan diisi dari master pelanggan saat insert dan tidak dapat
+  diubah; pengelompokan/filter tetap memakai FK `customer`, sedangkan tampilan
+  dan laporan historis memakai field snapshot.
 - Nomor dibuat saat insert dengan pola `SO-YYYYMMDD-001` per tenant per tanggal
   pesanan, di bawah lock baris `Tenant` (`select_for_update`) dan dihitung dari
   nomor berurutan tertinggi, mirip `_next_number` produksi.
@@ -245,10 +253,10 @@ Aturan:
   bertanggal masa depan); tanggal lampau diperbolehkan. Validasi tanggal ada di
   service dan `save()` saat insert.
 - `save()` saat insert memvalidasi pelanggan aktif dan satu tenant dengan
-  pesanan; saat update hanya boleh mengubah `status`, `confirmed_by`,
-  `confirmed_at`, dan `updated_at` (transisi lewat service) tanpa memeriksa
-  ulang status aktif pelanggan, dan `customer`/`order_number` tidak boleh
-  diubah.
+  pesanan serta mengisi snapshot pelanggan; saat update hanya boleh mengubah
+  `status`, `confirmed_by`, `confirmed_at`, dan `updated_at` (transisi lewat
+  service) tanpa memeriksa ulang status aktif pelanggan, dan
+  `customer`/`order_number`/field snapshot pelanggan tidak boleh diubah.
 - `delete()` selalu `ValueError`.
 
 ### 4.5 `SalesOrderLine`
@@ -317,13 +325,19 @@ Aturan:
 Tagihan yang lahir dari pemenuhan pesanan.
 
 Field: `tenant` FK CASCADE related_name `sales_invoices`; `order` FK
-`SalesOrder` PROTECT related_name `invoices`; `invoice_number`
+`SalesOrder` PROTECT related_name `invoices`; `customer` FK `Customer` PROTECT
+related_name `sales_invoices`; snapshot pelanggan `customer_name`
+CharField(180), `customer_phone` CharField(40) blank, `customer_email`
+EmailField blank, `customer_address` TextField blank; `invoice_number`
 CharField(36) editable=False; `invoice_date` DateField default localdate;
 `total` Decimal(19,2) default 0; `created_by` FK user SET_NULL; `created_at`.
 
 Aturan:
 - Unique `(tenant, invoice_number)`; index `(tenant, invoice_date)`,
   `(tenant, order)`.
+- Snapshot pelanggan disalin dari snapshot `SalesOrder` (bukan dari master
+  pelanggan terkini) dan tidak dapat diubah; `customer_name` snapshot inilah
+  yang dipakai untuk deskripsi jurnal, tampilan tagihan, dan laporan.
 - Nomor `INV-YYYYMMDD-0001` per tenant per tanggal invoice di bawah lock
   tenant, dihitung dari nomor berurutan tertinggi.
 - `save()` hanya insert; validasi order satu tenant, `invoice_date >=
@@ -591,6 +605,17 @@ Adapter tahap ini:
     `provisional` (select related/prefetch sumber) dan baris belum final;
   - target total = `unit_cost_baru * quantity` (kuantum 4 desimal); delta =
     target − (line.cost_total + jumlah late cost yang sudah ada);
+  - **semantik atribusi late cost**: delta yang dibukukan pada penutupan
+    periode P adalah perubahan penuh HPP lot hasil evaluasi ulang HPP saat
+    periode P ditutup (seluruh `rates`/`final_months` terbaru). Bila lot
+    bersumber dari Logging beberapa bulan, penutupan P juga mengubah tarif
+    provisional bulan sumber lain yang masih draft, sehingga delta tersebut
+    ikut dibukukan ke P. Ini disengaja agar total HPP baris tagihan selalu
+    sama dengan HPP lot pada `/laporan/hpp/` saat itu; catatan `SalesLateCost`
+    menyebutkan bahwa delta dapat mencakup penyesuaian tarif provisional bulan
+    draft. Penutupan bulan berikutnya membukukan sisa selisihnya, dan setelah
+    semua bulan sumber final jumlah `cost_total + late_costs` sama dengan HPP
+    final laporan HPP;
   - bila delta ≠ 0, buat `SalesLateCost` dengan `overhead_period`,
     `unit_cost_before = current_total / quantity` (8 desimal), `unit_cost_after`,
     catatan tanggal periode; unique per `(invoice_line, overhead_period)`
@@ -677,7 +702,8 @@ tersedia.
     transaksi pemenuhan rollback.
 - `entry_type=SALES`, `source_module="sales"`,
   `source_type="sales_invoice"`, `source_id=str(invoice_id)`,
-  `source_key=f"sales_invoice:{invoice_id}"`, party customer.
+  `source_key=f"sales_invoice:{invoice_id}"`, party customer (nama party dari
+  snapshot `customer_name` tagihan).
 - Deskripsi: `Penjualan {label jenis produk} {invoice_number} ·
   {customer_name}` + catatan pengakuan tanggal, maksimal 255 karakter.
 
@@ -710,8 +736,10 @@ tersedia.
   - tabel penjualan per produk (snapshot `product_name`; untuk baglog tampil
     per varietas): qty, pendapatan, HPP dasar, late cost periode M, HPP total,
     margin;
-  - tabel penjualan per pelanggan: jumlah tagihan, qty, pendapatan, HPP dasar,
-    late cost periode M, HPP total, margin;
+  - tabel penjualan per pelanggan (dikelompokkan berdasarkan snapshot
+    `customer_name` tagihan agar rename pelanggan tidak mengubah laporan
+    historis): jumlah tagihan, qty, pendapatan, HPP dasar, late cost periode
+    M, HPP total, margin;
   - baris produk/pelanggan yang hanya punya late cost periode M ditampilkan
     dengan qty 0 dan pendapatan 0; total setiap tabel sama dengan signal strip;
   - rincian tagihan bulan terpilih: nomor (mono), tanggal, pelanggan,
@@ -822,7 +850,8 @@ UI tahap ini hanya menampilkan produk baglog; elemen yang menunya generik
   repeater maksimal 20 baris (varietas aktif + jumlah diisi angka Indonesia).
   Form menegaskan harga diambil dari daftar harga berlaku pada tanggal
   pesanan.
-- `/penjualan/pesanan/<id>/`: ringkasan status/nomor/pelanggan/tanggal, progress
+- `/penjualan/pesanan/<id>/`: ringkasan status/nomor/pelanggan (snapshot
+  historis)/tanggal, progress
   per baris (produk, dipesan, terpenuhi, dicadangkan, kekurangan), rincian
   reservasi (lot mono, qty, sisa saldo), daftar tagihan terkait, dan aksi
   kondisional:
@@ -842,8 +871,9 @@ UI tahap ini hanya menampilkan produk baglog; elemen yang menunya generik
   pelanggan, pencarian nomor/pelanggan; tabel nomor (mono), tanggal, pelanggan,
   pesanan, total, dibayar, sisa, status pembayaran (badge), status biaya
   (badge); paginasi.
-- `/penjualan/tagihan/<id>/`: identitas tagihan, pelanggan, pesanan, total,
-  dibayar, sisa (tabular), status pembayaran dan status biaya; tabel baris
+- `/penjualan/tagihan/<id>/`: identitas tagihan, pelanggan (snapshot
+  historis), pesanan, total, dibayar, sisa (tabular), status pembayaran dan
+  status biaya; tabel baris
   (produk, lot/sumber mono, qty, harga, line total, HPP/unit, HPP total, status
   biaya); daftar late cost; ringkasan HPP/margin; riwayat pembayaran; modal
   pembayaran (tanggal, nominal default sisa, referensi, catatan) dengan tombol
@@ -903,6 +933,15 @@ UI tahap ini hanya menampilkan produk baglog; elemen yang menunya generik
   `tenancy/views.py` (global search), `config/urls.py` (`penjualan/` dan
   `laporan/penjualan/`).
 - `tenancy/audit_trail.py`: aktifkan audit untuk app `sales`.
+- **Integrasi pricing**: `SalesPrice` adalah satu-satunya sumber kebenaran
+  daftar harga jual dan riwayatnya; penjualan **tidak** menulis
+  `pricing.PriceSnapshot` dan tidak mendaftarkan `SalesProduct` ke registry
+  subjek harga `pricing` pada tahap ini. Halaman `/harga/` yang ada tetap
+  menampilkan riwayat harga acuan/biaya material dan varietas; halaman
+  `/penjualan/harga/` menampilkan harga jual. `PriceRole.SALE_PRICE` dan
+  `EventType.SALE` yang sudah ada di pricing dibiarkan untuk integrasi
+  opsional di tahap lain (dapat ditambahkan lewat adapter/subscriber tanpa
+  mengubah skema dokumen penjualan).
 - Dokumentasi `docs/STATUS.md` dan `docs/LAPORAN.md` diperbarui setelah
   implementasi; `STATIC_VERSION` dinaikkan dan aset CSS dibangun ulang.
 
@@ -930,6 +969,17 @@ UI tahap ini hanya menampilkan produk baglog; elemen yang menunya generik
    jamur segar, dan bahan baku dengan adapter serta mapping akun per jenis.
    Implementasi tahap ini mengaktifkan alur baglog terlebih dahulu; adapter
    dan UI bibit/bahan baku/jamur menyusul memakai inti yang sama.
+7. **Late cost saat penutupan overhead**: delta yang dibukukan pada penutupan
+   periode P adalah perubahan penuh HPP lot dari evaluasi ulang saat P ditutup,
+   termasuk dampak perubahan tarif provisional bulan sumber draft lain, agar
+   HPP baris tagihan selalu sama dengan laporan HPP; penutupan berikutnya
+   membukukan sisanya.
+8. **Snapshot pelanggan historis**: pesanan dan tagihan menyimpan snapshot
+   nama/telepon/email/alamat pelanggan; tampilan, jurnal, dan laporan memakai
+   snapshot tersebut, bukan master pelanggan terkini.
+9. **Integrasi pricing**: `SalesPrice` menjadi sumber tunggal harga jual;
+   tahap ini tidak menulis `pricing.PriceSnapshot` atau mendaftarkan
+   `SalesProduct` ke registry pricing.
 
 ## 14. Strategi Pengujian
 
@@ -960,7 +1010,18 @@ UI tahap ini hanya menampilkan produk baglog; elemen yang menunya generik
   bisa dikonfirmasi/dipenuhi/dibatalkan tanpa melepas reservasi otomatis.
 - **Late cost**: tutup overhead memicu delta positif/negatif, status final
   hanya saat semua sumber lot final, tidak ada delta nol, idempotensi, unique
-  per periode, tenant isolation, rollback bila error.
+  per periode, tenant isolation, rollback bila error; uji lot bersumber dari
+  dua bulan overhead untuk memastikan delta penutupan pertama sama dengan
+  selisih HPP laporan HPP saat itu dan penutupan kedua menghabiskan sisa
+  selisih hingga total `cost_total + late_costs` sama dengan HPP final.
+- **Snapshot pelanggan**: rename/ubah kontak pelanggan tidak mengubah snapshot
+  nama/kontak pada pesanan/tagihan lama, deskripsi jurnal, dan laporan
+  historis; pesanan baru memakai data pelanggan terbaru saat dibuat.
+- **Integrasi pricing**: membuat `SalesPrice` dan memenuhi pesanan tidak
+  membuat baris `pricing.PriceSnapshot`; `/harga/` existing tidak berubah dan
+  `/penjualan/harga/` membaca `SalesPrice`.
+- **Snapshot produk/pelanggan**: validasi snapshot tidak dapat diubah saat
+  update pesanan/tagihan.
 - **Jurnal**: fitur finance nonaktif tidak membuat jurnal; owner posted, peran
   lain draft; mapping AR/pendapatan/COGS/persediaan/kas per jenis produk
   (termasuk uji unit `post_sales_invoice` multi-jenis produk untuk memastikan
