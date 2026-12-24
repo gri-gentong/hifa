@@ -1,0 +1,87 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Pesanan · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Penjualan baglog · Pesanan' title='Pesanan' description='Daftar pesanan pelanggan beserta status, nilai, dan progres pemenuhan. Pesanan bersifat append-only tanpa edit atau hapus.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='sales' %}
+
+{% if can_manage %}
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    <a href="{% url 'sales-order-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Buat pesanan</a>
+  </div>
+</div>
+{% endif %}
+
+<div class="filter-panel__intro mt-6">
+  <h2 class="filter-panel__title">Saring pesanan</h2>
+  <p class="filter-panel__description">Cari nomor pesanan atau nama pelanggan, lalu saring status dan pelanggan.</p>
+</div>
+<section class="filter-panel">
+  <form method="get" class="filter-form">
+    <input name="q" value="{{ search_query }}" placeholder="Cari nomor pesanan atau pelanggan..." class="form-field filter-form__search" aria-label="Cari pesanan">
+    <select name="status" class="form-field filter-form__select" aria-label="Saring status pesanan">
+      <option value="">Semua status</option>
+      {% for value, label in status_choices %}
+        <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select name="customer" class="form-field filter-form__select" aria-label="Saring pelanggan pesanan">
+      <option value="">Semua pelanggan</option>
+      {% for customer in customers %}
+        <option value="{{ customer.pk }}" {% if customer_filter == customer.pk|stringformat:'s' %}selected{% endif %}>{{ customer.name }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn-secondary" type="submit">Terapkan</button>
+    {% if search_query or status_filter or customer_filter %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+  </form>
+</section>
+
+<section class="ledger-panel mt-7">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Daftar pesanan</h2>
+      <p class="ledger-panel__description">Status pesanan mengikuti transisi submitted, approved, partial, fulfilled, rejected, atau cancelled.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Nomor</th>
+          <th>Tanggal</th>
+          <th>Pelanggan</th>
+          <th>Status</th>
+          <th class="text-right">Nilai pesanan</th>
+          <th class="text-right">Baris</th>
+          <th class="text-right">Progres pemenuhan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for order in orders %}
+          <tr>
+            <td class="font-semibold font-mono"><a href="{% url 'sales-order-detail' order.pk %}" class="text-primary hover:underline">{{ order.order_number }}</a></td>
+            <td>{{ order.order_date|date:'d M Y' }}</td>
+            <td>{{ order.customer_name }}</td>
+            <td>{% include 'tenancy/partials/status_badge.html' with tone=order.status_tone icon=order.status_icon label=order.status_label %}</td>
+            <td class="text-right font-semibold tabular">{{ order.total_value|rupiah }}</td>
+            <td class="text-right tabular">{{ order.line_count|angka_ringkas }}</td>
+            <td class="text-right tabular">
+              <span>{{ order.total_fulfilled|angka_ringkas }} / {{ order.total_ordered|angka_ringkas }}</span>
+              <span class="block text-xs text-fg-subtle">{{ order.fulfillment_percent }}%</span>
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="7" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada pesanan' description='Buat pesanan untuk pelanggan aktif dengan harga jual yang sudah berlaku.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% include 'tenancy/partials/pagination.html' with page_obj=page_obj %}
+  </div>
+</section>
+{% endblock %}

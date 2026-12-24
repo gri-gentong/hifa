@@ -1,0 +1,255 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Tagihan {{ invoice.invoice_number }} · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Penjualan baglog · Tagihan' title=invoice.invoice_number mono=True description='Detail tagihan, snapshot produk dan biaya, late cost, ringkasan margin, serta riwayat pembayaran.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='sales' %}
+
+{% if can_manage and can_pay %}
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    <button type="button" class="btn-primary" data-modal-open="payment-modal">{% include 'tenancy/partials/icon.html' with name='coins' size='h-4 w-4' %} Catat pembayaran</button>
+  </div>
+</div>
+{% endif %}
+
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <p class="ledger-panel__eyebrow">Ringkasan tagihan</p>
+      <h2 class="ledger-panel__title">{{ invoice.invoice_number }}</h2>
+      <p class="ledger-panel__description">Terbit {{ invoice.invoice_date|date:'d M Y' }}{% if invoice.created_by %} oleh {{ invoice.created_by.email }}{% endif %}.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      {% include 'tenancy/partials/status_badge.html' with tone=payment_status.tone icon=payment_status.icon label=payment_status.label %}
+      {% include 'tenancy/partials/status_badge.html' with tone=cost_tone icon=cost_icon label=cost_label %}
+    </div>
+  </div>
+  <div class="ledger-panel__body">
+    <dl class="stat-list">
+      <div>
+        <dt>Pelanggan (snapshot)</dt>
+        <dd>
+          <span class="font-semibold">{{ invoice.customer_name }}</span>
+          {% if invoice.customer_phone %}<span class="block text-xs text-fg-subtle">{{ invoice.customer_phone }}</span>{% endif %}
+          {% if invoice.customer_email %}<span class="block text-xs text-fg-subtle">{{ invoice.customer_email }}</span>{% endif %}
+          {% if invoice.customer_address %}<span class="block text-xs text-fg-subtle">{{ invoice.customer_address }}</span>{% endif %}
+        </dd>
+      </div>
+      <div>
+        <dt>Pesanan</dt>
+        <dd><a href="{% url 'sales-order-detail' invoice.order.pk %}" class="font-mono font-semibold text-primary hover:underline">{{ invoice.order.order_number }}</a></dd>
+      </div>
+      <div>
+        <dt>Total tagihan</dt>
+        <dd class="tabular font-semibold">{{ invoice.total|rupiah }}</dd>
+      </div>
+      <div>
+        <dt>Dibayar</dt>
+        <dd class="tabular">{{ paid_total|rupiah }}</dd>
+      </div>
+      <div>
+        <dt>Sisa piutang</dt>
+        <dd class="tabular font-semibold">{{ balance|rupiah }}</dd>
+      </div>
+    </dl>
+    {% if cost_status == 'provisional' %}
+      <p class="mt-4 text-sm text-fg-muted">Snapshot HPP masih provisional, menunggu penutupan overhead periode sumber. Late cost dicatat terpisah tanpa mengubah snapshot awal.</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Baris tagihan dan snapshot HPP</h2>
+      <p class="ledger-panel__description">Produk, harga, sumber lot, dan HPP disimpan sebagai snapshot saat pemenuhan.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Produk</th>
+          <th>Lot / sumber</th>
+          <th class="text-right">Qty</th>
+          <th class="text-right">Harga</th>
+          <th class="text-right">Line total</th>
+          <th class="text-right">HPP/unit</th>
+          <th class="text-right">HPP total</th>
+          <th>Status biaya</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for line in lines %}
+          <tr>
+            <td>
+              <div class="font-semibold">{{ line.product_name }}</div>
+              <div class="text-xs text-fg-subtle">{{ line.unit_label }}</div>
+            </td>
+            <td class="font-mono">
+              {% if line.allocation_id %}{{ line.allocation.lot_number }}{% elif line.material_id %}{{ line.material.name }}{% else %}—{% endif %}
+            </td>
+            <td class="text-right tabular">{{ line.quantity|angka_ringkas }}</td>
+            <td class="text-right tabular">{{ line.unit_price|rupiah }}</td>
+            <td class="text-right font-semibold tabular">{{ line.line_total|rupiah }}</td>
+            <td class="text-right tabular">{{ line.unit_cost|angka_ringkas }}</td>
+            <td class="text-right tabular">{{ line.cost_total|angka_ringkas }}</td>
+            <td>
+              {% if line.cost_status == 'provisional' %}
+                {% include 'tenancy/partials/status_badge.html' with tone='warning' icon='clock' label=line.get_cost_status_display %}
+              {% else %}
+                {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label=line.get_cost_status_display %}
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="8" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada baris tagihan' description='Tagihan tidak memiliki baris produk.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Ringkasan HPP dan margin</h2>
+      <p class="ledger-panel__description">HPP total = snapshot HPP baris tagihan ditambah seluruh late cost kumulatif.</p>
+    </div>
+  </div>
+  <div class="ledger-panel__body">
+    <dl class="stat-list">
+      <div>
+        <dt>Pendapatan</dt>
+        <dd class="tabular">{{ totals.revenue|rupiah }}</dd>
+      </div>
+      <div>
+        <dt>HPP snapshot</dt>
+        <dd class="tabular">{{ totals.snapshot_cost|angka_ringkas }}</dd>
+      </div>
+      <div>
+        <dt>Late cost</dt>
+        <dd class="tabular">{{ totals.late_cost|angka_ringkas }}</dd>
+      </div>
+      <div>
+        <dt>HPP total</dt>
+        <dd class="tabular font-semibold">{{ totals.cogs|angka_ringkas }}</dd>
+      </div>
+      <div>
+        <dt>Margin</dt>
+        <dd class="tabular font-semibold">{{ totals.margin|angka_ringkas }}</dd>
+      </div>
+    </dl>
+  </div>
+</section>
+
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Late cost HPP</h2>
+      <p class="ledger-panel__description">Selisih HPP dari penutupan overhead periode setelah tagihan terbit.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Tanggal</th>
+          <th>Produk / baris</th>
+          <th>Periode overhead</th>
+          <th class="text-right">Nominal</th>
+          <th>Catatan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for cost in late_costs %}
+          <tr>
+            <td>{{ cost.created_at|date:'d M Y' }}</td>
+            <td>{{ cost.invoice_line.product_name }}</td>
+            <td class="font-mono">{% if cost.overhead_period %}{{ cost.overhead_period.period|date:'m/Y' }}{% else %}—{% endif %}</td>
+            <td class="text-right font-semibold tabular">{{ cost.amount|angka_ringkas }}</td>
+            <td>{{ cost.note|default:'—' }}</td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="5" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada late cost' description='Late cost muncul saat periode overhead sumber lot ditutup setelah tagihan terbit.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Riwayat pembayaran</h2>
+      <p class="ledger-panel__description">Pembayaran bersifat append-only dan mengurangi saldo piutang tagihan ini.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Tanggal bayar</th>
+          <th class="text-right">Jumlah</th>
+          <th>Referensi</th>
+          <th>Catatan</th>
+          <th>Dicatat oleh</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for payment in payments %}
+          <tr>
+            <td>{{ payment.payment_date|date:'d M Y' }}</td>
+            <td class="text-right font-semibold tabular">{{ payment.amount|rupiah }}</td>
+            <td class="font-mono">{{ payment.reference|default:'—' }}</td>
+            <td>{{ payment.note|default:'—' }}</td>
+            <td>{{ payment.created_by.email|default:'—' }}</td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="5" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada pembayaran' description='Catat pembayaran untuk mengurangi sisa piutang tagihan ini.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if can_manage and can_pay or can_manage and payment_modal_open %}
+<dialog id="payment-modal" class="mp-form-dialog" aria-labelledby="payment-title"{% if payment_modal_open %} data-open-on-load="true"{% endif %}>
+  <form method="post" action="{% url 'sales-payment-create' invoice.pk %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
+    <div class="mp-form-dialog__header" data-modal-header>
+      <div>
+        <h2 id="payment-title" class="text-lg font-bold">Catat pembayaran {{ invoice.invoice_number }}</h2>
+        <p class="mt-1 text-sm text-fg-muted">Sisa piutang saat ini {{ balance|rupiah }}. Nominal tidak boleh melebihi sisa tagihan.</p>
+      </div>
+      <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+    </div>
+    <div class="mp-form-dialog__scroll-body">
+      {% if payment_form.non_field_errors %}
+        <div class="form-alert mb-4" role="alert">{% for error in payment_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+      {% endif %}
+      <div class="form-grid">
+        {% for field in payment_form %}{% include 'tenancy/partials/form_field.html' with field=field %}{% endfor %}
+      </div>
+    </div>
+    <div class="mp-form-dialog__footer" data-modal-footer>
+      <button type="button" class="btn-secondary" data-modal-close>Batal</button>
+      <button type="submit" class="btn-primary">Simpan pembayaran</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}

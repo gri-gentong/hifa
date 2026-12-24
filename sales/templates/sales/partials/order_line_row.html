@@ -1,0 +1,20 @@
+<div class="rounded-xl border border-line p-3" data-repeater-row>
+  {% if line_form.non_field_errors %}<p class="form-alert mb-2" role="alert">{{ line_form.non_field_errors|join:', ' }}</p>{% endif %}
+  <div class="form-row">
+    <div class="relative">
+      <label for="{{ line_form.product.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ line_form.product.label }}</label>
+      <div class="form-field-control relative">
+        {{ line_form.product }}
+        {% if line_form.product.errors %}<div class="field-error-tooltip" id="{{ line_form.product.auto_id }}_error" role="alert">{% for error in line_form.product.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+      </div>
+    </div>
+    <div class="relative">
+      <label for="{{ line_form.quantity.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ line_form.quantity.label }}</label>
+      <div class="form-field-control relative">
+        {{ line_form.quantity }}
+        {% if line_form.quantity.errors %}<div class="field-error-tooltip" id="{{ line_form.quantity.auto_id }}_error" role="alert">{% for error in line_form.quantity.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+      </div>
+    </div>
+    <button type="button" class="btn-secondary btn-sm form-row__action" data-remove-line>Hapus</button>
+  </div>
+</div>

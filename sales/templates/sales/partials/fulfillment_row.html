@@ -1,0 +1,22 @@
+{% load number_format %}
+<div class="rounded-xl border border-line p-3">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div class="min-w-0">
+      <p class="text-sm font-semibold">{{ row.line.product_name }}</p>
+      <p class="mt-1 text-xs text-fg-muted">
+        Sisa pesanan <span class="font-semibold tabular">{{ row.remaining|angka_ringkas }}</span> {{ row.line.unit_label }} ·
+        Reservasi aktif <span class="font-semibold tabular">{{ row.reserved|angka_ringkas }}</span> {{ row.line.unit_label }}
+      </p>
+      {% if row.progress.shortage > 0 %}
+        <p class="mt-1 text-xs text-fg-subtle">Kekurangan belum tercadang <span class="font-semibold tabular">{{ row.progress.shortage|angka_ringkas }}</span> {{ row.line.unit_label }}</p>
+      {% endif %}
+    </div>
+    <div class="w-full max-w-xs">
+      <label for="{{ row.field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ row.field.label }}</label>
+      <div class="form-field-control relative">
+        {{ row.field }}
+        {% if row.field.errors %}<div class="field-error-tooltip" id="{{ row.field.auto_id }}_error" role="alert">{% for error in row.field.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
