@@ -85,6 +85,7 @@ fruiting. Untuk baglog, stok jual berasal langsung dari lot hasil Inokulasi.
   baglog yang dikonsumsi melalui baris tagihan.
 - Portal pelanggan, faktur pajak, PPN, diskon bertingkat, termin pembayaran,
   atau aging piutang berbasis jatuh tempo.
+- Uang muka/advance pelanggan, saldo kredit pelanggan, dan nota kredit.
 - Pengiriman/logistik, surat jalan, dan retur penjualan.
 - Ekspor PDF/Excel laporan penjualan (cukup halaman layar pada tahap ini;
   ekspor dapat ditambahkan setelah tampilan stabil).
@@ -150,6 +151,11 @@ Aturan:
 - Tidak ada hard-delete dari UI; pelanggan dinonaktifkan lewat `is_active`.
   Model `delete()` menolak bila sudah dipakai pesanan/harga; pelanggan belum
   terpakai boleh dihapus hanya lewat admin/test.
+- Menonaktifkan pelanggan hanya memblokir pembuatan **pesanan dan harga baru**.
+  Pesanan lama tetap sah dan dapat dikonfirmasi, dicadangkan ulang, dipenuhi,
+  atau dibatalkan; reservasi yang masih aktif tidak dilepas otomatis dan
+  dilepas hanya saat pesanan dibatalkan secara eksplisit. Nama pelanggan lama
+  tetap tampil di dokumen historis.
 
 ### 4.2 `SalesProduct`
 Identitas produk yang dapat dijual, menghubungkan dokumen penjualan generik
@@ -235,8 +241,14 @@ Aturan:
 - Nomor dibuat saat insert dengan pola `SO-YYYYMMDD-001` per tenant per tanggal
   pesanan, di bawah lock baris `Tenant` (`select_for_update`) dan dihitung dari
   nomor berurutan tertinggi, mirip `_next_number` produksi.
-- `save()` memvalidasi pelanggan aktif dan satu tenant dengan pesanan; nomor
-  tidak boleh diubah setelah tersimpan.
+- `order_date` tidak boleh melebihi tanggal lokal hari ini (tidak ada pesanan
+  bertanggal masa depan); tanggal lampau diperbolehkan. Validasi tanggal ada di
+  service dan `save()` saat insert.
+- `save()` saat insert memvalidasi pelanggan aktif dan satu tenant dengan
+  pesanan; saat update hanya boleh mengubah `status`, `confirmed_by`,
+  `confirmed_at`, dan `updated_at` (transisi lewat service) tanpa memeriksa
+  ulang status aktif pelanggan, dan `customer`/`order_number` tidak boleh
+  diubah.
 - `delete()` selalu `ValueError`.
 
 ### 4.5 `SalesOrderLine`
@@ -314,8 +326,12 @@ Aturan:
   `(tenant, order)`.
 - Nomor `INV-YYYYMMDD-0001` per tenant per tanggal invoice di bawah lock
   tenant, dihitung dari nomor berurutan tertinggi.
-- `save()` hanya insert; validasi order satu tenant; total dihitung service
-  dari jumlah `line_total`; `delete()` selalu ditolak.
+- `save()` hanya insert; validasi order satu tenant, `invoice_date >=
+  order.order_date`, dan `invoice_date <=` tanggal lokal hari ini; total
+  dihitung service dari jumlah `line_total`; `delete()` selalu ditolak.
+- Bila fitur `finance` aktif dan tanggal invoice jatuh di periode akuntansi
+  tertutup atau posting jurnal gagal, seluruh transaksi pemenuhan rollback
+  (tidak ada tagihan/stok terpakai tanpa jurnal).
 - Satu tagihan dapat memuat beberapa jenis produk (mengikuti baris pesanan);
   jurnal memecah pendapatan dan HPP per jenis produk.
 - Pembayaran dan sisa tagihan dihitung dari `SalesPayment` (bukan kolom saldo
@@ -390,8 +406,16 @@ user SET_NULL; `created_at`.
 
 Aturan:
 - Check `amount > 0`; index `(invoice, payment_date)`.
-- `save()` hanya insert; validasi nominal tidak melebihi sisa tagihan di bawah
-  lock tenant + invoice; `delete()` selalu ditolak.
+- `save()` hanya insert; validasi di bawah lock tenant + invoice:
+  - `payment_date >= invoice.invoice_date` (tidak ada pembayaran sebelum
+    tagihan terbit; uang muka tidak didukung) dan `payment_date <=` tanggal
+    lokal hari ini;
+  - nominal > 0 dan tidak melebihi sisa tagihan.
+- Pembayaran tidak dapat mendahului tanggal tagihan sehingga rumus piutang
+  akhir bulan tidak pernah negatif karena urutan tanggal. Bila fitur `finance`
+  aktif dan periode tanggal pembayaran tertutup atau posting jurnal gagal,
+  transaksi pembayaran rollback.
+- `delete()` selalu ditolak.
 - Tidak ada tabel kredit/nota; koreksi pembayaran belum tersedia pada tahap
   ini.
 
@@ -473,6 +497,8 @@ Adapter tahap ini:
 - `create_sales_order(*, tenant, customer_id, user, order_date, note, lines)`:
   - transaksi atomik, lock tenant;
   - pelanggan harus aktif dan milik tenant;
+  - `order_date <=` tanggal lokal hari ini (tanggal lampau boleh); tanggal
+    masa depan ditolak sebelum menyentuh harga/stok;
   - minimal satu baris; setiap baris berisi `product_id` dan `quantity`;
     produk aktif milik tenant, jenisnya didukung adapter, satu produk hanya
     sekali per pesanan, `quantity > 0` dan lolos `validate_quantity`;
@@ -501,6 +527,9 @@ Adapter tahap ini:
 - `fulfill_sales_order(*, tenant, order_id, user, quantities,
   invoice_date=None)`:
   - hanya `approved`/`partial`; lock tenant + order;
+  - `invoice_date` default hari ini; wajib `>= order.order_date` dan `<=`
+    tanggal lokal hari ini; pesanan dengan pelanggan nonaktif tetap dapat
+    dipenuhi;
   - `quantities` memetakan id baris pesanan → jumlah ≥ 0; baris asing ditolak;
     jumlah tidak boleh melebihi sisa pesanan maupun reservasi aktif baris;
     total tagihan harus > 0;
@@ -520,6 +549,8 @@ Adapter tahap ini:
 - `record_sales_payment(*, tenant, invoice_id, user, payment_date, amount,
   reference="", note="")`:
   - transaksi atomik, lock tenant + invoice;
+  - `payment_date` default hari ini; wajib `>= invoice.invoice_date` dan `<=`
+    tanggal lokal hari ini (tanpa uang muka sebelum tagihan terbit);
   - `amount > 0` dan `amount <= total - jumlah pembayaran`;
   - buat `SalesPayment`, lalu panggil `post_sales_payment` di transaksi yang
     sama; error jurnal membatalkan pembayaran.
@@ -570,15 +601,27 @@ Adapter tahap ini:
   - idempoten: pemanggilan ulang tidak membuat delta nol; periode final tidak
     dapat dibuka kembali sehingga late cost tidak berulang untuk periode sama.
   - adapter non-baglog tidak memiliki late cost overhead pada tahap ini.
-- `sales_month_metrics(tenant, month_start)`:
-  - tagihan pada bulan berjalan: pendapatan, HPP termasuk late cost, margin,
-    jumlah tagihan;
-  - late cost difilter berdasarkan `overhead_period.period` = bulan terpilih
-    (bukan bulan `created_at`); tanggal pembuatan tetap ditampilkan pada
-    rincian laporan;
-  - pembayaran diterima pada bulan terpilih berdasarkan `payment_date`;
-  - piutang akhir bulan = total tagihan bertanggal ≤ akhir bulan dikurangi
-    pembayaran bertanggal ≤ akhir bulan.
+- `sales_month_metrics(tenant, month_start)` — dasar tunggal seluruh angka
+  laporan bulan M:
+  - pendapatan dan qty penjualan = tagihan dengan `invoice_date` di bulan M;
+  - HPP dasar = jumlah `SalesInvoiceLine.cost_total` dari tagihan bulan M
+    (snapshot awal, tanpa late cost);
+  - late cost periode M = jumlah `SalesLateCost.amount` dengan
+    `overhead_period.period` di bulan M (bukan bulan `created_at`); tanggal
+    pembuatan tetap ditampilkan pada rincian laporan;
+  - HPP total bulan M = HPP dasar + late cost periode M;
+  - margin bulan M = pendapatan bulan M − HPP total bulan M;
+  - pembayaran diterima pada bulan M berdasarkan `payment_date`;
+  - piutang akhir bulan M = total tagihan bertanggal ≤ akhir bulan M
+    dikurangi pembayaran bertanggal ≤ akhir bulan M (aman dari nilai negatif
+    karena `payment_date >= invoice_date`).
+  - Aturan atribusi yang sama dipakai untuk seluruh tabel breakdown di §8:
+    baris produk/pelanggan memuat qty & pendapatan dari tagihan bulan M, HPP
+    dasar dari baris tagihan bulan M, ditambah late cost periode M yang
+    dikelompokkan menurut snapshot produk/pelanggan pada baris tagihan
+    sumbernya. Produk/pelanggan yang hanya menerima late cost di bulan M tetap
+    tampil sebagai baris biaya dengan qty 0 dan pendapatan 0 sehingga total
+    breakdown selalu sama dengan signal strip.
 
 ## 7. Integrasi Keuangan (`finance/`)
 
@@ -656,19 +699,28 @@ tersedia.
 - Gating fitur `sales`; hanya owner/admin/manager (seperti laporan HPP).
 - Filter bulan GET (`month=YYYY-MM`, default bulan berjalan), navigasi bulan
   lalu/depan, tombol cetak browser.
-- Signal strip: pendapatan bulan, HPP terjual (termasuk late cost), margin,
-  late cost diposting, piutang akhir bulan.
+- Signal strip: pendapatan bulan, HPP total (HPP dasar + late cost periode
+  berjalan), margin, late cost periode berjalan, piutang akhir bulan. Semua
+  angka memakai definisi tunggal `sales_month_metrics` (§6).
 - Tabs aksesibel: "Ringkasan" dan "Piutang & Pembayaran".
 - Ringkasan:
-  - tabel penjualan per jenis produk (`product_type`): qty, pendapatan, HPP,
-    margin (tahap ini berisi baglog; kolom siap untuk jenis lain);
+  - tabel penjualan per jenis produk (`product_type`): qty, pendapatan, HPP
+    dasar, late cost periode M, HPP total, margin (tahap ini berisi baglog;
+    kolom siap untuk jenis lain);
   - tabel penjualan per produk (snapshot `product_name`; untuk baglog tampil
-    per varietas): qty, pendapatan, HPP, margin;
-  - tabel penjualan per pelanggan: jumlah tagihan, pendapatan, HPP, margin;
+    per varietas): qty, pendapatan, HPP dasar, late cost periode M, HPP total,
+    margin;
+  - tabel penjualan per pelanggan: jumlah tagihan, qty, pendapatan, HPP dasar,
+    late cost periode M, HPP total, margin;
+  - baris produk/pelanggan yang hanya punya late cost periode M ditampilkan
+    dengan qty 0 dan pendapatan 0; total setiap tabel sama dengan signal strip;
   - rincian tagihan bulan terpilih: nomor (mono), tanggal, pelanggan,
-    total, status biaya (badge), HPP termasuk late cost, margin;
-  - rincian late cost bulan terpilih (difilter `overhead_period.period`):
-    tanggal pembuatan, nomor tagihan, lot, periode overhead, nominal delta.
+    total, status biaya (badge), HPP snapshot, margin snapshot. Kolom ini
+    sengaja tidak mencampur late cost periode lain; koreksi late cost tampil
+    di tabel tersendiri;
+  - rincian late cost periode M (difilter `overhead_period.period`):
+    tanggal pembuatan, nomor tagihan, produk, pelanggan, lot, periode
+    overhead, nominal delta.
 - Piutang & Pembayaran:
   - daftar pembayaran bulan terpilih: tanggal, nomor tagihan, pelanggan,
     nominal, referensi;
@@ -900,7 +952,12 @@ UI tahap ini hanya menampilkan produk baglog; elemen yang menunya generik
   status biaya provisional/final, tolak overfulfill/overreserve/tanpa reservasi,
   update status partial/fulfilled, nomor invoice unik, total invoice tepat.
 - **Pembayaran & piutang**: bayar sebagian/lunas, tolak overpay/nominal nol,
-  saldo dan status pembayaran, laporan piutang, pembayaran tenant lain ditolak.
+  saldo dan status pembayaran, laporan piutang, pembayaran tenant lain ditolak,
+  tolak tanggal bayar sebelum tanggal tagihan/tanggal masa depan, tolak tanggal
+  invoice sebelum tanggal pesanan/tanggal masa depan, rollback bila periode
+  jurnal tertutup.
+- **Pelanggan nonaktif**: menolak pesanan/harga baru tetapi pesanan lama tetap
+  bisa dikonfirmasi/dipenuhi/dibatalkan tanpa melepas reservasi otomatis.
 - **Late cost**: tutup overhead memicu delta positif/negatif, status final
   hanya saat semua sumber lot final, tidak ada delta nol, idempotensi, unique
   per periode, tenant isolation, rollback bila error.
@@ -910,9 +967,11 @@ UI tahap ini hanya menampilkan produk baglog; elemen yang menunya generik
   pemecahan akun dan keseimbangan jurnal); idempotensi source_key; error posting
   rollback pemenuhan/pembayaran; floor tanggal buku besar; mapping belum diatur
   menggagalkan posting.
-- **Laporan**: metrik bulan terpilih, HPP termasuk late cost, margin,
-  pembayaran, piutang akhir bulan, breakdown jenis produk/produk/pelanggan,
-  filter bulan, isolasi tenant, gating fitur/peran.
+- **Laporan**: metrik bulan terpilih, HPP total = HPP dasar tagihan bulan M +
+  late cost periode M, margin, baris biaya tanpa penjualan bulan M, total
+  breakdown sama dengan signal strip, rincian tagihan memakai HPP snapshot,
+  pembayaran, piutang akhir bulan tidak negatif, filter bulan, isolasi tenant,
+  gating fitur/peran.
 - **View & UI**: semua halaman 200/403 sesuai fitur/peran, action POST menolak
   operator/viewer, form validasi, filter/pagination, tab aksesibel, badge status,
   maksimal satu `.btn-primary` di luar modal, tanpa warna hardcoded/`rounded-2xl`,
