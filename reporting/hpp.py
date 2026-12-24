@@ -9,6 +9,7 @@ from production.models import InoculationAllocation, ProductionOverheadPeriod
 from production.overhead import provisional_overhead_amount
 
 COST_QUANTUM = Decimal("0.0001")
+RATE_PLACES = Decimal("0.00000001")
 ZERO = Decimal("0")
 
 
@@ -99,7 +100,7 @@ class HppReport:
     months: list[HppMonth]
 
 
-def _overhead_rate_data(tenant):
+def overhead_rate_data(tenant):
     """Tarif final per bulan dan bulan yang sudah ditutup, sekali per laporan."""
     rows = ProductionOverheadPeriod.objects.filter(
         tenant=tenant,
@@ -111,6 +112,9 @@ def _overhead_rate_data(tenant):
         rates[month_start] = rate
         final_months.add(month_start)
     return rates, final_months
+
+
+_overhead_rate_data = overhead_rate_data
 
 
 def _rate_before(rates, month_start):
@@ -160,6 +164,46 @@ def overhead_for_allocation(allocation, rates, final_months):
     )
     share = Decimal(allocation.baglog_count) / Decimal(run.baglog_count)
     return (total * share).quantize(COST_QUANTUM, rounding=ROUND_HALF_UP)
+
+
+@dataclass(frozen=True)
+class AllocationCostSnapshot:
+    """Snapshot biaya lot untuk penjualan dengan rasio 8 desimal."""
+
+    unit_cost: Decimal
+    cost_total_lot: Decimal
+    cost_is_final: bool
+
+
+def allocation_source_loggings(allocation):
+    return {
+        item.logging
+        for source in allocation.run.sources.all()
+        for item in source.sterilization_run.inputs.all()
+    }
+
+
+def allocation_cost_snapshot(allocation, *, rates=None, final_months=None):
+    if rates is None or final_months is None:
+        rates, final_months = overhead_rate_data(allocation.run.tenant)
+    overhead_cost = overhead_for_allocation(allocation, rates, final_months)
+    total_cost = allocation.total_cost + overhead_cost
+    if allocation.good_count:
+        unit_cost = (total_cost / Decimal(allocation.good_count)).quantize(
+            RATE_PLACES, rounding=ROUND_HALF_UP
+        )
+    else:
+        unit_cost = ZERO.quantize(RATE_PLACES)
+    loggings = allocation_source_loggings(allocation)
+    cost_is_final = bool(loggings) and all(
+        logging.process_date.replace(day=1) in final_months
+        for logging in loggings
+    )
+    return AllocationCostSnapshot(
+        unit_cost=unit_cost,
+        cost_total_lot=total_cost.quantize(COST_QUANTUM, rounding=ROUND_HALF_UP),
+        cost_is_final=cost_is_final,
+    )
 
 
 def hpp_lots(tenant, month_start, rates=None, final_months=None):
