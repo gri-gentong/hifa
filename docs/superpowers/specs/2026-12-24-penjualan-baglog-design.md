@@ -201,6 +201,16 @@ Aturan:
   otomatis dan dokumen lama tetap menampilkan snapshot nama/satuan produk.
 - Produk baglog disediakan otomatis saat varietas aktif pertama kali dipakai di
   harga/pesanan (`resolve_baglog_product`), idempoten per tenant+varietas.
+  Tidak ada halaman manajemen produk terpisah pada tahap ini: untuk baglog,
+  status aktif produk mengikuti master sumbernya (`Variety.is_active`), dan
+  `resolve_baglog_product` menyinkronkan `name`, `unit_label`, dan `is_active`
+  dari varietas. Master sumber yang nonaktif membuat produk nonaktif; tidak
+  ada penonaktifan produk independen yang terpisah dari varietas. Aturan yang
+  sama berlaku untuk produk bibit/bahan baku saat adapter diaktifkan
+  (`BibitProduct.is_active`/`Material.is_active`).
+- Validasi harga/pesanan baru memeriksa **kedua** hal: `SalesProduct.is_active`
+  dan status aktif master sumber (untuk baglog `variety.is_active`), sehingga
+  form lama yang dikirim setelah varietas dinonaktifkan tetap ditolak.
 
 ### 4.3 `SalesPrice`
 Riwayat harga jual append-only per tenant, produk, dan pelanggan opsional.
@@ -347,6 +357,13 @@ Aturan:
 - `save()` hanya insert; validasi order satu tenant, `invoice_date >=
   order.order_date`, dan `invoice_date <=` tanggal lokal hari ini; total
   dihitung service dari jumlah `line_total`; `delete()` selalu ditolak.
+- Invoice boleh mundur (backdate) selama `order_date <= invoice_date <= hari
+  ini` dan, untuk setiap baris baglog, `invoice_date >= run.process_date`
+  alokasi lot yang dikonsumsi (sumber fisik harus sudah ada saat penjualan).
+  Tanggal invoice tidak diwajibkan sama dengan tanggal sistem pemenuhan;
+  tanggal sistem hanyalah waktu input. Backdate tetap tunduk pada validasi
+  periode jurnal keuangan (lihat §12/§7): bila periode tanggal invoice tertutup
+  dan fitur `finance` aktif, posting gagal dan pemenuhan rollback.
 - Bila fitur `finance` aktif dan tanggal invoice jatuh di periode akuntansi
   tertutup atau posting jurnal gagal, seluruh transaksi pemenuhan rollback
   (tidak ada tagihan/stok terpakai tanpa jurnal).
@@ -388,7 +405,8 @@ Aturan:
   - `order_line.order == invoice.order`, `product == order_line.product`, dan
     snapshot produk sama dengan baris pesanan;
   - sumber stok sesuai adapter (`baglog` → `allocation`, lot satu tenant dan
-    varietas sama; `bibit`/`material` → `material`);
+    varietas sama, serta `invoice.invoice_date >= allocation.run.process_date`;
+    `bibit`/`material` → `material`);
   - `unit_price == order_line.unit_price`;
   - `line_total == unit_price * quantity` (kuantum 2 desimal);
   - `cost_total == unit_cost * quantity` (kuantum 4 desimal).
@@ -493,7 +511,8 @@ Adapter tahap ini:
   cakupan+tanggal, insert `SalesPrice`; tidak menyediakan edit/delete.
 - `save_baglog_price(*, tenant, user, variety_id, customer_id, price_per_unit,
   effective_from)` — pembungkus tipis yang memanggil `resolve_baglog_product`
-  lalu `save_sale_price` (dipakai form harga tahap ini).
+  lalu `save_sale_price` (dipakai form harga tahap ini); menolak varietas
+  nonaktif walaupun form dikirim dengan data lama.
 - `sale_price_rows(tenant, *, product_type=None, variety_id=None,
   customer_id=None, on_date=None)` — baris harga untuk daftar dengan label
   status berlaku/akan datang dan harga yang berlaku saat ini per cakupan.
@@ -521,8 +540,9 @@ Adapter tahap ini:
   - `order_date <=` tanggal lokal hari ini (tanggal lampau boleh); tanggal
     masa depan ditolak sebelum menyentuh harga/stok;
   - minimal satu baris; setiap baris berisi `product_id` dan `quantity`;
-    produk aktif milik tenant, jenisnya didukung adapter, satu produk hanya
-    sekali per pesanan, `quantity > 0` dan lolos `validate_quantity`;
+    produk aktif milik tenant, master sumbernya aktif (untuk baglog
+    `variety.is_active`), jenisnya didukung adapter, satu produk hanya sekali
+    per pesanan, `quantity > 0` dan lolos `validate_quantity`;
   - setiap baris mengambil `current_sales_price` pada `order_date` dan
     menyimpan snapshot harga serta snapshot produk;
   - membuat `SalesOrder` berstatus `submitted` dan baris-barisnya.
@@ -548,8 +568,11 @@ Adapter tahap ini:
 - `fulfill_sales_order(*, tenant, order_id, user, quantities,
   invoice_date=None)`:
   - hanya `approved`/`partial`; lock tenant + order;
-  - `invoice_date` default hari ini; wajib `>= order.order_date` dan `<=`
-    tanggal lokal hari ini; pesanan dengan pelanggan nonaktif tetap dapat
+  - `invoice_date` default hari ini; wajib `>= order.order_date`, `<=` tanggal
+    lokal hari ini, dan untuk setiap lot baglog yang dikonsumsi wajib
+    `>= allocation.run.process_date` (validasi sebelum invoice/baris dibuat
+    atau lewat validasi baris dalam transaksi yang sama sehingga overfulfill
+    tanggal rollback); pesanan dengan pelanggan/produk nonaktif tetap dapat
     dipenuhi;
   - `quantities` memetakan id baris pesanan → jumlah ≥ 0; baris asing ditolak;
     jumlah tidak boleh melebihi sisa pesanan maupun reservasi aktif baris;
@@ -560,7 +583,13 @@ Adapter tahap ini:
     dengan sumber stok, snapshot produk/harga, serta snapshot HPP dari adapter
     (`unit_cost`, `cost_total`, `cost_status`, `cost_finalized_at`);
   - untuk baglog, `cost_status = final` bila seluruh Logging sumber lot sudah
-    berperiode overhead final, selain itu `provisional`;
+    berperiode overhead final, selain itu `provisional`; bila bulan sumber
+    tidak memiliki `ProductionOverheadPeriod` (belum dibuat atau bulan
+    berbiaya nol yang belum dapat ditutup oleh `close_overhead_month`), baris
+    tetap `provisional` sampai periode bulan tersebut dibuat dan ditutup.
+    Kondisi ini diterima dan ditampilkan eksplisit di UI/laporan sebagai
+    menunggu penutupan overhead; tidak ada perubahan pada aturan penutupan
+    overhead production di tahap ini;
   - panggil hook `after_fulfill` adapter sebelum commit;
   - total invoice = jumlah `line_total`; status order menjadi `fulfilled` bila
     seluruh baris terpenuhi, selain itu `partial`;
@@ -643,6 +672,10 @@ Adapter tahap ini:
   - idempoten: pemanggilan ulang tidak membuat delta nol; periode final tidak
     dapat dibuka kembali sehingga late cost tidak berulang untuk periode sama.
   - adapter non-baglog tidak memiliki late cost overhead pada tahap ini.
+  - **Bulan sumber tanpa periode final**: baris tidak pernah diproses late
+    cost untuk bulan itu karena tidak ada event penutupan; baris tetap
+    `provisional` (bukan error dan bukan `final`). Late cost baru dipicu bila
+    periode bulan tersebut kelak dibuat dan ditutup.
 - `sales_month_metrics(tenant, month_start)` — dasar tunggal seluruh angka
   laporan bulan M:
   - pendapatan dan qty penjualan = tagihan dengan `invoice_date` di bulan M;
@@ -907,7 +940,8 @@ UI tahap ini hanya menampilkan produk baglog; elemen yang menunya generik
   (badge); paginasi.
 - `/penjualan/tagihan/<id>/`: identitas tagihan, pelanggan (snapshot
   historis), pesanan, total, dibayar, sisa (tabular), status pembayaran dan
-  status biaya; tabel baris
+  status biaya (badge provisional disertai catatan periode overhead yang belum
+  final); tabel baris
   (produk, lot/sumber mono, qty, harga, line total, HPP/unit, HPP total, status
   biaya); daftar late cost; ringkasan HPP/margin; riwayat pembayaran; modal
   pembayaran (tanggal, nominal default sisa, referensi, catatan) dengan tombol
@@ -1024,6 +1058,17 @@ UI tahap ini hanya menampilkan produk baglog; elemen yang menunya generik
 12. **Tenant `sales` tanpa `customer`**: halaman penjualan tetap berfungsi
     dengan pelanggan yang sudah ada; kelola pelanggan tetap 403 dan pembuatan
     pesanan tanpa pelanggan aktif ditolak dengan pesan/empty state jelas.
+13. **Status aktif produk baglog**: mengikuti `Variety.is_active` (disinkronkan
+    oleh `resolve_baglog_product`), tanpa halaman manajemen produk terpisah;
+    validasi harga/pesanan memeriksa produk dan master sumbernya.
+14. **Bulan sumber tanpa periode overhead final**: baris tagihan tetap
+    `provisional` dan ditampilkan menunggu penutupan overhead; tidak ada late
+    cost sampai periode bulan itu dibuat dan ditutup. Aturan penutupan overhead
+    production tidak diubah pada tahap ini.
+15. **Backdate invoice**: diperbolehkan selama `order_date <= invoice_date <=
+    hari ini` dan `invoice_date >= run.process_date` seluruh lot baglog yang
+    dijual, serta periode jurnal terbuka bila finance aktif; tanggal sistem
+    pemenuhan tidak membatasi backdate.
 
 ## 14. Strategi Pengujian
 
@@ -1066,6 +1111,17 @@ UI tahap ini hanya menampilkan produk baglog; elemen yang menunya generik
 - **Rekonsiliasi laporan bulanan**: rincian tagihan bulan M memakai HPP snapshot
   saja (bukan `invoice_totals` lifetime); tabel breakdown memasukkan late cost
   periode M; total semuanya sama dengan signal strip.
+- **Sinkronisasi aktivasi produk**: menonaktifkan varietas membuat produk
+  baglognya nonaktif lewat `resolve_baglog_product`; harga/pesanan baru
+  ditolak termasuk dari form lama, sedangkan pesanan lama tetap dapat
+  diproses. Uji produk nonaktif dan varietas nonaktif.
+- **Bulan overhead tanpa periode final**: lot dengan Logging di bulan tanpa
+  `ProductionOverheadPeriod` final tetap `provisional`, tidak ada late cost,
+  dan tampil catatan menunggu penutupan di detail tagihan/laporan.
+- **Backdate invoice**: tolak tanggal invoice sebelum `order_date`, sebelum
+  `run.process_date` lot yang dikonsumsi (termasuk saat lot konsumsi berasal
+  dari beberapa lot), atau setelah hari ini; izinkan backdate dalam batas sah
+  selama periode jurnal terbuka, dan rollback penuh bila validasi/jurnal gagal.
 - **Late cost**: tutup overhead memicu delta positif/negatif, status final
   hanya saat semua sumber lot final, tidak ada delta nol, idempotensi, unique
   per periode, tenant isolation, rollback bila error; uji lot bersumber dari
