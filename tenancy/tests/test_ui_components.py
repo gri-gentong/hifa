@@ -418,14 +418,25 @@ def test_shell_html_tidak_memanggil_init_duplikat_serta_favicon():
     assert 'rel="icon"' in content
 
 
-def test_shell_user_menu_di_context_bar_bukan_di_header_duplikat():
+def test_shell_hanya_satu_topbar_terpadu_dengan_konteks_global():
     root = Path(settings.BASE_DIR)
     base = root / "templates" / "base.html"
     content = base.read_text(encoding="utf-8")
-    header = content.split('<header class="app-header', 1)[1].split("</header>", 1)[0]
-    assert "context-bar__user-trigger" not in header
-    assert "data-context-user" in content
-    assert "context-bar__user-trigger" in content
+    assert content.count("<header") == 1
+    assert 'class="context-bar"' not in content
+    assert content.count("data-context-bar") == 1
+    header = content.split("<header", 1)[1].split("</header>", 1)[0]
+    for token in (
+        "data-context-bar",
+        "data-context-tenant",
+        "data-context-date",
+        "data-command-open",
+        "data-context-quick-actions",
+        "data-context-notifications",
+        "data-context-user",
+    ):
+        assert token in header, token
+    assert "context-bar__user-trigger" in header
     assert "text-danger" in content
 
 
@@ -468,13 +479,17 @@ def test_tabel_detail_pembelian_jurnal_platform_pengaturan_pengguna_memakai_reco
     assert 'data-label="Email"' in members
 
 
-def test_css_context_bar_mobile_dan_record_table_footer_dan_jurnal_tabs():
+def test_css_topbar_tunggal_record_table_footer_dan_jurnal_tabs():
     css = (Path(settings.BASE_DIR) / "static" / "css" / "input.css").read_text(
         encoding="utf-8"
     )
+    assert ".app-header {" in css
+    assert "sticky top-16" not in css
+    assert ".context-bar {" not in css
+    assert ".app-header__context" in css
+    assert ".app-header__meta" in css
     assert ".context-bar__user-trigger" in css
     assert ".record-table tfoot" in css
-    assert "grid-template-columns: repeat(12" in css
     assert ".journal-tabs" in css
 
 

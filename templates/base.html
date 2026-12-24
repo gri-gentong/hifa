@@ -53,105 +53,106 @@
     </div>
   </aside>
   <div class="app-content sidebar-transition min-h-screen">
-    <header class="app-header sticky top-0 z-20 flex h-16 items-center gap-4 border-b border-line px-5">
-      <button type="button" @click="toggleNav()" aria-label="Menu navigasi" :aria-expanded="mobileNavOpen ? 'true' : 'false'" class="icon-button">
+    <header class="app-header" data-context-bar role="banner" aria-label="Konteks global">
+      <button type="button" @click="toggleNav()" aria-label="Menu navigasi" :aria-expanded="mobileNavOpen ? 'true' : 'false'" class="icon-button shrink-0">
         {% include 'tenancy/partials/icon.html' with name='menu' %}
       </button>
-      <div class="hidden min-w-[140px] items-center gap-2 text-sm md:flex">
-        <a href="{% url 'dashboard' %}" class="text-fg-subtle">Beranda</a>
-        <span class="text-fg-subtle">/</span>
-        <span class="font-medium">{{ page_title|default:'Dashboard' }}</span>
+      <div class="app-header__breadcrumb hidden min-w-0 items-center gap-2 text-sm md:flex">
+        <a href="{% url 'dashboard' %}" class="shrink-0 text-fg-subtle">Beranda</a>
+        <span class="shrink-0 text-fg-subtle">/</span>
+        <span class="truncate font-medium text-fg">{{ page_title|default:'Dashboard' }}</span>
+      </div>
+      <div class="app-header__context">
+        <div class="app-header__meta">
+          <span class="context-bar__item" data-context-tenant>
+            <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='warehouse' size='h-4 w-4' %}</span>
+            <span class="context-bar__value">{{ context_bar.tenant_name }}</span>
+          </span>
+          <span class="context-bar__item" data-context-date>
+            <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='clock' size='h-4 w-4' %}</span>
+            <time datetime="{{ context_bar.today|date:'Y-m-d' }}">
+              <span class="app-header__date-long hidden 2xl:inline">{{ context_bar.today|date:'l, j F Y' }}</span>
+              <span class="app-header__date-medium hidden xl:inline 2xl:hidden">{{ context_bar.today|date:'l, j M Y' }}</span>
+              <span class="app-header__date-short xl:hidden">{{ context_bar.today|date:'j M Y' }}</span>
+            </time>
+          </span>
+        </div>
+        <button type="button" class="context-bar__search" data-command-open @click="openCommand()" aria-haspopup="dialog" aria-label="Cari global (Ctrl+K)">
+          <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='search' size='h-4 w-4' %}</span>
+          <span class="context-bar__search-label">Cari bahan, batch, jurnal…</span>
+          <kbd class="context-bar__kbd">Ctrl K</kbd>
+        </button>
+        <div class="context-bar__menu" x-data="{open:false}">
+          <button type="button" class="context-bar__item context-bar__trigger" data-context-quick-actions @click="open=!open" :aria-expanded="open" aria-haspopup="menu" aria-label="Aksi cepat" title="Aksi cepat">
+            <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %}</span>
+            <span class="context-bar__value hidden xl:inline">Aksi cepat</span>
+          </button>
+          <div x-show="open" x-cloak x-transition @click.outside="open=false" class="context-bar__dropdown" role="menu">
+            {% for action in command_actions %}
+              <a href="{{ action.href }}" class="menu-item" role="menuitem">
+                <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name=action.icon size='h-4 w-4' %}</span>
+                <span class="min-w-0">
+                  <span class="block font-medium text-fg">{{ action.label }}</span>
+                  {% if action.description %}<span class="block text-xs text-fg-subtle">{{ action.description }}</span>{% endif %}
+                </span>
+              </a>
+            {% empty %}
+              <div class="px-3 py-2 text-xs text-fg-subtle">Belum ada aksi untuk peran ini.</div>
+            {% endfor %}
+          </div>
+        </div>
+        <a href="{% url 'dashboard' %}#perlu-perhatian" class="context-bar__item context-bar__notifications" data-context-notifications aria-label="Notifikasi{% if context_bar.notification_count %} ({{ context_bar.notification_count }}){% endif %}">
+          <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='bell' size='h-4 w-4' %}</span>
+          {% if context_bar.notification_count %}<span class="context-bar__count">{{ context_bar.notification_count }}</span>{% endif %}
+        </a>
+        <div class="context-bar__user relative" data-context-user x-data="{open:false}">
+          <button type="button" @click="open=!open" @click.outside="open=false" class="context-bar__user-trigger" aria-label="Menu pengguna {{ context_bar.user_display }}" aria-haspopup="menu" :aria-expanded="open">
+            <span class="context-bar__avatar">{{ context_bar.user_initial }}</span>
+            <span class="context-bar__user-text">
+              <span class="context-bar__user-name">{{ context_bar.user_display }}</span>
+              {% if context_bar.role_label %}<span class="context-bar__user-role">{{ context_bar.role_label }}</span>{% endif %}
+            </span>
+            <span class="context-bar__chevron text-fg-subtle">{% include 'tenancy/partials/icon.html' with name='chevron-down' size='h-4 w-4' %}</span>
+          </button>
+          <div x-show="open" x-cloak x-transition class="context-bar__dropdown context-bar__user-menu" role="menu">
+            {% if tenant_memberships|length > 1 %}
+              <div class="px-3 py-2 text-xs font-bold uppercase tracking-wider text-fg-subtle">Ganti tenant</div>
+              {% for membership in tenant_memberships %}
+                <form method="post" action="{% url 'select-tenant' %}" data-no-modal>{% csrf_token %}
+                  <input type="hidden" name="tenant_id" value="{{ membership.tenant_id }}">
+                  <button class="menu-item w-full {% if tenant and tenant.pk == membership.tenant_id %}font-semibold text-primary{% endif %}">{{ membership.tenant.name }}</button>
+                </form>
+              {% endfor %}
+              <div class="my-1 border-t border-line"></div>
+            {% endif %}
+            <a href="{% url 'theme-studio' %}" class="menu-item">
+              <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='palette' size='h-4 w-4' %}</span>
+              <span>Tema tampilan</span>
+            </a>
+            <button type="button" @click="toggleDark()" class="menu-item w-full">
+              <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='sun' size='h-4 w-4' %}</span>
+              <span x-text="dark ? 'Mode terang' : 'Mode gelap'">Mode gelap</span>
+            </button>
+            {% if tenant %}
+              <a href="{% url 'business-settings' %}" class="menu-item">
+                <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='settings' size='h-4 w-4' %}</span>
+                <span>Pengaturan Usaha</span>
+              </a>
+            {% endif %}
+            <a href="{% url 'password-change' %}" class="menu-item">
+              <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='settings' size='h-4 w-4' %}</span>
+              <span>Ubah kata sandi</span>
+            </a>
+            <form method="post" action="{% url 'logout' %}" data-no-modal>{% csrf_token %}
+              <button class="menu-item w-full text-danger">
+                <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='logout' size='h-4 w-4' %}</span>
+                <span>Keluar</span>
+              </button>
+            </form>
+          </div>
+        </div>
       </div>
     </header>
-    {% if request.user.is_authenticated %}
-    <div class="context-bar" data-context-bar role="region" aria-label="Konteks global">
-      <span class="context-bar__item" data-context-tenant>
-        <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='warehouse' size='h-4 w-4' %}</span>
-        <span class="context-bar__value">{{ context_bar.tenant_name }}</span>
-      </span>
-      <span class="context-bar__item" data-context-date>
-        <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='clock' size='h-4 w-4' %}</span>
-        <time datetime="{{ context_bar.today|date:'Y-m-d' }}">
-          <span class="hidden sm:inline">{{ context_bar.today|date:'l, j F Y' }}</span>
-          <span class="sm:hidden">{{ context_bar.today|date:'j M Y' }}</span>
-        </time>
-      </span>
-      <button type="button" class="context-bar__search" data-command-open @click="openCommand()" aria-haspopup="dialog" aria-label="Cari global (Ctrl+K)">
-        <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='search' size='h-4 w-4' %}</span>
-        <span class="context-bar__search-label">Cari bahan, batch, jurnal…</span>
-        <kbd class="context-bar__kbd">Ctrl K</kbd>
-      </button>
-      <div class="context-bar__menu" x-data="{open:false}">
-        <button type="button" class="context-bar__item context-bar__trigger" data-context-quick-actions @click="open=!open" :aria-expanded="open" aria-haspopup="menu">
-          <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %}</span>
-          <span class="context-bar__value">Aksi cepat</span>
-        </button>
-        <div x-show="open" x-cloak x-transition @click.outside="open=false" class="context-bar__dropdown" role="menu">
-          {% for action in command_actions %}
-            <a href="{{ action.href }}" class="menu-item" role="menuitem">
-              <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name=action.icon size='h-4 w-4' %}</span>
-              <span class="min-w-0">
-                <span class="block font-medium text-fg">{{ action.label }}</span>
-                {% if action.description %}<span class="block text-xs text-fg-subtle">{{ action.description }}</span>{% endif %}
-              </span>
-            </a>
-          {% empty %}
-            <div class="px-3 py-2 text-xs text-fg-subtle">Belum ada aksi untuk peran ini.</div>
-          {% endfor %}
-        </div>
-      </div>
-      <a href="{% url 'dashboard' %}#perlu-perhatian" class="context-bar__item context-bar__notifications" data-context-notifications aria-label="Notifikasi{% if context_bar.notification_count %} ({{ context_bar.notification_count }}){% endif %}">
-        <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='bell' size='h-4 w-4' %}</span>
-        {% if context_bar.notification_count %}<span class="context-bar__count">{{ context_bar.notification_count }}</span>{% endif %}
-      </a>
-      <div class="context-bar__user relative" data-context-user x-data="{open:false}">
-        <button type="button" @click="open=!open" @click.outside="open=false" class="context-bar__user-trigger" aria-label="Menu pengguna {{ context_bar.user_display }}" aria-haspopup="menu" :aria-expanded="open">
-          <span class="context-bar__avatar">{{ context_bar.user_initial }}</span>
-          <span class="context-bar__user-text">
-            <span class="context-bar__user-name">{{ context_bar.user_display }}</span>
-            {% if context_bar.role_label %}<span class="context-bar__user-role">{{ context_bar.role_label }}</span>{% endif %}
-          </span>
-          <span class="context-bar__chevron text-fg-subtle">{% include 'tenancy/partials/icon.html' with name='chevron-down' size='h-4 w-4' %}</span>
-        </button>
-        <div x-show="open" x-cloak x-transition class="context-bar__dropdown context-bar__user-menu" role="menu">
-          {% if tenant_memberships|length > 1 %}
-            <div class="px-3 py-2 text-xs font-bold uppercase tracking-wider text-fg-subtle">Ganti tenant</div>
-            {% for membership in tenant_memberships %}
-              <form method="post" action="{% url 'select-tenant' %}" data-no-modal>{% csrf_token %}
-                <input type="hidden" name="tenant_id" value="{{ membership.tenant_id }}">
-                <button class="menu-item w-full {% if tenant and tenant.pk == membership.tenant_id %}font-semibold text-primary{% endif %}">{{ membership.tenant.name }}</button>
-              </form>
-            {% endfor %}
-            <div class="my-1 border-t border-line"></div>
-          {% endif %}
-          <a href="{% url 'theme-studio' %}" class="menu-item">
-            <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='palette' size='h-4 w-4' %}</span>
-            <span>Tema tampilan</span>
-          </a>
-          <button type="button" @click="toggleDark()" class="menu-item w-full">
-            <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='sun' size='h-4 w-4' %}</span>
-            <span x-text="dark ? 'Mode terang' : 'Mode gelap'">Mode gelap</span>
-          </button>
-          {% if tenant %}
-            <a href="{% url 'business-settings' %}" class="menu-item">
-              <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='settings' size='h-4 w-4' %}</span>
-              <span>Pengaturan Usaha</span>
-            </a>
-          {% endif %}
-          <a href="{% url 'password-change' %}" class="menu-item">
-            <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='settings' size='h-4 w-4' %}</span>
-            <span>Ubah kata sandi</span>
-          </a>
-          <form method="post" action="{% url 'logout' %}" data-no-modal>{% csrf_token %}
-            <button class="menu-item w-full text-danger">
-              <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='logout' size='h-4 w-4' %}</span>
-              <span>Keluar</span>
-            </button>
-          </form>
-        </div>
-      </div>
-    </div>
-    {% endif %}
     <main class="mx-auto max-w-[1440px] px-5 py-7 lg:px-8">
       {% include 'tenancy/partials/toast_host.html' %}
       {% block content %}{% endblock %}
