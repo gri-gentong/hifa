@@ -25,6 +25,11 @@ def invoice_snapshot_totals(invoice):
     return {"revenue": revenue, "cost": cost, "margin": revenue - cost}
 
 
+def invoice_cost_status(invoice):
+    statuses = {line.cost_status for line in invoice.lines.all()}
+    return "provisional" if "provisional" in statuses else "final"
+
+
 def invoice_totals(invoice):
     snapshot = invoice_snapshot_totals(invoice)
     late_cost = sum(
@@ -32,8 +37,7 @@ def invoice_totals(invoice):
         ZERO,
     )
     cost = snapshot["cost"] + late_cost
-    statuses = {line.cost_status for line in invoice.lines.all()}
-    cost_status = "provisional" if "provisional" in statuses else "final"
+    cost_status = invoice_cost_status(invoice)
     return {
         "revenue": invoice.total,
         "snapshot_cost": snapshot["cost"],
@@ -81,8 +85,6 @@ def post_late_costs_for_overhead(*, period, user=None):
         )
         created = 0
         for line in lines:
-            if line.late_costs.filter(overhead_period=period).exists():
-                continue
             snapshot = allocation_cost_snapshot(
                 line.allocation, rates=rates, final_months=final_months
             )
@@ -91,7 +93,11 @@ def post_late_costs_for_overhead(*, period, user=None):
             )
             current = _line_current_total(line)
             delta = target - current
-            if delta != 0:
+            period_exists = any(
+                cost.overhead_period_id == period.pk
+                for cost in line.late_costs.all()
+            )
+            if delta != 0 and not period_exists:
                 before = (current / line.quantity).quantize(
                     RATE_PLACES, rounding=ROUND_HALF_UP
                 )

@@ -971,6 +971,66 @@ def test_invoice_detail_snapshot_late_cost_payment_modal_and_payment_flow(
     assert "melebihi" in response.content.decode().lower()
 
 
+def test_receivable_list_decorates_only_current_page(
+    client, tenant, owner, monkeypatch
+):
+    import sales.views as sales_views
+
+    customer = _customer(tenant, name="Piutang Halaman")
+    for _ in range(27):
+        _direct_invoice(tenant, owner, customer, total="1000")
+    original = sales_views._decorate_invoice
+    calls = []
+
+    def spy(invoice):
+        calls.append(invoice.pk)
+        return original(invoice)
+
+    monkeypatch.setattr(sales_views, "_decorate_invoice", spy)
+    client.force_login(owner)
+    url = reverse("sales-receivable-list")
+    response = client.get(url)
+    assert response.status_code == 200
+    assert len(response.context["invoices"]) == 25
+    assert len(calls) == 25
+    assert response.context["total_receivable"] == Decimal("27000.00")
+
+    calls.clear()
+    page2 = client.get(url, {"page": 2})
+    assert len(page2.context["invoices"]) == 2
+    assert len(calls) == 2
+    assert page2.context["total_receivable"] == Decimal("27000.00")
+
+
+def test_order_queryset_decorates_progress_without_extra_queries(
+    tenant, owner,
+):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from sales.services import order_queryset
+    from sales.views import _decorate_order
+
+    data = _fulfilled_invoice(tenant, owner, quantity="4", stock_count=10)
+    order = data["order"]
+    stray = _order(
+        tenant, owner, data["customer"], data["product"], quantity="2"
+    )
+    orders = list(order_queryset(tenant))
+    with CaptureQueriesContext(connection) as queries:
+        for item in orders:
+            _decorate_order(item)
+    assert len(queries) == 0
+    decorated = {item.pk: item for item in orders}
+    assert decorated[order.pk].total_ordered == Decimal("4.0000")
+    assert decorated[order.pk].total_fulfilled == Decimal("4.0000")
+    assert decorated[order.pk].total_shortage == Decimal("0.0000")
+    assert decorated[order.pk].fulfillment_percent == 100
+    assert decorated[stray.pk].total_ordered == Decimal("2.0000")
+    assert decorated[stray.pk].total_shortage == Decimal("2.0000")
+    assert decorated[stray.pk].fulfillment_percent == 0
+
+
 def test_receivable_list_filters_total_and_pagination(client, tenant, owner):
     customer_a = _customer(tenant, name="Piutang A")
     customer_b = _customer(tenant, name="Piutang B")

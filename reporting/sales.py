@@ -7,6 +7,7 @@ from decimal import Decimal
 from core.periods import month_label as format_month_label
 from core.periods import shift_month
 from sales.costs import (
+    invoice_cost_status,
     invoice_snapshot_totals,
     period_late_costs,
     sales_month_breakdown,
@@ -115,8 +116,7 @@ def _invoice_rows(tenant_id, start, next_start):
     rows = []
     for invoice in invoices:
         snapshot = invoice_snapshot_totals(invoice)
-        statuses = {line.cost_status for line in invoice.lines.all()}
-        cost_status = "provisional" if "provisional" in statuses else "final"
+        cost_status = invoice_cost_status(invoice)
         rows.append(
             SalesInvoiceRow(
                 id=invoice.pk,

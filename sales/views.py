@@ -5,7 +5,7 @@ from functools import wraps
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Sum
+from django.db.models import Prefetch, Sum
 from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -39,6 +39,7 @@ from .models import (
     SalesReservation,
 )
 from .services import (
+    PAID_TOTAL_ALIAS,
     baglog_stock_rows,
     confirm_sales_order,
     create_sales_order,
@@ -48,6 +49,7 @@ from .services import (
     invoice_payment_status,
     invoice_queryset,
     order_line_progress,
+    order_lines_with_progress,
     order_queryset,
     receivable_queryset,
     record_sales_payment,
@@ -730,10 +732,16 @@ def _order_detail_context(
         SalesOrder.objects.filter(pk=order.pk, tenant=tenant)
         .select_related("customer", "created_by", "confirmed_by")
         .prefetch_related(
-            "lines__product__variety",
-            "lines__product__bibit_product",
-            "lines__product__material",
-            "lines__reservations__movements",
+            Prefetch(
+                "lines",
+                queryset=order_lines_with_progress()
+                .select_related(
+                    "product__variety",
+                    "product__bibit_product",
+                    "product__material",
+                )
+                .prefetch_related("reservations__movements"),
+            ),
             "invoices__payments",
             "invoices__lines__late_costs",
         )
@@ -1055,9 +1063,16 @@ def sales_receivable_list(request):
         customer_id=customer_obj.pk if customer_obj else None,
         search=search,
     ).prefetch_related("lines__late_costs")
-    invoices = [_decorate_invoice(invoice) for invoice in query]
-    total_receivable = sum((invoice.balance for invoice in invoices), ZERO)
-    page_obj = _paginate(invoices, request)
+    totals = query.aggregate(
+        total_receivable_total=Sum("total"),
+        paid_total=Sum(PAID_TOTAL_ALIAS),
+    )
+    total_receivable = (
+        totals["total_receivable_total"] or ZERO
+    ) - (totals["paid_total"] or ZERO)
+    page_obj = _paginate(query, request)
+    for invoice in page_obj.object_list:
+        _decorate_invoice(invoice)
     context = {
         **_base_context(request, page_title="Piutang Penjualan"),
         "invoices": list(page_obj.object_list),

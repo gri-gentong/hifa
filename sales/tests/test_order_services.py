@@ -331,6 +331,10 @@ def test_create_sales_order_rejects_invalid_lines_customer_dates_and_products(
         make([{"product_id": product.pk, "quantity": "0"}])
     with pytest.raises(ValueError, match="bilangan bulat"):
         make([{"product_id": product.pk, "quantity": "1.5"}])
+    with pytest.raises(ValueError, match="bilangan bulat"):
+        make([{"product_id": product.pk, "quantity": "1.99999"}])
+    with pytest.raises(ValueError, match="bilangan bulat"):
+        make([{"product_id": product.pk, "quantity": "2.00001"}])
     with pytest.raises(ValueError, match="melebihi"):
         make(valid_lines, order_date=today + timedelta(days=1))
 

@@ -19,7 +19,7 @@ from production.models import (
     Variety,
 )
 from reporting.tests.helpers import ChainFactory
-from sales.costs import invoice_snapshot_totals, invoice_totals
+from sales.costs import invoice_cost_status, invoice_snapshot_totals, invoice_totals
 from sales.models import (
     Customer,
     SalesInvoice,
@@ -533,6 +533,20 @@ def test_fulfill_sales_order_rejects_invalid_status_and_quantities(
             user=owner,
             quantities={line.pk: "1.5"},
         )
+    with pytest.raises(ValueError, match="bilangan bulat"):
+        fulfill_sales_order(
+            tenant=tenant,
+            order_id=order.pk,
+            user=owner,
+            quantities={line.pk: "1.99999"},
+        )
+    with pytest.raises(ValueError, match="bilangan bulat"):
+        fulfill_sales_order(
+            tenant=tenant,
+            order_id=order.pk,
+            user=owner,
+            quantities={line.pk: "2.00001"},
+        )
     with pytest.raises(ValueError, match="melebihi sisa"):
         fulfill_sales_order(
             tenant=tenant,
@@ -835,6 +849,7 @@ def test_invoice_cost_totals_helpers_snapshot_and_status(tenant, owner, features
     assert totals["cogs"] == line.cost_total
     assert totals["margin"] == invoice.total - line.cost_total
     assert totals["cost_status"] == "provisional"
+    assert invoice_cost_status(invoice) == "provisional"
 
     SalesLateCost.objects.create(
         tenant=tenant,
@@ -854,6 +869,7 @@ def test_invoice_cost_totals_helpers_snapshot_and_status(tenant, owner, features
     line.cost_finalized_at = timezone.now()
     line.save(update_fields=["cost_status", "cost_finalized_at"])
     assert invoice_totals(invoice)["cost_status"] == "final"
+    assert invoice_cost_status(invoice) == "final"
 
 
 def test_fulfill_posts_sales_invoice_journal_grouped_and_rounded(
@@ -1311,3 +1327,19 @@ def test_invoice_and_receivable_querysets_filter_and_isolate_tenant(
     assert list(receivable_queryset(tenant, status="paid")) == []
     assert list(receivable_queryset(None)) == []
     assert list(invoice_queryset(None)) == []
+
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    with CaptureQueriesContext(connection) as queries:
+        filtered = list(invoice_queryset(tenant, payment_status="partial"))
+    assert [item.pk for item in filtered] == [inv_partial.pk]
+    assert len(queries) == 3
+    with CaptureQueriesContext(connection) as queries:
+        receivable = list(receivable_queryset(tenant))
+    assert [item.pk for item in receivable] == [
+        inv_prov.pk,
+        inv_partial.pk,
+        inv_unpaid.pk,
+    ]
+    assert len(queries) == 3

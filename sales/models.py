@@ -1366,9 +1366,12 @@ class SalesPayment(models.Model):
                 raise ValueError(
                     "Tanggal pembayaran tidak boleh melebihi hari ini."
                 )
+            amount = _as_decimal(self.amount)
+            if amount <= ZERO:
+                raise ValueError("Jumlah pembayaran harus lebih dari 0.")
             paid = _aggregate_total(invoice.payments.all(), "amount")
             remaining = _as_decimal(invoice.total) - paid
-            if _as_decimal(self.amount) > remaining:
+            if amount > remaining:
                 raise ValueError("Nominal pembayaran melebihi sisa tagihan.")
             super().save(*args, **kwargs)
 

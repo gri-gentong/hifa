@@ -6,7 +6,17 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import (
+    DecimalField,
+    F,
+    OuterRef,
+    Prefetch,
+    Q,
+    Subquery,
+    Sum,
+    Value,
+)
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from tenancy.models import Tenant
@@ -38,8 +48,8 @@ PAYMENT_STATUS_META = {
 _PHONE_PATTERN = re.compile(r"^[0-9+\-\s().]+$")
 
 
-def _decimal(value, places, label):
-    """Konversi nilai ke Decimal terkuantisasi ROUND_HALF_UP."""
+def _parse_decimal(value, label):
+    """Konversi nilai ke Decimal terbatas tanpa pembulatan."""
     if value in (None, "") or isinstance(value, bool):
         raise ValueError(f"{label} wajib diisi.")
     try:
@@ -48,6 +58,12 @@ def _decimal(value, places, label):
         raise ValueError(f"{label} tidak valid.") from None
     if not number.is_finite():
         raise ValueError(f"{label} tidak valid.")
+    return number
+
+
+def _decimal(value, places, label):
+    """Konversi nilai ke Decimal terkuantisasi ROUND_HALF_UP."""
+    number = _parse_decimal(value, label)
     quantum = Decimal(1).scaleb(-places)
     return number.quantize(quantum, rounding=ROUND_HALF_UP)
 
@@ -642,7 +658,7 @@ def create_sales_order(*, tenant, customer_id, user, order_date, note="", lines)
         if product_pk in seen_products:
             raise ValueError("Produk duplikat tidak boleh ada dalam satu pesanan.")
         seen_products.add(product_pk)
-        quantity = _decimal(raw.get("quantity"), 4, "Jumlah")
+        quantity = _parse_decimal(raw.get("quantity"), "Jumlah")
         prepared_lines.append((product_pk, quantity))
 
     with transaction.atomic():
@@ -703,25 +719,62 @@ def create_sales_order(*, tenant, customer_id, user, order_date, note="", lines)
         return order
 
 
+def order_lines_with_progress():
+    """Queryset baris pesanan dengan total fulfilled dan reserved terannotasi."""
+    output_field = DecimalField(max_digits=19, decimal_places=4)
+    fulfilled = (
+        SalesInvoiceLine.objects.filter(order_line_id=OuterRef("pk"))
+        .values("order_line_id")
+        .annotate(total=Sum("quantity"))
+        .values("total")[:1]
+    )
+    reserved = (
+        SalesReservationMovement.objects.filter(
+            reservation__order_line_id=OuterRef("pk")
+        )
+        .values("reservation__order_line_id")
+        .annotate(total=Sum("quantity_delta"))
+        .values("total")[:1]
+    )
+    return SalesOrderLine.objects.annotate(
+        progress_fulfilled_total=Coalesce(
+            Subquery(fulfilled, output_field=output_field),
+            Value(ZERO, output_field=output_field),
+            output_field=output_field,
+        ),
+        progress_reserved_total=Coalesce(
+            Subquery(reserved, output_field=output_field),
+            Value(ZERO, output_field=output_field),
+            output_field=output_field,
+        ),
+    )
+
+
 def order_line_progress(line):
     """Hitung progres pemenuhan dan reservasi satu baris pesanan."""
     ordered = Decimal(line.quantity)
-    fulfilled = sum(
-        (
-            Decimal(value)
-            for value in line.invoice_lines.values_list("quantity", flat=True)
-        ),
-        ZERO,
-    )
-    reserved = sum(
-        (
-            Decimal(value)
-            for value in SalesReservationMovement.objects.filter(
-                reservation__order_line_id=line.pk
-            ).values_list("quantity_delta", flat=True)
-        ),
-        ZERO,
-    )
+    if hasattr(line, "progress_fulfilled_total") and hasattr(
+        line, "progress_reserved_total"
+    ):
+        fulfilled = Decimal(line.progress_fulfilled_total)
+        reserved = Decimal(line.progress_reserved_total)
+    else:
+        fulfilled = sum(
+            (
+                Decimal(value)
+                for value in line.invoice_lines.values_list("quantity", flat=True)
+            ),
+            ZERO,
+        )
+        reserved = sum(
+            (
+                Decimal(value)
+                for value in SalesReservationMovement.objects.filter(
+                    reservation__order_line_id=line.pk
+                ).values_list("quantity_delta", flat=True)
+            ),
+            ZERO,
+        )
     shortage = ordered - fulfilled - reserved
     if shortage < ZERO:
         shortage = ZERO
@@ -737,7 +790,9 @@ def _reserve_available(order, *, user=None, on_date=None):
     """Cadangkan stok FIFO yang tersedia untuk sisa kebutuhan seluruh baris."""
     tenant = order.tenant
     lines = (
-        order.lines.select_related(
+        order_lines_with_progress()
+        .filter(order=order)
+        .select_related(
             "product__variety",
             "product__bibit_product",
             "product__material",
@@ -862,7 +917,9 @@ def order_queryset(tenant, *, status="", customer_id=None, search=""):
     queryset = (
         SalesOrder.objects.filter(tenant_id=tenant_id)
         .select_related("customer", "created_by")
-        .prefetch_related("lines")
+        .prefetch_related(
+            Prefetch("lines", queryset=order_lines_with_progress())
+        )
     )
     status_value = (status or "").strip()
     if status_value:
@@ -914,11 +971,14 @@ def fulfill_sales_order(
             raise ValueError("Tanggal tagihan tidak boleh melebihi hari ini.")
 
         lines = list(
-            order.lines.select_related(
+            order_lines_with_progress()
+            .filter(order=order)
+            .select_related(
                 "product__variety",
                 "product__bibit_product",
                 "product__material",
-            ).order_by("id")
+            )
+            .order_by("id")
         )
         lines_by_id = {line.pk: line for line in lines}
         requested = {}
@@ -932,7 +992,7 @@ def fulfill_sales_order(
                 raise ValueError(
                     "Baris pesanan tidak ditemukan pada pesanan ini."
                 )
-            quantity = _decimal(raw_quantity, 4, "Jumlah")
+            quantity = _parse_decimal(raw_quantity, "Jumlah")
             if quantity < ZERO:
                 raise ValueError("Jumlah pemenuhan tidak boleh negatif.")
             line = lines_by_id[line_pk]
@@ -1106,7 +1166,7 @@ def fulfill_sales_order(
 
         all_fulfilled = all(
             order_line_progress(line)["fulfilled"] >= Decimal(line.quantity)
-            for line in lines
+            for line in order_lines_with_progress().filter(order=order)
         )
         order.status = (
             SalesOrder.Status.FULFILLED
@@ -1224,6 +1284,31 @@ def record_sales_payment(
         return payment
 
 
+PAID_TOTAL_ALIAS = "paid_amount_total"
+
+
+def _with_paid_total(queryset):
+    """Tambahkan total pembayaran per tagihan sebagai subquery terkorelasi."""
+    if PAID_TOTAL_ALIAS in queryset.query.annotations:
+        return queryset
+    output_field = DecimalField(max_digits=19, decimal_places=2)
+    paid_total = (
+        SalesPayment.objects.filter(invoice_id=OuterRef("pk"))
+        .values("invoice_id")
+        .annotate(total=Sum("amount"))
+        .values("total")[:1]
+    )
+    return queryset.annotate(
+        **{
+            PAID_TOTAL_ALIAS: Coalesce(
+                Subquery(paid_total, output_field=output_field),
+                Value(ZERO, output_field=output_field),
+                output_field=output_field,
+            )
+        }
+    )
+
+
 def invoice_queryset(
     tenant,
     *,
@@ -1246,12 +1331,23 @@ def invoice_queryset(
     if payment_value:
         if payment_value not in PAYMENT_STATUS_META:
             return SalesInvoice.objects.none()
-        matching_ids = [
-            invoice.pk
-            for invoice in queryset
-            if _invoice_payment_code(invoice) == payment_value
-        ]
-        queryset = queryset.filter(pk__in=matching_ids)
+        queryset = _with_paid_total(queryset)
+        if payment_value == "unpaid":
+            queryset = queryset.filter(**{f"{PAID_TOTAL_ALIAS}__lte": ZERO})
+        elif payment_value == "paid":
+            queryset = queryset.filter(
+                **{
+                    f"{PAID_TOTAL_ALIAS}__gt": ZERO,
+                    f"{PAID_TOTAL_ALIAS}__gte": F("total"),
+                }
+            )
+        else:
+            queryset = queryset.filter(
+                **{
+                    f"{PAID_TOTAL_ALIAS}__gt": ZERO,
+                    f"{PAID_TOTAL_ALIAS}__lt": F("total"),
+                }
+            )
     cost_value = (cost_status or "").strip()
     if cost_value == "provisional":
         queryset = queryset.filter(
@@ -1295,9 +1391,5 @@ def receivable_queryset(
         customer_id=customer_id,
         search=search,
     )
-    receivable_ids = [
-        invoice.pk
-        for invoice in queryset
-        if invoice_balance(invoice) > ZERO
-    ]
-    return queryset.filter(pk__in=receivable_ids)
+    queryset = _with_paid_total(queryset)
+    return queryset.filter(**{f"{PAID_TOTAL_ALIAS}__lt": F("total")})

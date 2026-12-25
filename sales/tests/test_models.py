@@ -1193,12 +1193,24 @@ def test_sales_payment_validation_append_only_and_constraint(tenant, owner, toda
     )
     assert second.pk is not None
 
-    with pytest.raises(IntegrityError), transaction.atomic():
+    with pytest.raises(ValueError, match="lebih dari 0"):
         SalesPayment.objects.create(
             invoice=invoice,
             payment_date=today,
             amount=Decimal("0"),
         )
+    with pytest.raises(ValueError, match="lebih dari 0"):
+        SalesPayment.objects.create(
+            invoice=invoice,
+            payment_date=today,
+            amount=Decimal("-10.00"),
+        )
+
+    # CheckConstraint tetap menjadi lapisan pertahanan di database.
+    with pytest.raises(IntegrityError), transaction.atomic():
+        SalesPayment.objects.filter(pk=second.pk).update(amount=Decimal("0"))
+    with pytest.raises(IntegrityError), transaction.atomic():
+        SalesPayment.objects.filter(pk=second.pk).update(amount=Decimal("-10"))
 
 
 def test_sales_invoice_line_check_constraints(tenant, owner, today):

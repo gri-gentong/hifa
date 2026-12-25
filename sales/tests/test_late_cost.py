@@ -299,6 +299,35 @@ def test_late_cost_unique_per_line_and_period_and_idempotent(
     assert SalesLateCost.objects.filter(invoice_line=line).count() == 1
 
 
+def test_post_late_costs_existing_period_row_still_finalizes_line(
+    tenant, owner, features
+):
+    _set_finance(features, False)
+    current = timezone.localdate().replace(day=1)
+    source_month = shift_month(current, -2)
+    invoice, line, _, _, _ = _simple_invoice(
+        tenant, owner, source_month=source_month, quantity="10"
+    )
+    assert line.cost_status == "provisional"
+
+    period = _final_period(tenant, owner, month=source_month, rate="0")
+    SalesLateCost.objects.create(
+        tenant=tenant,
+        invoice_line=line,
+        overhead_period=period,
+        amount=Decimal("500.0000"),
+        unit_cost_before=line.unit_cost,
+        unit_cost_after=line.unit_cost,
+        created_by=owner,
+    )
+
+    assert post_late_costs_for_overhead(period=period, user=owner) == 0
+    assert SalesLateCost.objects.filter(invoice_line=line).count() == 1
+    line.refresh_from_db()
+    assert line.cost_status == "final"
+    assert line.cost_finalized_at is not None
+
+
 def test_post_late_costs_ignores_non_final_period(tenant, owner, features):
     _set_finance(features, False)
     current = timezone.localdate().replace(day=1)
