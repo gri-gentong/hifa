@@ -318,6 +318,68 @@ def test_resend_dan_cancel_undangan(tenant, owner, customer):
         cancel_partner_invitation(accepted_invitation)
 
 
+def test_resend_undangan_kedaluwarsa_dengan_undangan_menunggu_lebih_baru(
+    tenant, owner, customer
+):
+    old = _invite(tenant, owner, email="mitra@hifa", customer=customer)
+    old.status = PartnerInvitation.Status.EXPIRED
+    old.expires_at = timezone.now() - timedelta(seconds=1)
+    old.save(update_fields=["status", "expires_at"])
+    newer = _invite(tenant, owner, email="mitra@hifa", customer=customer)
+    assert newer.status == PartnerInvitation.Status.PENDING
+    old_token = old.token
+    before = timezone.now()
+
+    resent = resend_partner_invitation(
+        old, accept_url="http://testserver/ulang/"
+    )
+
+    old.refresh_from_db()
+    newer.refresh_from_db()
+    assert resent.pk == old.pk
+    assert old.status == PartnerInvitation.Status.PENDING
+    assert old.token != old_token
+    assert old.expires_at >= before + timedelta(days=7) - timedelta(seconds=5)
+    assert newer.status == PartnerInvitation.Status.CANCELLED
+    assert (
+        PartnerInvitation.objects.filter(
+            tenant=tenant,
+            role=PartnerLink.Role.BUYER,
+            email="mitra@hifa",
+            customer=customer,
+            status=PartnerInvitation.Status.PENDING,
+        ).count()
+        == 1
+    )
+    assert len(mail.outbox) == 3
+    assert "http://testserver/ulang/" in mail.outbox[-1].body
+
+
+def test_resend_menolak_tautan_aktif_dan_record_tidak_aktif(
+    tenant, owner, customer
+):
+    old = _invite(tenant, owner, email="mitra@hifa", customer=customer)
+    old.status = PartnerInvitation.Status.EXPIRED
+    old.expires_at = timezone.now() - timedelta(seconds=1)
+    old.save(update_fields=["status", "expires_at"])
+    newer = _invite(tenant, owner, email="mitra@hifa", customer=customer)
+    user = User.objects.create_user(email="mitra@hifa", password="rahasia-kuat-123")
+    accept_partner_invitation(token=newer.token, user=user)
+
+    with pytest.raises(ValueError):
+        resend_partner_invitation(old, accept_url="http://testserver/tidak/")
+    assert len(mail.outbox) == 2
+
+    calon = _invite(tenant, owner, email="calon@hifa", customer=customer)
+    customer.is_active = False
+    customer.save(update_fields=["is_active"])
+    with pytest.raises(ValueError):
+        resend_partner_invitation(calon, accept_url="http://testserver/tidak/")
+    calon.refresh_from_db()
+    assert calon.status == PartnerInvitation.Status.PENDING
+    assert len(mail.outbox) == 3
+
+
 def test_model_constraints_peran_record_dan_tenant(tenant, other_tenant, customer, supplier, owner):
     other, _other_owner = other_tenant
     foreign_customer = Customer.objects.create(tenant=other, name="Pembeli Asing")

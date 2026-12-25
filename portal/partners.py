@@ -151,6 +151,9 @@ def invite_partner(
 
 def resend_partner_invitation(invitation, *, accept_url):
     with transaction.atomic():
+        Tenant.objects.select_for_update(of=("self",)).get(
+            pk=invitation.tenant_id
+        )
         locked = (
             PartnerInvitation.objects.select_for_update(of=("self",))
             .select_related("tenant", "customer", "supplier")
@@ -160,6 +163,29 @@ def resend_partner_invitation(invitation, *, accept_url):
             raise ValueError("Undangan yang sudah diterima tidak dapat dikirim ulang.")
         if locked.status == PartnerInvitation.Status.CANCELLED:
             raise ValueError("Undangan yang sudah dibatalkan tidak dapat dikirim ulang.")
+        if _has_active_link(
+            tenant=locked.tenant,
+            role=locked.role,
+            email=locked.email,
+            customer=locked.customer,
+            supplier=locked.supplier,
+        ):
+            raise ValueError(
+                "Email ini sudah memiliki tautan aktif pada record tersebut."
+            )
+        _resolve_record(
+            tenant=locked.tenant,
+            role=locked.role,
+            customer=locked.customer,
+            supplier=locked.supplier,
+        )
+        PartnerInvitation.objects.filter(
+            tenant=locked.tenant,
+            role=locked.role,
+            email=locked.email,
+            status=PartnerInvitation.Status.PENDING,
+            **_record_filter(locked.role, locked.customer, locked.supplier),
+        ).exclude(pk=locked.pk).update(status=PartnerInvitation.Status.CANCELLED)
         locked.status = PartnerInvitation.Status.PENDING
         locked.token = uuid.uuid4()
         locked.expires_at = timezone.now() + INVITATION_TTL
