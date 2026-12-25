@@ -1,7 +1,7 @@
 from django.urls import path
 from django.views.generic import RedirectView
 
-from . import views
+from . import harvest_views, views
 
 urlpatterns = [
     path("", views.production_dashboard, name="production-dashboard"),
@@ -34,6 +34,21 @@ urlpatterns = [
         "inokulasi/baru/",
         views.inoculation_create,
         name="production-inoculation-create",
+    ),
+    path(
+        "panen/",
+        harvest_views.harvest_list,
+        name="production-harvest-list",
+    ),
+    path(
+        "panen/baru/",
+        harvest_views.harvest_create,
+        name="production-harvest-create",
+    ),
+    path(
+        "panen/<int:pk>/ubah/",
+        harvest_views.harvest_update,
+        name="production-harvest-update",
     ),
     path("overhead/", views.production_overhead, name="production-overhead"),
     path(

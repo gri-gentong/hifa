@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block title %}{{ page_title }} · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Produksi · Panen' title=page_title description='Isi hasil panen jamur segar. Pencatatan ini hanya menyimpan catatan panen tanpa mutasi stok atau jurnal.' %}
+
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">{{ page_title }}</h2>
+      <p class="ledger-panel__description">{% if is_update %}Ubah catatan panen {{ record.variety.name }} tanggal {{ record.harvest_date|date:'d M Y' }}.{% else %}Pilih jenis jamur tenant dan isi kuantitas panen dalam kilogram.{% endif %}</p>
+    </div>
+  </div>
+  <div class="ledger-panel__body">
+    <form method="post" action="{% if is_update %}{% url 'production-harvest-update' record.id %}{% else %}{% url 'production-harvest-create' %}{% endif %}" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="form-alert mb-4" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+      {% endif %}
+      <div class="form-grid">
+        {% for field in form %}{% include 'tenancy/partials/form_field.html' with field=field %}{% endfor %}
+      </div>
+      <div class="mt-5 flex flex-wrap items-center gap-2">
+        <a href="{% url 'production-harvest-list' %}" class="btn-secondary">Batal</a>
+        <button type="submit" class="btn-primary">{% if is_update %}Simpan perubahan{% else %}Simpan catatan{% endif %}</button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

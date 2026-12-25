@@ -16,6 +16,7 @@ NAV_ROUTE_MAP = {
     "production-overhead": "production-overhead",
     "hpp-report": "hpp-report",
     "production-bibit": "production-bibit",
+    "mushroom-harvest": "production-harvest-list",
     "sales": "sales-dashboard",
     "customer": "sales-customer-list",
     "finance": "finance-dashboard",
@@ -28,6 +29,7 @@ NAV_ACTIVE_PREFIXES = {
     "dashboard": ("dashboard",),
     "stock-material": ("material-", "supplier-"),
     "production-bibit": ("production-bibit",),
+    "mushroom-harvest": ("production-harvest-",),
     "production-baglog": ("production-",),
     "hpp-report": ("hpp-report",),
     "customer": ("sales-customer-",),
@@ -215,7 +217,22 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
 
     for item in nav_features:
         feature = item.get("feature")
-        if feature is None or not item.get("url_name"):
+        if feature is None:
+            continue
+        if feature.code == "mushroom-sales":
+            harvest_child = child_by_code(feature.code, "mushroom-harvest")
+            if harvest_child and harvest_child.get("url_name"):
+                add(
+                    "produksi",
+                    _nav_item(
+                        "Catatan Panen",
+                        harvest_child["url_name"],
+                        "mushroom",
+                        active=active_code == "mushroom-harvest",
+                        description="Catatan hasil panen jamur segar.",
+                    ),
+                )
+        if not item.get("url_name"):
             continue
         if feature.code in ("production-baglog", "production-bibit"):
             add(
@@ -246,6 +263,18 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
                             description="Biaya overhead bulanan dan alokasi ke Logging.",
                         ),
                     )
+            harvest_child = child_by_code(feature.code, "mushroom-harvest")
+            if harvest_child and harvest_child.get("url_name"):
+                add(
+                    "produksi",
+                    _nav_item(
+                        "Catatan Panen",
+                        harvest_child["url_name"],
+                        "mushroom",
+                        active=active_code == "mushroom-harvest",
+                        description="Catatan hasil panen jamur segar.",
+                    ),
+                )
         elif feature.code in ("sales", "mushroom-sales"):
             add(
                 "penjualan",
@@ -254,6 +283,17 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
                     item["url_name"],
                     "cart",
                     active=active_code == feature.code,
+                ),
+            )
+        elif feature.code == "mushroom-harvest":
+            add(
+                "produksi",
+                _nav_item(
+                    "Catatan Panen",
+                    item["url_name"],
+                    "mushroom",
+                    active=active_code == "mushroom-harvest",
+                    description="Catatan hasil panen jamur segar.",
                 ),
             )
         elif feature.code == "customer":

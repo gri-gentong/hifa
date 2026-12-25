@@ -1181,3 +1181,77 @@ class BibitBatchMaterial(models.Model):
 
     def __str__(self):
         return f"{self.batch} · {self.material}"
+
+
+class HarvestRecord(models.Model):
+    """Catatan panen minimal tenant; tidak mengubah stok, HPP, atau jurnal."""
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant",
+        on_delete=models.CASCADE,
+        related_name="harvest_records",
+    )
+    harvest_date = models.DateField("tanggal panen", default=timezone.localdate)
+    variety = models.ForeignKey(
+        Variety,
+        on_delete=models.PROTECT,
+        related_name="harvest_records",
+        verbose_name="jenis jamur",
+    )
+    quantity_kg = models.DecimalField(
+        "kuantitas (kg)",
+        max_digits=15,
+        decimal_places=4,
+        validators=[MinValueValidator(Decimal("0.0001"))],
+    )
+    grade = models.CharField("grade", max_length=40, blank=True)
+    notes = models.TextField("catatan", blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="harvest_records_recorded",
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Catatan Panen"
+        verbose_name_plural = "Catatan Panen"
+        ordering = ["-harvest_date", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity_kg__gt=0),
+                name="prod_harvest_qty_positive",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "harvest_date"], name="prod_harvest_tenant_date"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.harvest_date:%d %b %Y} · {self.variety} · {self.quantity_kg} kg"
+
+    def clean(self):
+        errors = {}
+        if (
+            self.variety_id
+            and self.tenant_id
+            and self.variety.tenant_id != self.tenant_id
+        ):
+            errors["variety"] = "Varietas harus berasal dari tenant yang sama."
+        if self.quantity_kg is not None and self.quantity_kg <= 0:
+            errors["quantity_kg"] = "Kuantitas harus lebih besar dari nol."
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        self.grade = (self.grade or "").strip()
+        self.notes = (self.notes or "").strip()
+        if self.variety_id and self.tenant_id:
+            if self.variety.tenant_id != self.tenant_id:
+                raise ValueError("Varietas harus berasal dari tenant yang sama.")
+        super().save(*args, **kwargs)

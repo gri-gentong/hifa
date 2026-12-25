@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Catatan Panen · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Produksi · Panen' title='Catatan Panen' description='Catat hasil panen jamur segar minimal. Pencatatan panen tidak mengubah stok bahan, HPP, atau jurnal.' %}
+
+{% if can_manage %}
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    <a href="{% url 'production-harvest-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Catat panen</a>
+  </div>
+</div>
+{% endif %}
+
+<section class="signal-strip">
+  {% include 'tenancy/partials/metric.html' with label='Catatan panen' value=total_records detail='Total catatan panen tenant' icon='mushroom' %}
+  {% include 'tenancy/partials/metric.html' with label='Total kuantitas' value=total_quantity_kg detail='Akumulasi hasil panen' icon='boxes' unit='kg' %}
+</section>
+
+<div class="filter-panel__intro mt-6">
+  <h2 class="filter-panel__title">Saring catatan panen</h2>
+  <p class="filter-panel__description">Cari jenis jamur, grade, atau catatan.</p>
+</div>
+<section class="filter-panel">
+  <form method="get" class="filter-form">
+    <input name="q" value="{{ search_query }}" placeholder="Cari jenis jamur, grade, atau catatan..." class="form-field filter-form__search" aria-label="Cari catatan panen">
+    <button class="btn-secondary" type="submit">Terapkan</button>
+    {% if search_query %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+  </form>
+</section>
+
+<section class="mt-7">
+  <div class="mb-3">
+    <h2 class="text-base font-bold">Daftar catatan panen</h2>
+    <p class="mt-1 text-xs text-fg-muted">Catatan panen menjadi acuan kuantitas saat menerbitkan penawaran ke buyer.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Tanggal panen</th>
+          <th>Jenis jamur</th>
+          <th class="text-right">Kuantitas</th>
+          <th>Grade</th>
+          <th>Catatan</th>
+          <th>Dicatat oleh</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for record in records %}
+          <tr>
+            <td class="font-mono">{{ record.harvest_date|date:'d M Y' }}</td>
+            <td class="font-semibold">{{ record.variety.name }}</td>
+            <td class="text-right font-semibold tabular">{{ record.quantity_kg|angka_ringkas }} kg</td>
+            <td>{% if record.grade %}{{ record.grade }}{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
+            <td>{{ record.notes|default:'—' }}</td>
+            <td class="text-xs text-fg-subtle">{% if record.recorded_by %}{{ record.recorded_by.get_full_name|default:record.recorded_by.email }}{% else %}—{% endif %}</td>
+            <td>
+              {% if can_manage %}
+                <a class="font-semibold text-primary hover:underline" href="{% url 'production-harvest-update' record.id %}">Ubah</a>
+              {% else %}
+                <span class="text-fg-subtle">—</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="7" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada catatan panen' description='Catat hasil panen jamur segar untuk mulai menyiapkan penawaran ke buyer.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% include 'tenancy/partials/pagination.html' with page_obj=page_obj %}
+  </div>
+</section>
+{% endblock %}
