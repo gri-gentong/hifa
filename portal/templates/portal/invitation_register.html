@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% block title %}Daftar Akun Mitra · Hifa{% endblock %}
+{% block guest_content %}
+<main class="guest-auth-page relative grid min-h-screen place-items-center px-4 pb-10 pt-24">
+  {% include 'tenancy/partials/public_auth_nav.html' %}
+  <section class="guest-auth-card my-4 w-full max-w-lg rounded-[1.75rem] p-7 sm:p-8">
+    <div class="mb-6">
+      <p class="text-xs font-extrabold uppercase tracking-[.22em] text-primary">Undangan Portal Mitra</p>
+      <h1 class="mt-3 text-2xl font-extrabold tracking-tight text-fg">Buat akun mitra</h1>
+      <p class="mt-2 text-sm leading-6 text-fg-muted">{{ tenant.name }} mengundang Anda sebagai {{ role_label }} untuk {{ record }}. Akun akan dibuat dengan email {{ invitation.email }}.</p>
+    </div>
+    <form method="post" class="space-y-4" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="form-alert" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+      <div class="form-grid">
+        {% include 'tenancy/partials/form_field.html' with field=form.display_name %}
+        {% include 'tenancy/partials/form_field.html' with field=form.password1 %}
+        {% include 'tenancy/partials/form_field.html' with field=form.password2 %}
+      </div>
+      <button type="submit" class="btn-primary w-full py-3">Buat akun dan terima undangan</button>
+    </form>
+  </section>
+</main>
+{% endblock %}
+{% block content %}
+<section class="mx-auto mt-10 max-w-lg ledger-panel">
+  <div class="ledger-panel__header">
+    <div>
+      <h1 class="ledger-panel__title">Buat akun mitra</h1>
+      <p class="ledger-panel__description">{{ tenant.name }} mengundang Anda sebagai {{ role_label }} untuk {{ record }}.</p>
+    </div>
+  </div>
+  <div class="ledger-panel__body">
+    <form method="post" class="space-y-4" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="form-alert" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+      <div class="form-grid">
+        {% include 'tenancy/partials/form_field.html' with field=form.display_name %}
+        {% include 'tenancy/partials/form_field.html' with field=form.password1 %}
+        {% include 'tenancy/partials/form_field.html' with field=form.password2 %}
+      </div>
+      <button type="submit" class="btn-primary w-full py-3">Buat akun dan terima undangan</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

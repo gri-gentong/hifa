@@ -1,0 +1,13 @@
+Halo,
+
+{{ tenant.name }} mengundang Anda bergabung sebagai {{ role_label }} di Portal Mitra Hifa
+untuk record {{ record_name }}.
+
+Buka tautan berikut untuk menerima undangan:
+{{ accept_url }}
+
+Tautan ini berlaku selama {{ expires_days }} hari. Jika Anda merasa tidak diundang,
+abaikan email ini.
+
+Salam,
+Tim Hifa

@@ -1,1 +1,341 @@
-"""Model domain akan ditambahkan bertahap."""
+"""Model akun mitra, tautan tenant, dan undangan Portal Mitra."""
+
+import uuid
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import models
+from django.utils import timezone
+
+from tenancy.validators import validate_email_address
+
+
+class PortalAccount(models.Model):
+    """Akun portal satu-ke-satu dengan pengguna Hifa."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="portal_account",
+        verbose_name="pengguna",
+    )
+    display_name = models.CharField("nama tampilan", max_length=150, blank=True)
+    created_at = models.DateTimeField("dibuat", default=timezone.now)
+    updated_at = models.DateTimeField("diperbarui", auto_now=True)
+
+    class Meta:
+        verbose_name = "Akun Portal Mitra"
+        verbose_name_plural = "Akun Portal Mitra"
+        ordering = ["display_name", "id"]
+
+    def __str__(self):
+        return self.display_name or self.user.email
+
+    def save(self, *args, **kwargs):
+        self.display_name = (self.display_name or "").strip()
+        super().save(*args, **kwargs)
+
+
+class PartnerLink(models.Model):
+    """Tautan satu akun mitra ke pelanggan buyer atau pemasok satu tenant."""
+
+    class Role(models.TextChoices):
+        BUYER = "buyer", "Pembeli"
+        SUPPLIER = "supplier", "Pemasok"
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant",
+        on_delete=models.CASCADE,
+        related_name="partner_links",
+        verbose_name="tenant",
+    )
+    account = models.ForeignKey(
+        PortalAccount,
+        on_delete=models.CASCADE,
+        related_name="partner_links",
+        verbose_name="akun mitra",
+    )
+    role = models.CharField("peran", max_length=16, choices=Role.choices)
+    customer = models.ForeignKey(
+        "sales.Customer",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="partner_links",
+        verbose_name="pelanggan",
+    )
+    supplier = models.ForeignKey(
+        "inventory.Supplier",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="partner_links",
+        verbose_name="pemasok",
+    )
+    is_active = models.BooleanField("aktif", default=True)
+    accepted_at = models.DateTimeField("diterima pada", null=True, blank=True)
+    revoked_at = models.DateTimeField("dicabut pada", null=True, blank=True)
+    created_at = models.DateTimeField("dibuat", default=timezone.now)
+    updated_at = models.DateTimeField("diperbarui", auto_now=True)
+
+    class Meta:
+        verbose_name = "Tautan Mitra"
+        verbose_name_plural = "Tautan Mitra"
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        role="buyer",
+                        customer__isnull=False,
+                        supplier__isnull=True,
+                    )
+                    | models.Q(
+                        role="supplier",
+                        supplier__isnull=False,
+                        customer__isnull=True,
+                    )
+                ),
+                name="portal_link_role_record",
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "account", "role", "customer"],
+                condition=models.Q(customer__isnull=False),
+                name="uniq_portal_link_customer",
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "account", "role", "supplier"],
+                condition=models.Q(supplier__isnull=False),
+                name="uniq_portal_link_supplier",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "is_active"],
+                name="portal_link_tenant_active",
+            ),
+        ]
+
+    def __str__(self):
+        record = self.customer if self.role == self.Role.BUYER else self.supplier
+        return f"{self.account} · {self.tenant} · {record}"
+
+    def _validation_errors(self):
+        from inventory.models import Supplier
+        from sales.models import Customer
+
+        errors = {}
+        if self.role not in self.Role.values:
+            errors["role"] = "Peran tautan tidak valid."
+        if self.role == self.Role.BUYER:
+            if not self.customer_id:
+                errors["customer"] = "Pelanggan wajib diisi untuk tautan buyer."
+            if self.supplier_id:
+                errors["supplier"] = "Tautan buyer tidak boleh memakai pemasok."
+        elif self.role == self.Role.SUPPLIER:
+            if not self.supplier_id:
+                errors["supplier"] = "Pemasok wajib diisi untuk tautan supplier."
+            if self.customer_id:
+                errors["customer"] = "Tautan supplier tidak boleh memakai pelanggan."
+
+        if self.tenant_id and self.customer_id:
+            customer_tenant_id = (
+                Customer.objects.filter(pk=self.customer_id)
+                .values_list("tenant_id", flat=True)
+                .first()
+            )
+            if customer_tenant_id != self.tenant_id:
+                errors["customer"] = "Pelanggan harus berasal dari tenant yang sama."
+        if self.tenant_id and self.supplier_id:
+            supplier_tenant_id = (
+                Supplier.objects.filter(pk=self.supplier_id)
+                .values_list("tenant_id", flat=True)
+                .first()
+            )
+            if supplier_tenant_id != self.tenant_id:
+                errors["supplier"] = "Pemasok harus berasal dari tenant yang sama."
+        return errors
+
+    def clean(self):
+        errors = self._validation_errors()
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        errors = self._validation_errors()
+        if errors:
+            raise ValueError(" ".join(dict.fromkeys(errors.values())))
+        super().save(*args, **kwargs)
+
+
+class PartnerInvitation(models.Model):
+    """Undangan email bagi calon mitra untuk menautkan akun ke tenant."""
+
+    class Role(models.TextChoices):
+        BUYER = "buyer", "Pembeli"
+        SUPPLIER = "supplier", "Pemasok"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Menunggu"
+        ACCEPTED = "accepted", "Diterima"
+        CANCELLED = "cancelled", "Dibatalkan"
+        EXPIRED = "expired", "Kedaluwarsa"
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant",
+        on_delete=models.CASCADE,
+        related_name="partner_invitations",
+        verbose_name="tenant",
+    )
+    role = models.CharField("peran", max_length=16, choices=Role.choices)
+    customer = models.ForeignKey(
+        "sales.Customer",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="partner_invitations",
+        verbose_name="pelanggan",
+    )
+    supplier = models.ForeignKey(
+        "inventory.Supplier",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="partner_invitations",
+        verbose_name="pemasok",
+    )
+    email = models.CharField(
+        "email",
+        max_length=254,
+        validators=[validate_email_address],
+    )
+    token = models.UUIDField("token", default=uuid.uuid4, unique=True, editable=False)
+    status = models.CharField(
+        "status",
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    expires_at = models.DateTimeField("kedaluwarsa pada")
+    accepted_at = models.DateTimeField("diterima pada", null=True, blank=True)
+    accepted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="accepted_partner_invitations",
+        verbose_name="diterima oleh",
+    )
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="sent_partner_invitations",
+        verbose_name="diundang oleh",
+    )
+    created_at = models.DateTimeField("dibuat", default=timezone.now)
+
+    class Meta:
+        verbose_name = "Undangan Mitra"
+        verbose_name_plural = "Undangan Mitra"
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        role="buyer",
+                        customer__isnull=False,
+                        supplier__isnull=True,
+                    )
+                    | models.Q(
+                        role="supplier",
+                        supplier__isnull=False,
+                        customer__isnull=True,
+                    )
+                ),
+                name="portal_invitation_role_record",
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "role", "email", "customer"],
+                condition=models.Q(status="pending", customer__isnull=False),
+                name="uniq_pending_portal_inv_cust",
+            ),
+            models.UniqueConstraint(
+                fields=["tenant", "role", "email", "supplier"],
+                condition=models.Q(status="pending", supplier__isnull=False),
+                name="uniq_pending_portal_inv_supp",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "status"],
+                name="portal_inv_tenant_status",
+            ),
+            models.Index(
+                fields=["tenant", "email"],
+                name="portal_inv_tenant_email",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.email} · {self.tenant} · {self.get_role_display()}"
+
+    def _validation_errors(self):
+        from inventory.models import Supplier
+        from sales.models import Customer
+
+        errors = {}
+        if self.role not in self.Role.values:
+            errors["role"] = "Peran undangan tidak valid."
+        if self.status not in self.Status.values:
+            errors["status"] = "Status undangan tidak valid."
+        if self.role == self.Role.BUYER:
+            if not self.customer_id:
+                errors["customer"] = "Pelanggan wajib diisi untuk undangan buyer."
+            if self.supplier_id:
+                errors["supplier"] = "Undangan buyer tidak boleh memakai pemasok."
+        elif self.role == self.Role.SUPPLIER:
+            if not self.supplier_id:
+                errors["supplier"] = "Pemasok wajib diisi untuk undangan supplier."
+            if self.customer_id:
+                errors["customer"] = "Undangan supplier tidak boleh memakai pelanggan."
+
+        if self.tenant_id and self.customer_id:
+            customer_tenant_id = (
+                Customer.objects.filter(pk=self.customer_id)
+                .values_list("tenant_id", flat=True)
+                .first()
+            )
+            if customer_tenant_id != self.tenant_id:
+                errors["customer"] = "Pelanggan harus berasal dari tenant yang sama."
+        if self.tenant_id and self.supplier_id:
+            supplier_tenant_id = (
+                Supplier.objects.filter(pk=self.supplier_id)
+                .values_list("tenant_id", flat=True)
+                .first()
+            )
+            if supplier_tenant_id != self.tenant_id:
+                errors["supplier"] = "Pemasok harus berasal dari tenant yang sama."
+
+        email = (self.email or "").strip().lower()
+        if not email:
+            errors["email"] = "Email wajib diisi."
+        else:
+            try:
+                validate_email_address(email)
+            except ValidationError as error:
+                errors["email"] = error.messages[0]
+        return errors
+
+    def clean(self):
+        errors = self._validation_errors()
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        self.email = (self.email or "").strip().lower()
+        errors = self._validation_errors()
+        if errors:
+            raise ValueError(" ".join(dict.fromkeys(errors.values())))
+        super().save(*args, **kwargs)
