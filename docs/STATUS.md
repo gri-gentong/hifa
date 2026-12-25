@@ -1,6 +1,6 @@
 # Status Proyek — Hifa
 
-Diperbarui: 2026-12-24.
+Diperbarui: 2026-12-25.
 
 ## Tahap saat ini
 
@@ -11,6 +11,7 @@ Diperbarui: 2026-12-24.
 **Tambahan — UI Produksi Baglog: Mixing, Logging, Sterilisasi, Inokulasi (selesai).**
 **Tambahan — Modul Produksi Bibit dan Pengaturan Usaha (selesai).**
 **Tambahan — Overhead Produksi dan Laporan HPP (selesai).**
+**Tambahan — Penjualan Order-to-Cash Tahap 1: Baglog (selesai).**
 
 Fondasi Tahap 0 tetap tersedia:
 
@@ -436,6 +437,60 @@ Implementasi **Overhead Produksi dan Laporan HPP** selesai:
   domain/view untuk perhitungan, provisional/final, isolasi tenant, peran,
   feature flag, serta ekspor. `STATIC_VERSION` dinaikkan ke `0.1.26`.
 
+Implementasi **Penjualan Order-to-Cash Tahap 1 (Baglog)** selesai (lihat
+`docs/superpowers/specs/2026-12-24-penjualan-baglog-design.md`):
+
+- Model generik penjualan multi-produk (`sales/migrations/0001_initial.py`):
+  `SalesProduct` (adapter per jenis produk, tahap ini `baglog`), `Customer`
+  dengan snapshot pelanggan pada dokumen, `SalesPrice`, `SalesOrder`/
+  `SalesOrderLine`/`SalesReservation`/`SalesReservationMovement`, `SalesInvoice`/
+  `SalesInvoiceLine`/`SalesPayment`, dan `SalesLateCost`; dokumen transaksi
+  append-only dengan snapshot pelanggan, produk, harga, dan HPP.
+- Layanan order-to-cash: pelanggan, produk baglog otomatis dari varietas,
+  harga jual (sumber tunggal harga penjualan), pesanan dengan reservasi FIFO lot
+  Inokulasi, pemenuhan sebagian/penuh beserta pembatalan, tagihan dengan
+  backdate terkendali, pembayaran/piutang, snapshot HPP per unit 8 desimal, dan
+  late cost overhead yang dipicu dari penutupan periode overhead produksi.
+- Integrasi keuangan: jurnal penjualan `post_sales_invoice` (AR/pendapatan dan
+  COGS/persediaan) serta `post_sales_payment`, dengan pemecahan akun per jenis
+  produk. Migrasi `finance/0004_alter_accountmapping_key.py` menambah pilihan
+  mapping `SALES_REVENUE_BIBIT`, `COGS_BIBIT`,
+  `SALES_REVENUE_MATERIAL`, dan `COGS_MATERIAL`. Untuk tenant lama, akun dan
+  mapping baru disiapkan otomatis oleh `ensure_ledger()` (yang memanggil
+  `initialize_tenant()` bila buku besar belum lengkap) saat fitur keuangan
+  pertama kali dipakai; migrasi hanya memperbarui pilihan field.
+- Fitur `sales` (paket Basic/Pro/Premium) dan `customer` yang kini masuk paket
+  Basic melalui `seed_catalog`. **Tenant lama yang belum memiliki fitur
+  `customer` perlu menjalankan `python manage.py seed_catalog`** agar paket
+  Basic dan katalog fitur tersinkron.
+- UI `/penjualan/` (dashboard), pelanggan, harga jual, pesanan (form, detail,
+  aksi konfirmasi/reservasi/tolak/batal/penuhi), tagihan (daftar, detail,
+  pembayaran), dan piutang, memakai komponen Hifa Ledger (`page_header`,
+  `module_tabs`, `signal-strip`, `status_badge`, `empty_state`, `data-table`,
+  `font-mono`, `tabular`) serta pembatasan peran owner/admin/manager dan
+  gating fitur.
+- Laporan bulanan `/laporan/penjualan/` (fitur `sales`, peran
+  owner/admin/manager): pendapatan, HPP snapshot, late cost periode overhead,
+  margin, pembayaran, dan piutang akhir bulan; rincian per jenis produk,
+  produk, dan pelanggan, tab aksesibel, filter bulan, tautan ke Laporan HPP,
+  serta mode cetak.
+- Navigasi kelompok Penjualan & Distribusi, tab modul penjualan/pelaporan,
+  pencarian global untuk pesanan/tagihan/pelanggan, dan audit trail untuk app
+  `sales`.
+- **Batasan akuntansi yang diketahui (§11 design):** sejak tahap Produksi
+  Baglog, konsumsi bahan didebit ke `WIP_BAGLOG`, tetapi belum ada jurnal
+  kapitalisasi `WIP_BAGLOG` → `FINISHED_BAGLOG` saat lot Inokulasi selesai dan
+  belum ada jurnal beban overhead karena mapping beban overhead belum lengkap;
+  `FINISHED_BAGLOG` dapat bersaldo negatif sementara. Jurnal kapitalisasi
+  produksi, jurnal overhead, dan jurnal late cost ditunda ke tahap akuntansi
+  tersendiri; late cost dicatat sebagai dokumen domain dan memengaruhi laporan
+  HPP/margin tetapi belum dijurnal terpisah. Penjualan bibit/bahan baku kelak
+  mengkredit `RAW_MATERIAL_INVENTORY` dan membutuhkan mutasi keluar fisik saat
+  pemenuhan (adapter tahap berikutnya).
+- Tes domain/view untuk model, adapter, layanan pesanan/reservasi/pemenuhan/
+  pembayaran, late cost, jurnal, laporan, gating fitur, isolasi tenant, dan
+  peran. `STATIC_VERSION` dinaikkan ke `0.1.27`.
+
 ## Tahap berikutnya
 
 Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
@@ -444,7 +499,7 @@ Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
 2. ~~Theme engine UI~~ (selesai — rincian di `docs/TEMA-UI.md`).
 3. ~~Modul inventori & keuangan inti~~ (selesai).
 4. ~~UI Produksi Baglog (Mixing, Logging, Sterilisasi, Inokulasi)~~ (selesai).
-5. ~~Overhead Produksi dan Laporan HPP~~ (selesai); lanjut penjualan, portal, platform admin lanjutan.
+5. ~~Overhead Produksi dan Laporan HPP~~ (selesai); ~~Penjualan Order-to-Cash tahap baglog~~ (selesai); lanjut adapter bibit/bahan baku/jamur, portal, platform admin lanjutan.
 6. Modul `reporting`: rekap produksi/panen/penjualan dan laporan lanjutan, ekspor PDF/Excel.
 7. Modul `hr`: pekerja, absensi BYOD, koreksi, kasbon, payroll (PPh 21/BPJS opsional).
 8. Modul `iot`: perangkat kumbung, ingest sensor, alert, jadwal penyiraman + override.
