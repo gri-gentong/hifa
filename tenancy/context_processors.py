@@ -19,6 +19,7 @@ NAV_ROUTE_MAP = {
     "mushroom-harvest": "production-harvest-list",
     "sales": "sales-dashboard",
     "customer": "sales-customer-list",
+    "portal-customer": "portal-manage-home",
     "finance": "finance-dashboard",
     "audit-trail": "audit-trail",
 }
@@ -33,6 +34,7 @@ NAV_ACTIVE_PREFIXES = {
     "production-baglog": ("production-",),
     "hpp-report": ("hpp-report",),
     "customer": ("sales-customer-",),
+    "portal-customer": ("portal-manage-",),
     "sales": ("sales-",),
     "finance": ("finance-",),
     "audit-trail": ("audit-trail",),
@@ -305,6 +307,17 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
                     "users",
                     active=active_code == "customer",
                     description="Master pelanggan dan kontak penagihan.",
+                ),
+            )
+        elif feature.code == "portal-customer":
+            add(
+                "penjualan",
+                _nav_item(
+                    "Portal Mitra",
+                    item["url_name"],
+                    "users",
+                    active=active_code == "portal-customer",
+                    description="Kelola buyer, supplier, dan undangan portal mitra.",
                 ),
             )
         elif feature.code == "finance":

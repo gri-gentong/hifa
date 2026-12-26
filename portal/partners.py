@@ -63,6 +63,12 @@ def _record_name(invitation):
     return str(record) if record is not None else ""
 
 
+def _resolve_accept_url(accept_url, invitation):
+    if callable(accept_url):
+        return accept_url(invitation)
+    return accept_url
+
+
 def _send_invitation_email(invitation, accept_url):
     message = render_to_string(
         "portal/emails/partner_invitation.txt",
@@ -145,7 +151,7 @@ def invite_partner(
             invited_by=invited_by,
         )
 
-    _send_invitation_email(invitation, accept_url)
+    _send_invitation_email(invitation, _resolve_accept_url(accept_url, invitation))
     return invitation
 
 
@@ -191,7 +197,7 @@ def resend_partner_invitation(invitation, *, accept_url):
         locked.expires_at = timezone.now() + INVITATION_TTL
         locked.save(update_fields=["status", "token", "expires_at"])
 
-    _send_invitation_email(locked, accept_url)
+    _send_invitation_email(locked, _resolve_accept_url(accept_url, locked))
     invitation.refresh_from_db()
     return invitation
 

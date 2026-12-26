@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block title %}{{ page_title }} · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Portal Mitra · Pengelolaan' title=page_title description='Kelola tautan buyer dan supplier, undangan mitra, serta tindak lanjut portal tanpa memengaruhi pesanan, stok, atau keuangan.' %}
+{% include 'portal/manage/_subnav.html' %}
+
+<section class="signal-strip mt-6" aria-label="Ringkasan mitra">
+  {% include 'tenancy/partials/metric.html' with label='Tautan aktif' value=active_link_count detail='Mitra yang dapat mengakses portal' icon='users' %}
+  {% include 'tenancy/partials/metric.html' with label='Undangan menunggu' value=pending_invitation_count detail='Belum diterima mitra' icon='mail' %}
+  {% include 'tenancy/partials/metric.html' with label='Permintaan baru' value=new_request_count detail='Menunggu tindak lanjut tenant' icon='bell' %}
+</section>
+
+<section class="ledger-panel mt-7">
+  <div class="ledger-panel__header">
+    <div>
+      <p class="ledger-panel__eyebrow">Ruang kerja mitra</p>
+      <h2 class="ledger-panel__title">Mulai dari mitra tertaut</h2>
+      <p class="ledger-panel__description">Undang kontak buyer atau supplier agar dapat membuka penawaran dan mengirim permintaan lewat Portal Mitra.</p>
+    </div>
+  </div>
+  <div class="ledger-panel__body">
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="{% url 'portal-manage-partner-list' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='users' size='h-4 w-4' %} Lihat mitra &amp; undangan</a>
+      {% if can_manage %}
+        <a href="{% url 'portal-manage-partner-invite' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Undang mitra</a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}
