@@ -2026,6 +2026,19 @@ a.signal-item:hover {
   }
 }
 
+/* Header ruang mitra: barisnya dapat membungkus pada layar sempit sehingga
+   tingginya mengikuti konten, bukan tinggi tetap `.app-header`. */
+.app-header.partner-header {
+  height: auto;
+  min-height: 4rem;
+  padding: 0;
+}
+@media (max-width: 767px) {
+  .app-header.partner-header {
+    min-height: 3.5rem;
+  }
+}
+
 @media (max-width: 639px) {
   .journal-tabs {
     display: grid;

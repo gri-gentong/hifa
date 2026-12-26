@@ -327,6 +327,30 @@ def test_shell_portal_terpisah_dengan_badge_email_dan_logout(client, tenant, cus
     assert reverse("portal-manage-home") not in html
 
 
+def test_header_portal_tinggi_auto_saat_baris_membungkus(
+    client, tenant, customer, owner
+):
+    css = (Path(settings.BASE_DIR) / "static/css/app.css").read_text(encoding="utf-8")
+    assert ".app-header.partner-header{height:auto;min-height:4rem;padding:0}" in css
+    assert ".app-header.partner-header{min-height:3.5rem}" in css
+
+    user = User.objects.create_user(email="header@hifa", password="rahasia-kuat-123")
+    account = _account(user)
+    _link(account, tenant, PartnerLink.Role.BUYER, customer)
+    _login(client, user)
+    home_html = client.get(reverse("portal-home")).content.decode()
+    assert 'class="app-header partner-header' in home_html
+    assert "partner-header__inner" in home_html
+    assert "px-4 py-2.5" in home_html
+
+    client.logout()
+    _login(client, owner)
+    no_access_html = client.get(reverse("portal-home")).content.decode()
+    assert 'class="app-header partner-header' in no_access_html
+    assert "partner-header__inner" in no_access_html
+    assert "px-4 py-2.5" in no_access_html
+
+
 def test_halaman_kelola_tetap_berfungsi_dan_rute_beranda_portal(
     client, tenant, owner
 ):
