@@ -1,8 +1,19 @@
 from django.urls import path
 
-from .views import invitations, manage
+from .views import invitations, manage, partner
 
 urlpatterns = [
+    path("", partner.home, name="portal-home"),
+    path(
+        "notifikasi/",
+        partner.notification_list,
+        name="portal-notification-list",
+    ),
+    path(
+        "notifikasi/<int:pk>/baca/",
+        partner.notification_read,
+        name="portal-notification-read",
+    ),
     path(
         "undangan/<uuid:token>/",
         invitations.invitation_detail,

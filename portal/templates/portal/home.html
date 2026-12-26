@@ -1,0 +1,71 @@
+{% extends 'portal/base.html' %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Portal Mitra · Ruang mitra' title='Ruang Mitra' description='Pantau tenant dan peran yang tertaut pada akun Anda. Akses mengikuti tautan aktif; penawaran dan permintaan akan tampil di ruang ini setelah diterbitkan.' %}
+
+<section class="ledger-panel mt-6" aria-label="Ringkasan notifikasi">
+  <div class="ledger-panel__header">
+    <div>
+      <p class="ledger-panel__eyebrow">Notifikasi akun</p>
+      <h2 class="ledger-panel__title">Kabar terbaru untuk mitra</h2>
+      <p class="ledger-panel__description">Notifikasi belum dibaca: <span class="font-mono tabular-nums">{{ portal_unread_count }}</span>.</p>
+    </div>
+    <a href="{% url 'portal-notification-list' %}" class="ledger-panel__link">
+      {% include 'tenancy/partials/icon.html' with name='bell' size='h-4 w-4' %}
+      <span>Lihat notifikasi</span>
+    </a>
+  </div>
+</section>
+
+{% for group in tenant_groups %}
+<section class="ledger-panel mt-7" aria-label="Tenant {{ group.tenant.name }} peran {{ group.role_label }}">
+  <div class="ledger-panel__header">
+    <div>
+      <p class="ledger-panel__eyebrow">Tenant tertaut · {{ group.role_label }}</p>
+      <h2 class="ledger-panel__title">
+        {% include 'tenancy/partials/icon.html' with name='warehouse' size='h-4 w-4' %}
+        <span>{{ group.tenant.name }}</span>
+      </h2>
+      <p class="ledger-panel__description">Tautan aktif untuk peran {{ group.role_label|lower }} pada tenant ini.</p>
+    </div>
+    {% include 'tenancy/partials/status_badge.html' with tone=group.role_tone icon=group.role_icon label=group.role_label %}
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Record mitra</th>
+          <th>Peran</th>
+          <th>Status tautan</th>
+          <th>Diterima</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for link in group.links %}
+          <tr>
+            <td>
+              <div class="font-semibold">{{ link.record }}</div>
+              <div class="font-mono text-xs text-fg-subtle">#{{ link.record_id }}</div>
+            </td>
+            <td>
+              <span class="inline-flex items-center gap-2">
+                {% include 'tenancy/partials/icon.html' with name=group.role_icon size='h-4 w-4' %}
+                <span>{{ group.role_label }}</span>
+              </span>
+            </td>
+            <td>{% include 'tenancy/partials/status_badge.html' with tone=link.status_tone icon=link.status_icon label=link.status_label %}</td>
+            <td class="font-mono text-xs tabular-nums text-fg-subtle">{{ link.accepted_at|date:'d M Y'|default:'—' }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% empty %}
+<section class="ledger-panel mt-7">
+  <div class="ledger-panel__body">
+    {% include 'tenancy/partials/empty_state.html' with title='Belum ada tautan mitra aktif' description='Hubungi tenant yang mengundang Anda untuk mengaktifkan kembali akses portal.' %}
+  </div>
+</section>
+{% endfor %}
+{% endblock %}

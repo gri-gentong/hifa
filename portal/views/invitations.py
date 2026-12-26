@@ -97,7 +97,7 @@ def invitation_detail(request, token):
                         invitation=invitation,
                     )
                 messages.success(request, "Undangan mitra berhasil diterima.")
-                return redirect("/portal/")
+                return redirect("portal-home")
             return _invalid_response(
                 request,
                 message=(
@@ -189,7 +189,7 @@ def invitation_detail(request, token):
             request,
             "Akun mitra berhasil dibuat dan undangan telah diterima.",
         )
-        return redirect("/portal/")
+        return redirect("portal-home")
 
     context = {**_invitation_context(invitation), "form": form}
     return render(request, "portal/invitation_register.html", context)

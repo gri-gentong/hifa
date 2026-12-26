@@ -1,0 +1,68 @@
+{% load static %}<!doctype html>
+<html lang="id" x-data="appShell()">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{% block title %}Portal Mitra · Hifa{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d5034'/%3E%3Cpath d='M5 15.2C5 9.1 9.9 4.8 16 4.8s11 4.3 11 10.4c0 1.7-1.3 2.6-3 2.6H8c-1.7 0-3-.9-3-2.6Z' fill='%23f4efe4'/%3E%3Cpath d='M12.6 18.4h6.8l1 7.1c.1 1-.7 1.7-1.7 1.7h-5.4c-1 0-1.8-.7-1.7-1.7l1-7.1Z' fill='%23f4efe4' opacity='.55'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}?v={{ STATIC_VERSION }}">
+  <meta name="theme-color" content="#1d5034">
+  {% include 'partials/theme_boot.html' %}
+  <script type="module" src="{% static 'js/theme/controller.js' %}?v={{ STATIC_VERSION }}"></script>
+  <script defer src="{% static 'js/app.js' %}?v={{ STATIC_VERSION }}"></script>
+  <script defer src="{% static 'js/vendor/alpinejs-3.17.6.min.js' %}?v={{ STATIC_VERSION }}"></script>
+  <script defer src="{% static 'js/vendor/htmx-2.0.11.min.js' %}?v={{ STATIC_VERSION }}"></script>
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="density-standard bg-surface text-fg antialiased">
+{% include 'tenancy/partials/icon_sprite.html' %}
+<div class="min-h-screen">
+  <header class="app-header sticky top-0 z-20 border-b border-line" role="banner" aria-label="Navigasi Portal Mitra">
+    <div class="mx-auto flex max-w-[1200px] flex-wrap items-center gap-3 px-5 py-3 lg:px-8">
+      <a href="{% url 'portal-home' %}" class="flex items-center gap-3">
+        <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary text-on-primary">
+          {% include 'tenancy/partials/brand_mark.html' with size='h-6 w-6' %}
+        </span>
+        <span>
+          <span class="block text-sm font-bold tracking-tight">{{ BRAND_NAME|default:'Hifa'|upper }}</span>
+          <span class="block text-xs uppercase tracking-[.16em] text-fg-subtle">Portal Mitra</span>
+        </span>
+      </a>
+      <nav class="flex flex-wrap items-center gap-1" aria-label="Menu Portal Mitra">
+        <a href="{% url 'portal-home' %}" class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold {% if portal_active_tab == 'home' %}bg-primary-soft text-primary{% else %}text-fg-muted{% endif %}"{% if portal_active_tab == 'home' %} aria-current="page"{% endif %}>
+          {% include 'tenancy/partials/icon.html' with name='home' size='h-4 w-4' %}
+          <span>Beranda</span>
+        </a>
+        <a href="{% url 'portal-notification-list' %}" class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold {% if portal_active_tab == 'notifications' %}bg-primary-soft text-primary{% else %}text-fg-muted{% endif %}"{% if portal_active_tab == 'notifications' %} aria-current="page"{% endif %} aria-label="Notifikasi{% if portal_unread_count %} ({{ portal_unread_count }} belum dibaca){% endif %}">
+          {% include 'tenancy/partials/icon.html' with name='bell' size='h-4 w-4' %}
+          <span>Notifikasi</span>
+          {% if portal_unread_count %}
+            {% with count_text=portal_unread_count|stringformat:'s' %}
+              <span class="tabular-nums">{% include 'tenancy/partials/status_badge.html' with tone='info' icon='bell' label=count_text %}</span>
+            {% endwith %}
+          {% endif %}
+        </a>
+      </nav>
+      <div class="ml-auto flex items-center gap-2 border-l border-line pl-3">
+        <span class="hidden font-mono text-xs text-fg-muted sm:inline" title="Akun mitra">{{ request.portal_account.user.email }}</span>
+        <button type="button" @click="toggleDark()" class="icon-button shrink-0" aria-label="Ganti mode tampilan" title="Ganti mode tampilan">
+          {% include 'tenancy/partials/icon.html' with name='sun' size='h-4 w-4' %}
+        </button>
+        <form method="post" action="{% url 'logout' %}" data-no-modal>
+          {% csrf_token %}
+          <button type="submit" class="btn-ghost">
+            {% include 'tenancy/partials/icon.html' with name='logout' size='h-4 w-4' %}
+            <span>Keluar</span>
+          </button>
+        </form>
+      </div>
+    </div>
+  </header>
+  <main class="mx-auto max-w-[1200px] px-5 py-7 lg:px-8">
+    {% include 'tenancy/partials/toast_host.html' %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% block scripts %}{% endblock %}
+</body>
+</html>

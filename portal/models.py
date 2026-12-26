@@ -1,4 +1,4 @@
-"""Model akun mitra, tautan tenant, dan undangan Portal Mitra."""
+"""Model akun mitra, tautan tenant, undangan, dan notifikasi Portal Mitra."""
 
 import uuid
 
@@ -339,3 +339,64 @@ class PartnerInvitation(models.Model):
         if errors:
             raise ValueError(" ".join(dict.fromkeys(errors.values())))
         super().save(*args, **kwargs)
+
+
+class PortalNotification(models.Model):
+    """Notifikasi in-app untuk satu akun mitra.
+
+    Rujukan penawaran dan permintaan disimpan sebagai kolom integer agar task
+    ini tidak bergantung pada model `PortalOffer` / `PortalRequest` yang masih
+    akan dibuat pada task berikutnya.
+    """
+
+    class Kind(models.TextChoices):
+        OFFER_PUBLISHED = "offer_published", "Penawaran diterbitkan"
+        REQUEST_STATUS = "request_status", "Status permintaan"
+
+    account = models.ForeignKey(
+        PortalAccount,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+        verbose_name="akun mitra",
+    )
+    tenant = models.ForeignKey(
+        "tenancy.Tenant",
+        on_delete=models.CASCADE,
+        related_name="partner_notifications",
+        verbose_name="tenant",
+    )
+    kind = models.CharField("jenis", max_length=32, choices=Kind.choices)
+    title = models.CharField("judul", max_length=200)
+    message = models.TextField("pesan", blank=True)
+    offer_id = models.BigIntegerField("penawaran", null=True, blank=True)
+    request_id = models.BigIntegerField("permintaan", null=True, blank=True)
+    read_at = models.DateTimeField("dibaca pada", null=True, blank=True)
+    created_at = models.DateTimeField("dibuat", default=timezone.now)
+
+    class Meta:
+        verbose_name = "Notifikasi Portal Mitra"
+        verbose_name_plural = "Notifikasi Portal Mitra"
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(
+                fields=["account", "read_at"],
+                name="portal_notif_account_read",
+            ),
+            models.Index(
+                fields=["account", "created_at"],
+                name="portal_notif_account_created",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.account} · {self.title}"
+
+    @property
+    def offer(self):
+        """Alias integer untuk rujukan penawaran sebelum ada FK sejati."""
+        return self.offer_id
+
+    @property
+    def request(self):
+        """Alias integer untuk rujukan permintaan sebelum ada FK sejati."""
+        return self.request_id

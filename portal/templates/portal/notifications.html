@@ -1,0 +1,63 @@
+{% extends 'portal/base.html' %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Portal Mitra · Notifikasi' title='Notifikasi' description='Daftar notifikasi milik akun Anda saja. Tandai sudah dibaca untuk menyimpan status baca; tautan penawaran dan permintaan akan tersedia pada tahap berikutnya.' %}
+
+<section class="ledger-panel mt-6" aria-label="Daftar notifikasi">
+  <div class="ledger-panel__header">
+    <div>
+      <p class="ledger-panel__eyebrow">Kotak notifikasi</p>
+      <h2 class="ledger-panel__title">Notifikasi akun mitra</h2>
+      <p class="ledger-panel__description">Belum dibaca: <span class="font-mono tabular-nums">{{ portal_unread_count }}</span> dari <span class="font-mono tabular-nums">{{ notifications|length }}</span> notifikasi.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>No.</th>
+          <th>Jenis</th>
+          <th>Judul &amp; pesan</th>
+          <th>Status baca</th>
+          <th>Waktu</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for notification in notifications %}
+          <tr>
+            <td class="font-mono text-xs text-fg-subtle">#{{ notification.pk }}</td>
+            <td>{% include 'tenancy/partials/status_badge.html' with tone=notification.kind_tone icon=notification.kind_icon label=notification.kind_label %}</td>
+            <td>
+              <div class="font-semibold">{{ notification.title }}</div>
+              {% if notification.message %}<p class="mt-1 text-xs text-fg-muted">{{ notification.message }}</p>{% endif %}
+              <div class="mt-1 font-mono text-xs text-fg-subtle">{{ notification.tenant.name }}</div>
+            </td>
+            <td>{% include 'tenancy/partials/status_badge.html' with tone=notification.read_tone icon=notification.read_icon label=notification.read_label %}</td>
+            <td class="font-mono text-xs tabular-nums text-fg-subtle">{{ notification.created_at|date:'d M Y H:i' }}</td>
+            <td>
+              {% if not notification.read_at %}
+                <form method="post" action="{% url 'portal-notification-read' notification.pk %}" data-no-modal>
+                  {% csrf_token %}
+                  <button type="submit" class="btn-ghost">
+                    {% include 'tenancy/partials/icon.html' with name='check' size='h-4 w-4' %}
+                    <span>Tandai dibaca</span>
+                  </button>
+                </form>
+              {% else %}
+                <span class="text-xs text-fg-subtle">Selesai</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="6" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada notifikasi' description='Notifikasi penawaran dan perubahan status permintaan akan muncul di sini.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
