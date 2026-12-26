@@ -1,9 +1,11 @@
-"""Model akun mitra, tautan tenant, undangan, dan notifikasi Portal Mitra."""
+"""Model akun mitra, tautan tenant, undangan, penawaran, dan notifikasi Portal Mitra."""
 
 import uuid
+from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
@@ -400,3 +402,147 @@ class PortalNotification(models.Model):
     def request(self):
         """Alias integer untuk rujukan permintaan sebelum ada FK sejati."""
         return self.request_id
+
+
+class PortalOffer(models.Model):
+    """Penawaran kuantitas panen tenant kepada buyer yang tertaut."""
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draf"
+        OPEN = "open", "Terbuka"
+        CLOSED = "closed", "Ditutup"
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant",
+        on_delete=models.CASCADE,
+        related_name="portal_offers",
+        verbose_name="tenant",
+    )
+    harvest = models.ForeignKey(
+        "production.HarvestRecord",
+        on_delete=models.PROTECT,
+        related_name="portal_offers",
+        verbose_name="catatan panen",
+    )
+    offered_quantity_kg = models.DecimalField(
+        "kuantitas ditawarkan (kg)",
+        max_digits=15,
+        decimal_places=4,
+        validators=[MinValueValidator(Decimal("0.0001"))],
+    )
+    price_per_kg = models.DecimalField(
+        "harga per kg",
+        max_digits=19,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    available_from = models.DateField("tersedia dari", null=True, blank=True)
+    available_until = models.DateField("tersedia sampai", null=True, blank=True)
+    notes = models.TextField("catatan", blank=True)
+    status = models.CharField(
+        "status",
+        max_length=16,
+        choices=Status.choices,
+        default=Status.DRAFT,
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="portal_offers_created",
+        verbose_name="dibuat oleh",
+    )
+    created_at = models.DateTimeField("dibuat", default=timezone.now)
+    updated_at = models.DateTimeField("diperbarui", auto_now=True)
+    published_at = models.DateTimeField("diterbitkan pada", null=True, blank=True)
+    closed_at = models.DateTimeField("ditutup pada", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Penawaran Portal Mitra"
+        verbose_name_plural = "Penawaran Portal Mitra"
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(offered_quantity_kg__gt=0),
+                name="portal_offer_qty_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(price_per_kg__gt=0),
+                name="portal_offer_price_positive",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(available_from__isnull=True)
+                    | models.Q(available_until__isnull=True)
+                    | models.Q(available_from__lte=models.F("available_until"))
+                ),
+                name="portal_offer_available_range",
+            ),
+            models.UniqueConstraint(
+                fields=["harvest"],
+                condition=models.Q(status="open"),
+                name="uniq_portal_offer_open_harvest",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "status"],
+                name="portal_offer_tenant_status",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Penawaran #{self.pk} · {self.offered_quantity_kg} kg"
+
+    def _validation_errors(self):
+        from production.models import HarvestRecord
+
+        errors = {}
+        if self.status not in self.Status.values:
+            errors["status"] = "Status penawaran tidak valid."
+        if self.offered_quantity_kg is not None and self.offered_quantity_kg <= 0:
+            errors["offered_quantity_kg"] = (
+                "Kuantitas ditawarkan harus lebih besar dari nol."
+            )
+        if self.price_per_kg is not None and self.price_per_kg <= 0:
+            errors["price_per_kg"] = "Harga per kg harus lebih besar dari nol."
+        if (
+            self.available_from
+            and self.available_until
+            and self.available_from > self.available_until
+        ):
+            errors["available_until"] = (
+                "Tanggal tersedia sampai tidak boleh sebelum tanggal tersedia dari."
+            )
+
+        harvest = (
+            HarvestRecord.objects.filter(pk=self.harvest_id)
+            .values("tenant_id", "quantity_kg")
+            .first()
+            if self.harvest_id
+            else None
+        )
+        if self.harvest_id and harvest is None:
+            errors["harvest"] = "Catatan panen tidak ditemukan."
+        elif harvest is not None:
+            if self.tenant_id and harvest["tenant_id"] != self.tenant_id:
+                errors["harvest"] = "Catatan panen harus berasal dari tenant yang sama."
+            if (
+                self.offered_quantity_kg is not None
+                and self.offered_quantity_kg > harvest["quantity_kg"]
+            ):
+                errors["offered_quantity_kg"] = (
+                    "Kuantitas ditawarkan tidak boleh melebihi kuantitas panen."
+                )
+        return errors
+
+    def clean(self):
+        errors = self._validation_errors()
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        self.notes = (self.notes or "").strip()
+        self.clean()
+        super().save(*args, **kwargs)
