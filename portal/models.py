@@ -1,7 +1,7 @@
 """Model akun mitra, tautan tenant, undangan, penawaran, dan notifikasi Portal Mitra."""
 
 import uuid
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -544,5 +544,144 @@ class PortalOffer(models.Model):
 
     def save(self, *args, **kwargs):
         self.notes = (self.notes or "").strip()
+        self.clean()
+        super().save(*args, **kwargs)
+
+
+class PortalRequest(models.Model):
+    """Permintaan buyer atas satu penawaran panen tenant."""
+
+    class Status(models.TextChoices):
+        NEW = "new", "Baru"
+        ACCEPTED = "accepted", "Diterima"
+        DECLINED = "declined", "Ditolak"
+        COMPLETED = "completed", "Selesai"
+        CANCELLED = "cancelled", "Dibatalkan"
+
+    offer = models.ForeignKey(
+        PortalOffer,
+        on_delete=models.PROTECT,
+        related_name="portal_requests",
+        verbose_name="penawaran",
+    )
+    tenant = models.ForeignKey(
+        "tenancy.Tenant",
+        on_delete=models.CASCADE,
+        related_name="portal_requests",
+        verbose_name="tenant",
+    )
+    buyer_link = models.ForeignKey(
+        PartnerLink,
+        on_delete=models.PROTECT,
+        related_name="portal_requests",
+        verbose_name="tautan buyer",
+    )
+    quantity_kg = models.DecimalField(
+        "kuantitas (kg)",
+        max_digits=15,
+        decimal_places=4,
+        validators=[MinValueValidator(Decimal("0.0001"))],
+    )
+    message = models.TextField("pesan", blank=True)
+    status = models.CharField(
+        "status",
+        max_length=16,
+        choices=Status.choices,
+        default=Status.NEW,
+    )
+    responded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="portal_requests_responded",
+        verbose_name="ditanggapi oleh",
+    )
+    responded_at = models.DateTimeField("ditanggapi pada", null=True, blank=True)
+    created_at = models.DateTimeField("dibuat", default=timezone.now)
+    updated_at = models.DateTimeField("diperbarui", auto_now=True)
+
+    class Meta:
+        verbose_name = "Permintaan Portal Mitra"
+        verbose_name_plural = "Permintaan Portal Mitra"
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity_kg__gt=0),
+                name="portal_request_qty_positive",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "status"],
+                name="portal_request_tenant_status",
+            ),
+            models.Index(
+                fields=["offer"],
+                name="portal_request_offer",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"Permintaan #{self.pk} · {self.quantity_kg} kg · "
+            f"{self.get_status_display()}"
+        )
+
+    def _validation_errors(self):
+        errors = {}
+        if self.status not in self.Status.values:
+            errors["status"] = "Status permintaan tidak valid."
+
+        if self.quantity_kg is not None:
+            try:
+                quantity = (
+                    self.quantity_kg
+                    if isinstance(self.quantity_kg, Decimal)
+                    else Decimal(str(self.quantity_kg))
+                )
+            except (InvalidOperation, TypeError, ValueError):
+                errors["quantity_kg"] = "Kuantitas permintaan tidak valid."
+            else:
+                if not quantity.is_finite() or quantity <= 0:
+                    errors["quantity_kg"] = (
+                        "Kuantitas permintaan harus lebih besar dari nol."
+                    )
+
+        if self.offer_id and self.tenant_id:
+            offer_tenant_id = (
+                PortalOffer.objects.filter(pk=self.offer_id)
+                .values_list("tenant_id", flat=True)
+                .first()
+            )
+            if offer_tenant_id is None:
+                errors["offer"] = "Penawaran tidak ditemukan."
+            elif offer_tenant_id != self.tenant_id:
+                errors["offer"] = "Penawaran harus berasal dari tenant yang sama."
+
+        if self.buyer_link_id:
+            link = (
+                PartnerLink.objects.filter(pk=self.buyer_link_id)
+                .values("tenant_id", "role")
+                .first()
+            )
+            if link is None:
+                errors["buyer_link"] = "Tautan buyer tidak ditemukan."
+            else:
+                if self.tenant_id and link["tenant_id"] != self.tenant_id:
+                    errors["buyer_link"] = (
+                        "Tautan buyer harus berasal dari tenant yang sama."
+                    )
+                if link["role"] != PartnerLink.Role.BUYER:
+                    errors["buyer_link"] = "Tautan harus berperan buyer."
+        return errors
+
+    def clean(self):
+        errors = self._validation_errors()
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        self.message = (self.message or "").strip()
         self.clean()
         super().save(*args, **kwargs)
