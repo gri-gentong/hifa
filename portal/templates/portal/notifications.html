@@ -1,7 +1,7 @@
 {% extends 'portal/base.html' %}
 {% block title %}{{ page_title }}{% endblock %}
 {% block content %}
-{% include 'tenancy/partials/page_header.html' with eyebrow='Portal Mitra · Notifikasi' title='Notifikasi' description='Daftar notifikasi milik akun Anda saja. Tandai sudah dibaca untuk menyimpan status baca; notifikasi penawaran membuka detail selama tautan buyer Anda masih aktif.' %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Portal Mitra · Notifikasi' title='Notifikasi' description='Daftar notifikasi milik akun Anda saja. Tandai sudah dibaca untuk menyimpan status baca; notifikasi penawaran dan permintaan membuka detail selama tautan buyer Anda masih aktif.' %}
 
 <section class="ledger-panel mt-6" aria-label="Daftar notifikasi">
   <div class="ledger-panel__header">
@@ -29,7 +29,9 @@
             <td class="font-mono text-xs text-fg-subtle">#{{ notification.pk }}</td>
             <td>{% include 'tenancy/partials/status_badge.html' with tone=notification.kind_tone icon=notification.kind_icon label=notification.kind_label %}</td>
             <td>
-              {% if notification.offer_id %}
+              {% if notification.request_id %}
+                <a href="{% url 'portal-request-detail' notification.request_id %}" class="font-semibold text-primary">{{ notification.title }}</a>
+              {% elif notification.offer_id %}
                 <a href="{% url 'portal-offer-detail' notification.offer_id %}" class="font-semibold text-primary">{{ notification.title }}</a>
               {% else %}
                 <div class="font-semibold">{{ notification.title }}</div>
@@ -41,7 +43,12 @@
             <td class="font-mono text-xs tabular-nums text-fg-subtle">{{ notification.created_at|date:'d M Y H:i' }}</td>
             <td>
               <div class="flex flex-wrap items-center gap-2">
-                {% if notification.offer_id %}
+                {% if notification.request_id %}
+                  <a href="{% url 'portal-request-detail' notification.request_id %}" class="btn-ghost">
+                    {% include 'tenancy/partials/icon.html' with name='receipt' size='h-4 w-4' %}
+                    <span>Lihat permintaan</span>
+                  </a>
+                {% elif notification.offer_id %}
                   <a href="{% url 'portal-offer-detail' notification.offer_id %}" class="btn-ghost">
                     {% include 'tenancy/partials/icon.html' with name='receipt' size='h-4 w-4' %}
                     <span>Lihat penawaran</span>
@@ -55,7 +62,7 @@
                       <span>Tandai dibaca</span>
                     </button>
                   </form>
-                {% elif not notification.offer_id %}
+                {% elif not notification.request_id and not notification.offer_id %}
                   <span class="text-xs text-fg-subtle">Selesai</span>
                 {% endif %}
               </div>

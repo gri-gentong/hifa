@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import invitations, manage, partner
+from .views import invitations, manage, manage_requests, partner
 
 urlpatterns = [
     path("", partner.home, name="portal-home"),
@@ -19,6 +19,21 @@ urlpatterns = [
         "penawaran/<int:pk>/",
         partner.offer_detail,
         name="portal-offer-detail",
+    ),
+    path(
+        "permintaan/",
+        partner.request_list,
+        name="portal-request-list",
+    ),
+    path(
+        "permintaan/<int:pk>/",
+        partner.request_detail,
+        name="portal-request-detail",
+    ),
+    path(
+        "permintaan/<int:pk>/batal/",
+        partner.request_cancel,
+        name="portal-request-cancel",
     ),
     path(
         "undangan/<uuid:token>/",
@@ -50,6 +65,31 @@ urlpatterns = [
         "kelola/penawaran/<int:pk>/tutup/",
         manage.offer_close,
         name="portal-manage-offer-close",
+    ),
+    path(
+        "kelola/permintaan/",
+        manage_requests.request_list,
+        name="portal-manage-request-list",
+    ),
+    path(
+        "kelola/permintaan/<int:pk>/",
+        manage_requests.request_detail,
+        name="portal-manage-request-detail",
+    ),
+    path(
+        "kelola/permintaan/<int:pk>/terima/",
+        manage_requests.request_accept,
+        name="portal-manage-request-accept",
+    ),
+    path(
+        "kelola/permintaan/<int:pk>/tolak/",
+        manage_requests.request_decline,
+        name="portal-manage-request-decline",
+    ),
+    path(
+        "kelola/permintaan/<int:pk>/selesai/",
+        manage_requests.request_complete,
+        name="portal-manage-request-complete",
     ),
     path(
         "kelola/mitra/",

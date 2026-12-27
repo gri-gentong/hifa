@@ -1,0 +1,61 @@
+{% extends 'portal/base.html' %}
+{% load number_format %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Portal Mitra · Permintaan' title='Permintaan' description='Daftar permintaan yang Anda kirim atas penawaran tenant yang tertaut dengan tautan buyer aktif. Tautan yang dicabut langsung menutup akses permintaan.' %}
+
+<section class="ledger-panel mt-6" aria-label="Daftar permintaan buyer">
+  <div class="ledger-panel__header">
+    <div>
+      <p class="ledger-panel__eyebrow">Riwayat permintaan</p>
+      <h2 class="ledger-panel__title">Permintaan akun mitra</h2>
+      <p class="ledger-panel__description">Jumlah permintaan: <span class="font-mono tabular-nums">{{ requests|length }}</span>.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>No.</th>
+          <th>Tenant</th>
+          <th>Penawaran</th>
+          <th>Kuantitas</th>
+          <th>Status</th>
+          <th>Dibuat</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for request_item in requests %}
+          <tr>
+            <td class="font-mono text-xs tabular-nums">#{{ request_item.pk }}</td>
+            <td>
+              <div class="font-semibold">{{ request_item.tenant.name }}</div>
+              <div class="font-mono text-xs tabular-nums text-fg-subtle">#{{ request_item.tenant_id }}</div>
+            </td>
+            <td>
+              <div>{{ request_item.offer.harvest.variety.name }}</div>
+              <div class="font-mono text-xs tabular-nums text-fg-subtle">#{{ request_item.offer_id }}</div>
+            </td>
+            <td class="font-mono tabular-nums">{{ request_item.quantity_kg|angka_ringkas }} kg</td>
+            <td>{% include 'tenancy/partials/status_badge.html' with tone=request_item.status_tone icon=request_item.status_icon label=request_item.status_label %}</td>
+            <td class="font-mono text-xs tabular-nums text-fg-subtle">{{ request_item.created_at|date:'d M Y H:i' }}</td>
+            <td>
+              <a href="{% url 'portal-request-detail' request_item.pk %}" class="btn-ghost">
+                {% include 'tenancy/partials/icon.html' with name='receipt' size='h-4 w-4' %}
+                <span>Lihat detail</span>
+              </a>
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="7" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada permintaan' description='Kirim permintaan dari halaman detail penawaran terbuka yang tertaut dengan akun Anda.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

@@ -2,13 +2,12 @@
   <a href="{% url 'portal-manage-home' %}" class="module-tabs__link{% if portal_manage_tab == 'home' %} module-tabs__link--active{% endif %}"{% if portal_manage_tab == 'home' %} aria-current="page"{% endif %}>Ringkasan</a>
   <a href="{% url 'portal-manage-partner-list' %}" class="module-tabs__link{% if portal_manage_tab == 'partners' %} module-tabs__link--active{% endif %}"{% if portal_manage_tab == 'partners' %} aria-current="page"{% endif %}>Mitra</a>
   <a href="{% url 'portal-manage-offer-list' %}" class="module-tabs__link{% if portal_manage_tab == 'offers' %} module-tabs__link--active{% endif %}"{% if portal_manage_tab == 'offers' %} aria-current="page"{% endif %}>Penawaran</a>
-  {% if new_request_count %}
-    {% with count_text=new_request_count|stringformat:'s' %}
-      {% with badge_label='Permintaan baru '|add:count_text %}
-        <span class="module-tabs__link" aria-label="{{ badge_label }}">
-          {% include 'tenancy/partials/status_badge.html' with tone='info' icon='bell' label=badge_label %}
-        </span>
+  <a href="{% url 'portal-manage-request-list' %}" class="module-tabs__link{% if portal_manage_tab == 'requests' %} module-tabs__link--active{% endif %}"{% if portal_manage_tab == 'requests' %} aria-current="page"{% endif %}>
+    <span>Permintaan</span>
+    {% if new_request_count %}
+      {% with count_text=new_request_count|stringformat:'s' %}
+        <span class="tabular-nums" aria-label="Permintaan baru {{ new_request_count }}">{% include 'tenancy/partials/status_badge.html' with tone='info' icon='bell' label=count_text %}</span>
       {% endwith %}
-    {% endwith %}
-  {% endif %}
+    {% endif %}
+  </a>
 </nav>

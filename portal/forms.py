@@ -265,3 +265,30 @@ class OfferForm(forms.ModelForm):
                     "Catatan panen tidak dapat diubah saat mengubah penawaran.",
                 )
         return cleaned
+
+
+class RequestForm(forms.Form):
+    """Kirim permintaan buyer atas satu penawaran terbuka."""
+
+    field_spans = {
+        "quantity_kg": "half",
+        "message": "full",
+    }
+
+    quantity_kg = AngkaDecimalField(
+        label="Kuantitas permintaan (kg)",
+        min_value=Decimal("0.0001"),
+        max_digits=15,
+        decimal_places=4,
+        widget=AngkaInput(preset="qty", attrs={"placeholder": "0"}),
+        help_text="Tidak boleh melebihi kuantitas penawaran.",
+    )
+    message = forms.CharField(
+        label="Pesan",
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3, "placeholder": "Opsional"}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        style_fields(self)
