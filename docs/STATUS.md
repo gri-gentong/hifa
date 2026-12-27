@@ -1,6 +1,6 @@
 # Status Proyek — Hifa
 
-Diperbarui: 2026-12-25.
+Diperbarui: 2026-12-27.
 
 ## Tahap saat ini
 
@@ -12,6 +12,7 @@ Diperbarui: 2026-12-25.
 **Tambahan — Modul Produksi Bibit dan Pengaturan Usaha (selesai).**
 **Tambahan — Overhead Produksi dan Laporan HPP (selesai).**
 **Tambahan — Penjualan Order-to-Cash Tahap 1: Baglog (selesai).**
+**Tambahan — Portal Mitra dan Catatan Panen (selesai).**
 
 Fondasi Tahap 0 tetap tersedia:
 
@@ -490,6 +491,40 @@ Implementasi **Penjualan Order-to-Cash Tahap 1 (Baglog)** selesai (lihat
 - Tes domain/view untuk model, adapter, layanan pesanan/reservasi/pemenuhan/
   pembayaran, late cost, jurnal, laporan, gating fitur, isolasi tenant, dan
   peran. `STATIC_VERSION` dinaikkan ke `0.1.27`.
+
+Yang ditambahkan pada Portal Mitra dan Catatan Panen (lihat
+`docs/superpowers/specs/2026-12-25-portal-mitra-design.md`):
+
+- Catatan panen minimal (`production`): model `HarvestRecord` (varietas tenant,
+  tanggal, kuantitas desimal 15,4, grade, catatan) dengan fitur
+  `mushroom-harvest` di bawah `mushroom-sales`; UI daftar/form tambah/ubah
+  `/produksi/panen/` (`production-harvest-list/create/update`), pembatasan tulis
+  owner/admin/manager, isolasi tenant, kunci field inti saat penawaran terbuka,
+  dan tanpa mutasi stok/jurnal/pesanan.
+- Portal Mitra (`portal`): akun mitra `PortalAccount`, tautan `PartnerLink`
+  peran buyer/supplier ke pelanggan/pemasok tenant, undangan email
+  `PartnerInvitation` (token UUID, TTL 7 hari, kirim ulang/batal/terima akun baru
+  maupun lama), pengelolaan mitra tenant di `/portal/kelola/mitra/`
+  (`portal-manage-*`) dengan fitur `portal-customer` dan peran tulis
+  owner/admin/manager.
+- Ruang mitra terpisah `/portal/` (tanpa sidebar workspace): beranda tautan
+  aktif, kotak notifikasi in-app (`PortalNotification` penawaran terbit dan
+  status permintaan, tandai dibaca), daftar/detail penawaran `PortalOffer`
+  (`draft/open/closed`) dan pengajuan permintaan buyer `PortalRequest`
+  (`new/accepted/declined/completed/cancelled`) termasuk pembatalan oleh pemilik
+  tautan; akses mengikuti tautan buyer aktif sehingga tautan dicabut langsung
+  memblokir detail.
+- Pengelolaan penawaran dan antrean permintaan tenant di
+  `/portal/kelola/penawaran/` dan `/portal/kelola/permintaan/`:
+  buat/ubah/terbitkan/tutup penawaran dari panen, notifikasi satu kali per akun
+  buyer untuk penawaran terbit/berubah, terima/tolak/selesaikan permintaan;
+  seluruh aksi tervalidasi peran, fitur, dan isolasi tenant.
+- Alur penuh diuji end-to-end (`portal/tests/test_portal_flow.py`) dari catat
+  panen, undang dan terima buyer, terbitkan penawaran, notifikasi buyer, ajukan
+  permintaan, terima tenant, hingga notifikasi status diterima; tanpa efek
+  samping ke `SalesOrder`, tagihan, pembayaran, mutasi stok, atau jurnal. Tidak
+  ada kelas CSS/template baru yang memerlukan rebuild aset atau kenaikan
+  `STATIC_VERSION`.
 
 ## Tahap berikutnya
 
