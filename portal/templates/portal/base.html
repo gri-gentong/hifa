@@ -33,6 +33,10 @@
           {% include 'tenancy/partials/icon.html' with name='home' size='h-4 w-4' %}
           <span>Beranda</span>
         </a>
+        <a href="{% url 'portal-offer-list' %}" class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold {% if portal_active_tab == 'offers' %}bg-primary-soft text-primary{% else %}text-fg-muted{% endif %}"{% if portal_active_tab == 'offers' %} aria-current="page"{% endif %}>
+          {% include 'tenancy/partials/icon.html' with name='mushroom' size='h-4 w-4' %}
+          <span>Penawaran</span>
+        </a>
         <a href="{% url 'portal-notification-list' %}" class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold {% if portal_active_tab == 'notifications' %}bg-primary-soft text-primary{% else %}text-fg-muted{% endif %}"{% if portal_active_tab == 'notifications' %} aria-current="page"{% endif %} aria-label="Notifikasi{% if portal_unread_count %} ({{ portal_unread_count }} belum dibaca){% endif %}">
           {% include 'tenancy/partials/icon.html' with name='bell' size='h-4 w-4' %}
           <span>Notifikasi</span>

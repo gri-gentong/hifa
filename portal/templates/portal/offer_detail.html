@@ -1,0 +1,68 @@
+{% extends 'portal/base.html' %}
+{% load number_format %}
+{% block title %}{{ page_title }}{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Portal Mitra · Penawaran' title='Detail Penawaran' description='Rincian penawaran dari tenant yang tertaut dengan akun Anda. Akses mengikuti tautan buyer aktif.' %}
+
+<div class="page-actions">
+  <div class="page-actions__group">
+    <a href="{% url 'portal-offer-list' %}" class="btn-secondary">
+      {% include 'tenancy/partials/icon.html' with name='chevron-left' size='h-4 w-4' %}
+      <span>Kembali ke penawaran</span>
+    </a>
+  </div>
+</div>
+
+<section class="ledger-panel mt-6" aria-label="Rincian penawaran #{{ offer.pk }}">
+  <div class="ledger-panel__header">
+    <div>
+      <p class="ledger-panel__eyebrow">Penawaran <span class="font-mono tabular-nums">#{{ offer.pk }}</span></p>
+      <h2 class="ledger-panel__title">{{ offer.harvest.variety.name }} · {{ offer.tenant.name }}</h2>
+      <p class="ledger-panel__description">Diterbitkan {{ offer.published_at|date:'d M Y H:i'|default:'—' }}{% if offer.closed_at %} · ditutup {{ offer.closed_at|date:'d M Y H:i' }}{% endif %}.</p>
+    </div>
+    {% include 'tenancy/partials/status_badge.html' with tone=offer.status_tone icon=offer.status_icon label=offer.status_label %}
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <tbody>
+        <tr>
+          <th scope="row">Tenant</th>
+          <td>
+            <div class="font-semibold">{{ offer.tenant.name }}</div>
+            <div class="font-mono text-xs tabular-nums text-fg-subtle">#{{ offer.tenant_id }}</div>
+          </td>
+        </tr>
+        <tr>
+          <th scope="row">Catatan panen</th>
+          <td>
+            <div>{{ offer.harvest.variety.name }}</div>
+            <div class="font-mono text-xs tabular-nums text-fg-subtle">{{ offer.harvest.harvest_date|date:'d M Y' }} · #{{ offer.harvest_id }}</div>
+          </td>
+        </tr>
+        <tr>
+          <th scope="row">Kuantitas ditawarkan</th>
+          <td class="font-mono tabular-nums">{{ offer.offered_quantity_kg|angka_ringkas }} kg</td>
+        </tr>
+        <tr>
+          <th scope="row">Harga per kg</th>
+          <td class="font-mono tabular-nums">Rp {{ offer.price_per_kg|angka_ringkas }}</td>
+        </tr>
+        <tr>
+          <th scope="row">Ketersediaan</th>
+          <td class="font-mono text-xs tabular-nums">
+            {% if offer.available_from or offer.available_until %}
+              {{ offer.available_from|date:'d M Y'|default:'—' }} – {{ offer.available_until|date:'d M Y'|default:'—' }}
+            {% else %}
+              Tanpa batas tanggal
+            {% endif %}
+          </td>
+        </tr>
+        <tr>
+          <th scope="row">Catatan</th>
+          <td>{% if offer.notes %}{{ offer.notes }}{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

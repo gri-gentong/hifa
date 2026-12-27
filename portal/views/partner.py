@@ -5,15 +5,22 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from portal.access import portal_account_required
-from portal.models import PartnerLink, PortalNotification
+from portal.models import PartnerLink, PortalNotification, PortalOffer
 from portal.notifications import (
     mark_notification_read,
     unread_notification_count,
 )
+from portal.offers import buyer_visible_offers
 
 ROLE_META = {
     PartnerLink.Role.BUYER: ("Pembeli", "info", "cart"),
     PartnerLink.Role.SUPPLIER: ("Pemasok", "success", "package"),
+}
+
+OFFER_STATUS_META = {
+    PortalOffer.Status.DRAFT: ("Draf", "info", "clock"),
+    PortalOffer.Status.OPEN: ("Terbuka", "success", "check"),
+    PortalOffer.Status.CLOSED: ("Ditutup", "danger", "close"),
 }
 
 NOTIFICATION_KIND_META = {
@@ -86,6 +93,16 @@ def _decorate_notification(notification):
     return notification
 
 
+def _decorate_offer(offer):
+    label, tone, icon = OFFER_STATUS_META.get(
+        offer.status, (offer.get_status_display(), "info", "clock")
+    )
+    offer.status_label = label
+    offer.status_tone = tone
+    offer.status_icon = icon
+    return offer
+
+
 def _partner_context(account, **extra):
     context = {
         # Ruang mitra tidak boleh memakai tenant sesi workspace.
@@ -142,3 +159,42 @@ def notification_read(request, pk):
     mark_notification_read(notification, account=account)
     messages.success(request, "Notifikasi ditandai sudah dibaca.")
     return redirect("portal-notification-list")
+
+
+@portal_account_required
+def offer_list(request):
+    account = request.portal_account
+    offers = [
+        _decorate_offer(offer)
+        for offer in buyer_visible_offers(account).filter(
+            status=PortalOffer.Status.OPEN
+        )
+    ]
+    return render(
+        request,
+        "portal/offer_list.html",
+        _partner_context(
+            account,
+            page_title="Penawaran · Hifa",
+            portal_active_tab="offers",
+            offers=offers,
+        ),
+    )
+
+
+@portal_account_required
+def offer_detail(request, pk):
+    account = request.portal_account
+    offer = _decorate_offer(
+        get_object_or_404(buyer_visible_offers(account), pk=pk)
+    )
+    return render(
+        request,
+        "portal/offer_detail.html",
+        _partner_context(
+            account,
+            page_title=f"Penawaran #{offer.pk} · Hifa",
+            portal_active_tab="offers",
+            offer=offer,
+        ),
+    )

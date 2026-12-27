@@ -1,6 +1,7 @@
 <nav class="module-tabs" aria-label="Navigasi pengelolaan Portal Mitra">
   <a href="{% url 'portal-manage-home' %}" class="module-tabs__link{% if portal_manage_tab == 'home' %} module-tabs__link--active{% endif %}"{% if portal_manage_tab == 'home' %} aria-current="page"{% endif %}>Ringkasan</a>
   <a href="{% url 'portal-manage-partner-list' %}" class="module-tabs__link{% if portal_manage_tab == 'partners' %} module-tabs__link--active{% endif %}"{% if portal_manage_tab == 'partners' %} aria-current="page"{% endif %}>Mitra</a>
+  <a href="{% url 'portal-manage-offer-list' %}" class="module-tabs__link{% if portal_manage_tab == 'offers' %} module-tabs__link--active{% endif %}"{% if portal_manage_tab == 'offers' %} aria-current="page"{% endif %}>Penawaran</a>
   {% if new_request_count %}
     {% with count_text=new_request_count|stringformat:'s' %}
       {% with badge_label='Permintaan baru '|add:count_text %}

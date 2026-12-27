@@ -1,13 +1,21 @@
 """Halaman pengelolaan mitra dan undangan di sisi tenant."""
 
 from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from portal.access import portal_manage_required, portal_manage_write_required
-from portal.forms import PartnerInviteForm
-from portal.models import PartnerInvitation, PartnerLink
+from portal.forms import OfferForm, PartnerInviteForm
+from portal.models import PartnerInvitation, PartnerLink, PortalOffer
+from portal.offers import (
+    close_offer,
+    create_offer,
+    publish_offer,
+    update_offer,
+)
 from portal.partners import (
     cancel_partner_invitation,
     invite_partner,
@@ -15,6 +23,8 @@ from portal.partners import (
     resend_partner_invitation,
     revoke_partner_link,
 )
+from production.models import HarvestRecord
+from tenancy.services import feature_enabled
 
 from .common import manage_context
 
@@ -29,6 +39,44 @@ INVITATION_STATUS_META = {
     PartnerInvitation.Status.CANCELLED: ("Dibatalkan", "danger", "close"),
     PartnerInvitation.Status.EXPIRED: ("Kedaluwarsa", "danger", "clock"),
 }
+
+OFFER_STATUS_META = {
+    PortalOffer.Status.DRAFT: ("Draf", "info", "clock"),
+    PortalOffer.Status.OPEN: ("Terbuka", "success", "check"),
+    PortalOffer.Status.CLOSED: ("Ditutup", "danger", "close"),
+}
+
+
+def _decorate_offer(offer):
+    label, tone, icon = OFFER_STATUS_META.get(
+        offer.status, (offer.get_status_display(), "info", "clock")
+    )
+    offer.status_label = label
+    offer.status_tone = tone
+    offer.status_icon = icon
+    return offer
+
+
+def _validation_error_text(error):
+    if hasattr(error, "message_dict"):
+        parts = [
+            message
+            for messages_list in error.message_dict.values()
+            for message in messages_list
+        ]
+        return " ".join(parts)
+    return " ".join(error.messages)
+
+
+def _add_service_errors(form, error):
+    if hasattr(error, "message_dict"):
+        for field_name, messages_list in error.message_dict.items():
+            target = field_name if field_name in form.fields else None
+            for message in messages_list:
+                form.add_error(target, message)
+        return
+    for message in error.messages:
+        form.add_error(None, message)
 
 
 def accept_url_builder(request):
@@ -218,3 +266,171 @@ def partner_reactivate(request, pk):
     else:
         messages.success(request, "Tautan mitra berhasil diaktifkan kembali.")
     return redirect("portal-manage-partner-list")
+
+
+@portal_manage_required
+def offer_list(request):
+    tenant = request.tenant
+    offers = [
+        _decorate_offer(offer)
+        for offer in PortalOffer.objects.filter(tenant=tenant)
+        .select_related("harvest", "harvest__variety")
+        .order_by("-created_at", "-id")
+    ]
+    return render(
+        request,
+        "portal/manage/offers.html",
+        manage_context(
+            request,
+            page_title="Penawaran Mitra",
+            portal_manage_tab="offers",
+            offers=offers,
+            can_create_offer=feature_enabled(tenant, "mushroom-harvest"),
+        ),
+    )
+
+
+@portal_manage_write_required
+def offer_create(request):
+    tenant = request.tenant
+    if not feature_enabled(tenant, "mushroom-harvest"):
+        return HttpResponseForbidden(
+            "Fitur Catatan Panen belum aktif untuk tenant ini."
+        )
+    if request.method == "POST":
+        form = OfferForm(request.POST, tenant=tenant)
+        if form.is_valid():
+            try:
+                offer = create_offer(
+                    tenant=tenant,
+                    harvest=form.cleaned_data["harvest"],
+                    offered_quantity_kg=form.cleaned_data["offered_quantity_kg"],
+                    price_per_kg=form.cleaned_data["price_per_kg"],
+                    available_from=form.cleaned_data["available_from"],
+                    available_until=form.cleaned_data["available_until"],
+                    notes=form.cleaned_data["notes"],
+                    actor=request.user,
+                )
+            except ValidationError as error:
+                _add_service_errors(form, error)
+                messages.error(request, _validation_error_text(error))
+            else:
+                messages.success(
+                    request,
+                    f"Penawaran draf #{offer.pk} berhasil dibuat.",
+                )
+                return redirect("portal-manage-offer-list")
+        else:
+            messages.error(
+                request,
+                "Penawaran belum dibuat. Periksa kembali data pada formulir.",
+            )
+    else:
+        initial = {}
+        harvest_id = (request.GET.get("harvest") or "").strip()
+        if harvest_id.isdigit():
+            harvest = (
+                HarvestRecord.objects.filter(pk=harvest_id, tenant=tenant)
+                .select_related("variety")
+                .first()
+            )
+            if harvest is not None:
+                initial["harvest"] = harvest
+        form = OfferForm(tenant=tenant, initial=initial)
+    return render(
+        request,
+        "portal/manage/offer_form.html",
+        manage_context(
+            request,
+            page_title="Buat Penawaran",
+            portal_manage_tab="offers",
+            form=form,
+            offer=None,
+        ),
+    )
+
+
+@portal_manage_write_required
+def offer_update(request, pk):
+    tenant = request.tenant
+    offer = get_object_or_404(
+        PortalOffer.objects.select_related("harvest", "harvest__variety"),
+        pk=pk,
+        tenant=tenant,
+    )
+    if offer.status == PortalOffer.Status.CLOSED:
+        messages.error(request, "Penawaran yang ditutup tidak dapat diubah.")
+        return redirect("portal-manage-offer-list")
+    if request.method == "POST":
+        form = OfferForm(request.POST, tenant=tenant, instance=offer)
+        if form.is_valid():
+            try:
+                updated = update_offer(
+                    offer,
+                    offered_quantity_kg=form.cleaned_data["offered_quantity_kg"],
+                    price_per_kg=form.cleaned_data["price_per_kg"],
+                    available_from=form.cleaned_data["available_from"],
+                    available_until=form.cleaned_data["available_until"],
+                    notes=form.cleaned_data["notes"],
+                )
+            except ValidationError as error:
+                _add_service_errors(form, error)
+                messages.error(request, _validation_error_text(error))
+            else:
+                messages.success(
+                    request,
+                    f"Penawaran #{updated.pk} berhasil diperbarui.",
+                )
+                return redirect("portal-manage-offer-list")
+        else:
+            messages.error(
+                request,
+                "Penawaran belum diperbarui. Periksa kembali data pada formulir.",
+            )
+    else:
+        form = OfferForm(tenant=tenant, instance=offer)
+    return render(
+        request,
+        "portal/manage/offer_form.html",
+        manage_context(
+            request,
+            page_title="Ubah Penawaran",
+            portal_manage_tab="offers",
+            form=form,
+            offer=offer,
+        ),
+    )
+
+
+@portal_manage_write_required
+@require_POST
+def offer_publish(request, pk):
+    offer = get_object_or_404(
+        PortalOffer.objects.select_related("harvest"),
+        pk=pk,
+        tenant=request.tenant,
+    )
+    try:
+        publish_offer(offer, actor=request.user)
+    except ValidationError as error:
+        messages.error(request, _validation_error_text(error))
+    else:
+        messages.success(request, f"Penawaran #{offer.pk} berhasil diterbitkan.")
+    return redirect("portal-manage-offer-list")
+
+
+@portal_manage_write_required
+@require_POST
+def offer_close(request, pk):
+    offer = get_object_or_404(
+        PortalOffer.objects.select_related("harvest"),
+        pk=pk,
+        tenant=request.tenant,
+    )
+    try:
+        close_offer(offer, actor=request.user)
+    except ValidationError as error:
+        messages.error(request, _validation_error_text(error))
+    else:
+        messages.success(request, f"Penawaran #{offer.pk} berhasil ditutup.")
+    return redirect("portal-manage-offer-list")

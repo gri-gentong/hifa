@@ -1,16 +1,20 @@
 """Form Portal Mitra."""
 
+from decimal import Decimal
+
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
 from inventory.models import Supplier
+from production.models import HarvestRecord
 from sales.models import Customer
+from tenancy.form_fields import AngkaDecimalField, AngkaInput
 from tenancy.forms import style_fields
 from tenancy.validators import validate_email_address
 
-from .models import PartnerLink
+from .models import PartnerLink, PortalOffer
 
 
 class PartnerRegistrationForm(forms.Form):
@@ -153,4 +157,111 @@ class PartnerInviteForm(forms.Form):
                 self.add_error("customer", "Pelanggan harus berasal dari tenant ini.")
             if supplier is not None and supplier.tenant_id != self.tenant.pk:
                 self.add_error("supplier", "Pemasok harus berasal dari tenant ini.")
+        return cleaned
+
+
+class OfferForm(forms.ModelForm):
+    """Buat atau ubah penawaran dari catatan panen tenant sendiri."""
+
+    field_spans = {
+        "harvest": "full",
+        "offered_quantity_kg": "half",
+        "price_per_kg": "half",
+        "available_from": "half",
+        "available_until": "half",
+        "notes": "full",
+    }
+
+    class Meta:
+        model = PortalOffer
+        fields = [
+            "harvest",
+            "offered_quantity_kg",
+            "price_per_kg",
+            "available_from",
+            "available_until",
+            "notes",
+        ]
+
+    harvest = forms.ModelChoiceField(
+        label="Catatan panen",
+        queryset=HarvestRecord.objects.none(),
+        empty_label="Pilih catatan panen",
+    )
+    offered_quantity_kg = AngkaDecimalField(
+        label="Kuantitas ditawarkan (kg)",
+        min_value=Decimal("0.0001"),
+        max_digits=15,
+        decimal_places=4,
+        widget=AngkaInput(preset="qty", attrs={"placeholder": "0"}),
+        help_text="Tidak boleh melebihi kuantitas panen.",
+    )
+    price_per_kg = AngkaDecimalField(
+        label="Harga per kg",
+        min_value=Decimal("0.01"),
+        max_digits=19,
+        decimal_places=2,
+        widget=AngkaInput(preset="uang", attrs={"placeholder": "0"}),
+    )
+    available_from = forms.DateField(
+        label="Tersedia dari",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    available_until = forms.DateField(
+        label="Tersedia sampai",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
+    notes = forms.CharField(
+        label="Catatan",
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3, "placeholder": "Opsional"}),
+    )
+
+    def __init__(self, *args, tenant=None, **kwargs):
+        instance = kwargs.get("instance")
+        if tenant is None and instance is not None and instance.pk:
+            tenant = instance.tenant
+        super().__init__(*args, **kwargs)
+        self.tenant = tenant
+        if tenant is not None:
+            self.fields["harvest"].queryset = (
+                HarvestRecord.objects.filter(tenant=tenant)
+                .select_related("variety")
+                .order_by("-harvest_date", "-id")
+            )
+        else:
+            self.fields["harvest"].queryset = HarvestRecord.objects.none()
+        self.fields["harvest"].error_messages.update(
+            {"invalid_choice": "Catatan panen harus berasal dari tenant ini."}
+        )
+        if self.instance.pk:
+            self.fields["harvest"].required = False
+        if not self.is_bound and not self.instance.pk and tenant is not None:
+            selected = self.initial.get("harvest")
+            harvest = None
+            if isinstance(selected, HarvestRecord):
+                if selected.tenant_id == tenant.pk:
+                    harvest = selected
+            elif selected:
+                try:
+                    harvest = self.fields["harvest"].queryset.get(pk=selected)
+                except (HarvestRecord.DoesNotExist, TypeError, ValueError):
+                    harvest = None
+            if harvest is not None and not self.initial.get("offered_quantity_kg"):
+                self.initial["offered_quantity_kg"] = harvest.quantity_kg
+        style_fields(self)
+
+    def clean(self):
+        cleaned = super().clean()
+        if self.instance.pk and self.instance.harvest_id:
+            harvest = cleaned.get("harvest")
+            if harvest is None and "harvest" not in self._errors:
+                cleaned["harvest"] = self.instance.harvest
+            elif harvest is not None and harvest.pk != self.instance.harvest_id:
+                self.add_error(
+                    "harvest",
+                    "Catatan panen tidak dapat diubah saat mengubah penawaran.",
+                )
         return cleaned

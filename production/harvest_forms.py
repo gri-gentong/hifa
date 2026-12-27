@@ -89,3 +89,27 @@ class HarvestRecordForm(forms.ModelForm):
         ):
             raise forms.ValidationError("Jenis jamur harus berasal dari tenant ini.")
         return variety
+
+    def clean(self):
+        cleaned = super().clean()
+        if self.instance is not None and self.instance.pk:
+            from portal.models import PortalOffer
+
+            if self.instance.portal_offers.filter(
+                status=PortalOffer.Status.OPEN
+            ).exists():
+                locked_fields = {
+                    "harvest_date": (
+                        "Tanggal panen tidak dapat diubah saat penawaran masih terbuka."
+                    ),
+                    "variety": (
+                        "Jenis jamur tidak dapat diubah saat penawaran masih terbuka."
+                    ),
+                    "quantity_kg": (
+                        "Kuantitas tidak dapat diubah saat penawaran masih terbuka."
+                    ),
+                }
+                for field_name, message in locked_fields.items():
+                    if field_name in self.changed_data:
+                        self.add_error(field_name, message)
+        return cleaned

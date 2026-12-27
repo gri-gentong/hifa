@@ -1,7 +1,7 @@
 {% extends 'portal/base.html' %}
 {% block title %}{{ page_title }}{% endblock %}
 {% block content %}
-{% include 'tenancy/partials/page_header.html' with eyebrow='Portal Mitra · Notifikasi' title='Notifikasi' description='Daftar notifikasi milik akun Anda saja. Tandai sudah dibaca untuk menyimpan status baca; tautan penawaran dan permintaan akan tersedia pada tahap berikutnya.' %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Portal Mitra · Notifikasi' title='Notifikasi' description='Daftar notifikasi milik akun Anda saja. Tandai sudah dibaca untuk menyimpan status baca; notifikasi penawaran membuka detail selama tautan buyer Anda masih aktif.' %}
 
 <section class="ledger-panel mt-6" aria-label="Daftar notifikasi">
   <div class="ledger-panel__header">
@@ -29,24 +29,36 @@
             <td class="font-mono text-xs text-fg-subtle">#{{ notification.pk }}</td>
             <td>{% include 'tenancy/partials/status_badge.html' with tone=notification.kind_tone icon=notification.kind_icon label=notification.kind_label %}</td>
             <td>
-              <div class="font-semibold">{{ notification.title }}</div>
+              {% if notification.offer_id %}
+                <a href="{% url 'portal-offer-detail' notification.offer_id %}" class="font-semibold text-primary">{{ notification.title }}</a>
+              {% else %}
+                <div class="font-semibold">{{ notification.title }}</div>
+              {% endif %}
               {% if notification.message %}<p class="mt-1 text-xs text-fg-muted">{{ notification.message }}</p>{% endif %}
               <div class="mt-1 font-mono text-xs text-fg-subtle">{{ notification.tenant.name }}</div>
             </td>
             <td>{% include 'tenancy/partials/status_badge.html' with tone=notification.read_tone icon=notification.read_icon label=notification.read_label %}</td>
             <td class="font-mono text-xs tabular-nums text-fg-subtle">{{ notification.created_at|date:'d M Y H:i' }}</td>
             <td>
-              {% if not notification.read_at %}
-                <form method="post" action="{% url 'portal-notification-read' notification.pk %}" data-no-modal>
-                  {% csrf_token %}
-                  <button type="submit" class="btn-ghost">
-                    {% include 'tenancy/partials/icon.html' with name='check' size='h-4 w-4' %}
-                    <span>Tandai dibaca</span>
-                  </button>
-                </form>
-              {% else %}
-                <span class="text-xs text-fg-subtle">Selesai</span>
-              {% endif %}
+              <div class="flex flex-wrap items-center gap-2">
+                {% if notification.offer_id %}
+                  <a href="{% url 'portal-offer-detail' notification.offer_id %}" class="btn-ghost">
+                    {% include 'tenancy/partials/icon.html' with name='receipt' size='h-4 w-4' %}
+                    <span>Lihat penawaran</span>
+                  </a>
+                {% endif %}
+                {% if not notification.read_at %}
+                  <form method="post" action="{% url 'portal-notification-read' notification.pk %}" data-no-modal>
+                    {% csrf_token %}
+                    <button type="submit" class="btn-ghost">
+                      {% include 'tenancy/partials/icon.html' with name='check' size='h-4 w-4' %}
+                      <span>Tandai dibaca</span>
+                    </button>
+                  </form>
+                {% elif not notification.offer_id %}
+                  <span class="text-xs text-fg-subtle">Selesai</span>
+                {% endif %}
+              </div>
             </td>
           </tr>
         {% empty %}
