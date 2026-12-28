@@ -262,6 +262,26 @@ def test_all_sales_get_pages_200_for_every_role(
             assert response.status_code == 200, (user.email, url, response.status_code)
 
 
+def test_sales_page_headers_use_multi_product_copy(client, tenant, owner):
+    data = _fulfilled_invoice(tenant, owner)
+    client.force_login(owner)
+    urls = [
+        reverse("sales-customer-list"),
+        reverse("sales-customer-create"),
+        reverse("sales-customer-update", args=[data["customer"].pk]),
+        reverse("sales-order-list"),
+        reverse("sales-invoice-list"),
+        reverse("sales-invoice-detail", args=[data["invoice"].pk]),
+        reverse("sales-receivable-list"),
+    ]
+    for url in urls:
+        response = client.get(url)
+        html = response.content.decode()
+        assert response.status_code == 200, url
+        assert "Penjualan baglog" not in html, url
+        assert "Penjualan produk" in html, url
+
+
 def test_sales_pages_require_sales_feature(
     client, tenant, owner, make_member, features
 ):

@@ -35,7 +35,12 @@ from .models import (
     SalesReservation,
     SalesReservationMovement,
 )
-from .products import StockRow, require_supported_adapter
+from .products import (
+    COST_QUANTUM,
+    UNIT_COST_QUANTUM,
+    StockRow,
+    require_supported_adapter,
+)
 
 ZERO = Decimal("0")
 MONEY = Decimal("0.01")
@@ -1387,7 +1392,6 @@ def fulfill_sales_order(
                 cost_status=snapshot["cost_status"],
                 cost_finalized_at=snapshot["cost_finalized_at"],
             )
-            invoice_line.save()
             created_lines.append(invoice_line)
             key = line.product_id
             if key not in lines_by_product:
@@ -1395,12 +1399,26 @@ def fulfill_sales_order(
             lines_by_product[key][2].append(invoice_line)
 
         for product, adapter, product_lines in lines_by_product.values():
-            adapter.after_fulfill(
+            movement = adapter.after_fulfill(
                 tenant=tenant,
                 product=product,
                 invoice_lines=product_lines,
                 user=user,
             )
+            if movement is not None:
+                # Mutasi keluar adalah acuan biaya saat pemenuhan, termasuk saat
+                # beberapa produk berbagi material yang sama dalam satu tagihan.
+                unit_cost = Decimal(movement.unit_cost).quantize(
+                    UNIT_COST_QUANTUM, rounding=ROUND_HALF_UP
+                )
+                for invoice_line in product_lines:
+                    invoice_line.unit_cost = unit_cost
+                    invoice_line.cost_total = (
+                        unit_cost * invoice_line.quantity
+                    ).quantize(COST_QUANTUM, rounding=ROUND_HALF_UP)
+
+        for invoice_line in created_lines:
+            invoice_line.save()
 
         revenue_by_type = {}
         cogs_by_type = {}

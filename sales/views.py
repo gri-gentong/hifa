@@ -1,4 +1,4 @@
-"""View operasional modul Penjualan Baglog."""
+"""View operasional modul Penjualan Produk."""
 
 from decimal import Decimal
 from functools import wraps

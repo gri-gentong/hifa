@@ -2,7 +2,7 @@
 {% load number_format %}
 {% block title %}Tagihan {{ invoice.invoice_number }} · Hifa{% endblock %}
 {% block content %}
-{% include 'tenancy/partials/page_header.html' with eyebrow='Penjualan baglog · Tagihan' title=invoice.invoice_number mono=True description='Detail tagihan, snapshot produk dan biaya, late cost, ringkasan margin, serta riwayat pembayaran.' %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Penjualan produk · Tagihan' title=invoice.invoice_number mono=True description='Detail tagihan, snapshot produk dan biaya, late cost, ringkasan margin, serta riwayat pembayaran.' %}
 
 {% include 'tenancy/partials/module_tabs.html' with module='sales' %}
 

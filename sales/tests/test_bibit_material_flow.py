@@ -1,5 +1,5 @@
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import uuid4
 
 import pytest
@@ -19,12 +19,14 @@ from sales.models import (
     SalesOrder,
     SalesReservation,
     SalesReservationMovement,
+    material_available,
 )
 from sales.services import (
     confirm_sales_order,
     create_sales_order,
     fulfill_sales_order,
     price_product_choices,
+    reject_or_cancel_sales_order,
     resolve_bibit_product,
     resolve_material_product,
     sale_price_rows,
@@ -275,8 +277,6 @@ def test_same_material_backing_bibit_and_material_products_creates_two_sale_move
     assert reservations.count() == 2
     assert set(reservations.values_list("material_id", flat=True)) == {shared.pk}
 
-    from sales.models import material_available
-
     assert material_available(shared) == Decimal("43")
 
     order.refresh_from_db()
@@ -442,3 +442,245 @@ def test_master_deactivation_and_feature_disable_preserve_history_and_transition
     sale_movement = MaterialMovement.objects.get(tenant=tenant, kind=SALE)
     assert sale_movement.material_id == material.pk
     assert sale_movement.quantity_delta == Decimal("-2.0000")
+
+
+def test_material_invoice_hpp_matches_sale_movement_on_rounded_average(
+    tenant, owner
+):
+    today = timezone.localdate()
+    _finance_ready(tenant, owner)
+    material, product = _material_product(
+        tenant, owner, name="Bahan Pembulatan"
+    )
+    _price(tenant, owner, product, "10000")
+    _opening(tenant, owner, material, quantity="1", unit_cost="1.00000000")
+    post_material_movement(
+        tenant=tenant,
+        material_id=material.pk,
+        kind=MaterialMovement.Kind.PURCHASE,
+        quantity=Decimal("1"),
+        unit_cost=Decimal("1.00000001"),
+        user=owner,
+    )
+    customer = _customer(tenant, owner, "Toko Pembulatan")
+    order = _order(
+        tenant,
+        owner,
+        customer,
+        [{"product_id": product.pk, "quantity": Decimal("1")}],
+        order_date=today,
+    )
+    confirm_sales_order(tenant=tenant, order_id=order.pk, user=owner)
+    line = order.lines.get()
+    invoice = fulfill_sales_order(
+        tenant=tenant,
+        order_id=order.pk,
+        user=owner,
+        quantities={line.pk: Decimal("1")},
+        invoice_date=today,
+    )
+    invoice_line = invoice.lines.get()
+    movement = MaterialMovement.objects.get(tenant=tenant, kind=SALE)
+    assert movement.unit_cost == Decimal("1.00000001")
+    assert invoice_line.unit_cost == movement.unit_cost
+    assert invoice_line.cost_total == (
+        movement.unit_cost * invoice_line.quantity
+    ).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+
+
+def test_shared_material_invoice_hpp_matches_each_sale_movement(tenant, owner):
+    today = timezone.localdate()
+    _finance_ready(tenant, owner)
+    shared = Material.objects.create(
+        tenant=tenant,
+        name="Botol Berurutan",
+        unit=ensure_default_units(tenant)["botol"],
+        usage=Material.Usage.BIBIT,
+        production_phase=Material.ProductionPhase.INOCULATION,
+    )
+    variety = _variety(tenant, name="Varietas Berurutan")
+    bibit = BibitProduct.objects.get(
+        tenant=tenant, variety=variety, filial=BibitProduct.Filial.F0
+    )
+    bibit.material = shared
+    bibit.save(update_fields=["material"])
+    bibit_product = resolve_bibit_product(tenant, bibit, user=owner)
+    material_product = resolve_material_product(tenant, shared, user=owner)
+    _price(tenant, owner, bibit_product, "15000")
+    _price(tenant, owner, material_product, "12000")
+    _opening(tenant, owner, shared, quantity="2", unit_cost="1.00000000")
+    post_material_movement(
+        tenant=tenant,
+        material_id=shared.pk,
+        kind=MaterialMovement.Kind.PURCHASE,
+        quantity=Decimal("1"),
+        unit_cost=Decimal("1.00000001"),
+        user=owner,
+    )
+    customer = _customer(tenant, owner, "Toko Berurutan")
+    order = _order(
+        tenant,
+        owner,
+        customer,
+        [
+            {"product_id": bibit_product.pk, "quantity": Decimal("1")},
+            {"product_id": material_product.pk, "quantity": Decimal("1")},
+        ],
+        order_date=today,
+    )
+    confirm_sales_order(tenant=tenant, order_id=order.pk, user=owner)
+    lines = list(order.lines.order_by("id"))
+    invoice = fulfill_sales_order(
+        tenant=tenant,
+        order_id=order.pk,
+        user=owner,
+        quantities={lines[0].pk: Decimal("1"), lines[1].pk: Decimal("1")},
+        invoice_date=today,
+    )
+    invoice_lines = {line.product_type: line for line in invoice.lines.all()}
+    movements = list(
+        MaterialMovement.objects.filter(tenant=tenant, kind=SALE).order_by("id")
+    )
+    assert len(movements) == 2
+    assert [movement.unit_cost for movement in movements] == [
+        Decimal("1.00000000"),
+        Decimal("1.00000001"),
+    ]
+    for index, product_type in enumerate(
+        order.lines.order_by("id").values_list("product_type", flat=True)
+    ):
+        movement = movements[index]
+        invoice_line = invoice_lines[product_type]
+        assert invoice_line.unit_cost == movement.unit_cost
+        assert invoice_line.cost_total == (
+            movement.unit_cost * invoice_line.quantity
+        ).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+
+
+def test_material_partial_fulfillment_posts_sale_movements_per_invoice(
+    tenant, owner
+):
+    today = timezone.localdate()
+    _finance_ready(tenant, owner)
+    material, product = _material_product(
+        tenant, owner, name="Bahan Sebagian"
+    )
+    _price(tenant, owner, product, "10000")
+    _opening(tenant, owner, material, quantity="10", unit_cost="8000")
+    customer = _customer(tenant, owner, "Toko Sebagian")
+    order = _order(
+        tenant,
+        owner,
+        customer,
+        [{"product_id": product.pk, "quantity": Decimal("6")}],
+        order_date=today,
+    )
+    confirm_sales_order(tenant=tenant, order_id=order.pk, user=owner)
+    line = order.lines.get()
+    reservation = line.reservations.get()
+
+    first_invoice = fulfill_sales_order(
+        tenant=tenant,
+        order_id=order.pk,
+        user=owner,
+        quantities={line.pk: Decimal("2.5")},
+        invoice_date=today,
+    )
+    order.refresh_from_db()
+    assert order.status == SalesOrder.Status.PARTIAL
+    first_line = first_invoice.lines.get()
+    assert first_line.cost_status == "final"
+    assert first_line.unit_cost == Decimal("8000.00000000")
+    assert first_line.cost_total == Decimal("20000.0000")
+    assert MaterialBalance.objects.get(material=material).on_hand == Decimal("7.5000")
+    assert material_available(material) == Decimal("4")
+    assert sum(
+        (
+            movement.quantity_delta
+            for movement in SalesReservationMovement.objects.filter(
+                reservation=reservation
+            )
+        ),
+        ZERO,
+    ) == Decimal("3.5")
+
+    second_invoice = fulfill_sales_order(
+        tenant=tenant,
+        order_id=order.pk,
+        user=owner,
+        quantities={line.pk: Decimal("3.5")},
+        invoice_date=today,
+    )
+    order.refresh_from_db()
+    assert order.status == SalesOrder.Status.FULFILLED
+    second_line = second_invoice.lines.get()
+    assert second_line.unit_cost == Decimal("8000.00000000")
+    assert second_line.cost_total == Decimal("28000.0000")
+    movements = list(
+        MaterialMovement.objects.filter(tenant=tenant, kind=SALE).order_by("id")
+    )
+    assert [movement.quantity_delta for movement in movements] == [
+        Decimal("-2.5000"),
+        Decimal("-3.5000"),
+    ]
+    assert [movement.unit_cost for movement in movements] == [
+        Decimal("8000.00000000"),
+        Decimal("8000.00000000"),
+    ]
+    assert first_invoice.invoice_number in movements[0].note
+    assert second_invoice.invoice_number in movements[1].note
+    assert MaterialBalance.objects.get(material=material).on_hand == Decimal("4.0000")
+    assert material_available(material) == Decimal("4")
+
+
+def test_cancel_material_order_after_partial_fulfillment_releases_reservation(
+    tenant, owner
+):
+    today = timezone.localdate()
+    _finance_ready(tenant, owner)
+    material, product = _material_product(
+        tenant, owner, name="Bahan Batal Sebagian"
+    )
+    _price(tenant, owner, product, "10000")
+    _opening(tenant, owner, material, quantity="10", unit_cost="8000")
+    customer = _customer(tenant, owner, "Toko Batal Sebagian")
+    order = _order(
+        tenant,
+        owner,
+        customer,
+        [{"product_id": product.pk, "quantity": Decimal("6")}],
+        order_date=today,
+    )
+    confirm_sales_order(tenant=tenant, order_id=order.pk, user=owner)
+    line = order.lines.get()
+    reservation = line.reservations.get()
+    invoice = fulfill_sales_order(
+        tenant=tenant,
+        order_id=order.pk,
+        user=owner,
+        quantities={line.pk: Decimal("2.5")},
+        invoice_date=today,
+    )
+    order.refresh_from_db()
+    assert order.status == SalesOrder.Status.PARTIAL
+    assert material_available(material) == Decimal("4")
+
+    cancelled = reject_or_cancel_sales_order(
+        tenant=tenant, order_id=order.pk, user=owner, cancel=True
+    )
+    assert cancelled.status == SalesOrder.Status.CANCELLED
+    assert sum(
+        (
+            movement.quantity_delta
+            for movement in SalesReservationMovement.objects.filter(
+                reservation=reservation
+            )
+        ),
+        ZERO,
+    ) == ZERO
+    assert material_available(material) == Decimal("7.5")
+    assert MaterialBalance.objects.get(material=material).on_hand == Decimal("7.5000")
+    sale_movements = MaterialMovement.objects.filter(tenant=tenant, kind=SALE)
+    assert sale_movements.count() == 1
+    assert sale_movements.get().quantity_delta == Decimal("-2.5000")
+    assert invoice.lines.count() == 1
