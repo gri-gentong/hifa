@@ -364,44 +364,42 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
             ),
         )
 
+    settings_children = []
     if tenant:
-        add(
-            "pengaturan",
-            _nav_item(
-                "Pengaturan Usaha",
-                "business-settings",
-                "settings",
-                active=url_name in SETTINGS_ACTIVE_URLS,
-            ),
-        )
-        add(
-            "pengaturan",
-            _nav_item(
-                "Pengguna",
-                "member-list",
-                "users",
-                active=url_name in MEMBER_ACTIVE_URLS,
-            ),
+        settings_children.extend(
+            [
+                _nav_item(
+                    "Pengaturan Usaha",
+                    "business-settings",
+                    "warehouse",
+                    active=url_name in SETTINGS_ACTIVE_URLS,
+                ),
+                _nav_item(
+                    "Pengguna",
+                    "member-list",
+                    "users",
+                    active=url_name in MEMBER_ACTIVE_URLS,
+                ),
+            ]
         )
         if can_audit:
-            add(
-                "pengaturan",
+            settings_children.append(
                 _nav_item(
                     "Riwayat Perubahan",
                     "audit-trail",
                     "receipt",
                     active=_route_active(url_name, "audit-trail"),
-                ),
+                )
             )
-    add(
-        "pengaturan",
+    settings_children.append(
         _nav_item(
             "Tema Tampilan",
             "theme-studio",
             "palette",
             active=url_name in THEME_ACTIVE_URLS,
-        ),
+        )
     )
+    groups["pengaturan"]["items"].extend(settings_children)
 
     if user is not None and getattr(user, "is_staff", False):
         add(
@@ -443,7 +441,26 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
             ),
         )
 
-    return [groups[key] for key, _label in WORKFLOW_GROUPS if groups[key]["items"]]
+    visible_groups = []
+    for key, label in WORKFLOW_GROUPS:
+        group = groups[key]
+        if not group["items"]:
+            continue
+        group["label"] = label
+        group["icon"] = {
+            "today": "home",
+            "pengadaan": "cart",
+            "persediaan": "boxes",
+            "produksi": "mushroom",
+            "penjualan": "cart",
+            "keuangan": "coins",
+            "laporan": "file-spreadsheet",
+            "pengaturan": "settings",
+            "platform": "warehouse",
+        }.get(key, "layers")
+        group["expanded"] = any(item["active"] for item in group["items"])
+        visible_groups.append(group)
+    return visible_groups
 
 
 def _notification_count(tenant):

@@ -834,8 +834,29 @@ html.dark .danger-zone {
     @apply bg-primary-soft font-semibold text-primary;
     box-shadow: inset 3px 0 0 var(--primary);
   }
-  .nav-workflow-group__label {
-    @apply px-3 pb-1.5 text-xs font-bold uppercase tracking-[.16em] text-fg-subtle;
+  .nav-workflow-group__trigger {
+    @apply flex min-h-9 w-full cursor-pointer list-none items-center gap-2 rounded-md px-3 py-2 text-xs font-bold uppercase tracking-[.12em] text-fg-subtle transition-colors duration-150;
+  }
+  .nav-workflow-group__trigger:hover {
+    @apply bg-surface-muted text-fg;
+  }
+  .nav-workflow-group__trigger::-webkit-details-marker {
+    display: none;
+  }
+  .nav-workflow-group__icon {
+    @apply grid h-5 w-5 shrink-0 place-items-center text-fg-subtle;
+  }
+  .nav-workflow-group[open] .nav-workflow-group__icon {
+    @apply text-primary;
+  }
+  .nav-workflow-group__chevron {
+    @apply ml-auto shrink-0 transition-transform duration-150;
+  }
+  .nav-workflow-group[open] .nav-workflow-group__chevron {
+    @apply rotate-180 text-primary;
+  }
+  .nav-workflow-group__items {
+    @apply mt-1 space-y-1;
   }
   .app-header {
     @apply sticky top-0 z-20 flex h-16 items-center gap-1.5 border-b border-line bg-surface-raised px-5 text-xs text-fg-muted lg:px-6;

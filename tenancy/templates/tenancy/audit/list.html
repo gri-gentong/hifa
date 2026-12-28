@@ -10,8 +10,6 @@
   </div>
 </header>
 
-{% include 'tenancy/partials/module_tabs.html' with module='settings' %}
-
 <section class="signal-strip">
   {% include 'tenancy/partials/metric.html' with label='Total catatan' value=total_count detail='Semua catatan pada tenant ini' icon='receipt' %}
   {% include 'tenancy/partials/metric.html' with label='Akses' value='Baca saja' detail='Riwayat tidak dapat diubah dari halaman ini' icon='check' is_text=True %}

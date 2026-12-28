@@ -28,6 +28,17 @@ def _assert_module_tabs(html, labels):
         assert label in html
 
 
+def _assert_settings_subnav(html, active_label):
+    assert 'data-nav-group="pengaturan"' in html
+    assert '<details class="nav-workflow-group" data-nav-group="pengaturan" open>' in html
+    assert 'class="nav-workflow-group__items"' in html
+    for label in ("Pengaturan Usaha", "Pengguna", "Tema Tampilan"):
+        assert label in html
+    assert "nav-active\" aria-current=\"page\"" in html
+    assert active_label in html
+    assert 'aria-current="page"' in html
+
+
 def test_filter_panel_intro_berada_di_luar_panel_di_semua_template():
     template_root = Path(settings.BASE_DIR)
     checked = 0
@@ -147,7 +158,8 @@ def test_header_aksi_tab_dan_filter_pada_workspace_dan_platform(client, tenant, 
     members = client.get(reverse("member-list"))
     assert members.status_code == 200
     members_html = members.content.decode()
-    _assert_module_tabs(members_html, ("Pengguna", "Riwayat Perubahan", "Tema Tampilan"))
+    _assert_settings_subnav(members_html, "Pengguna")
+    assert "module-tabs" not in members_html
     assert 'class="page-actions"' in members_html
     assert "Tambah pengguna" in members_html
     assert members_html.count('class="btn-primary"') == 2  # aksi halaman + modal ubah
@@ -155,7 +167,8 @@ def test_header_aksi_tab_dan_filter_pada_workspace_dan_platform(client, tenant, 
     audit = client.get(reverse("audit-trail"))
     assert audit.status_code == 200
     audit_html = audit.content.decode()
-    _assert_module_tabs(audit_html, ("Pengguna", "Riwayat Perubahan", "Tema Tampilan"))
+    _assert_settings_subnav(audit_html, "Riwayat Perubahan")
+    assert "module-tabs" not in audit_html
     assert 'class="filter-panel__intro mt-6"' in audit_html
     assert 'class="filter-panel"' in audit_html
     assert ">Terapkan</button>" in audit_html
@@ -167,7 +180,8 @@ def test_header_aksi_tab_dan_filter_pada_workspace_dan_platform(client, tenant, 
     theme = client.get(reverse("theme-studio"))
     assert theme.status_code == 200
     theme_html = theme.content.decode()
-    _assert_module_tabs(theme_html, ("Pengguna", "Riwayat Perubahan", "Tema Tampilan"))
+    _assert_settings_subnav(theme_html, "Tema Tampilan")
+    assert "module-tabs" not in theme_html
     assert 'class="page-actions"' in theme_html
     assert "Reset ke Hifa Command" in theme_html
 

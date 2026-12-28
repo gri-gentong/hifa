@@ -12,10 +12,6 @@
   {% include 'tenancy/partials/module_tabs.html' with module='inventory' can_manage=True %}
 {% elif cancel_url == 'finance-accounts' %}
   {% include 'tenancy/partials/module_tabs.html' with module='finance' %}
-{% elif cancel_url == 'business-settings' %}
-  {% include 'tenancy/partials/module_tabs.html' with module='settings' %}
-{% elif cancel_url == 'member-list' %}
-  {% include 'tenancy/partials/module_tabs.html' with module='settings' %}
 {% endif %}
 <dialog id="operational-form-modal" class="mp-form-dialog" aria-labelledby="operational-form-title" data-open-on-load="true">
   <form method="post" class="mp-form-dialog__body" novalidate>{% csrf_token %}
