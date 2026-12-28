@@ -1,10 +1,17 @@
 """Layanan domain tenancy: keanggotaan, hak fitur, dan invalidasi cache."""
 
 from django.core.cache import cache
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
 from .models import Feature, Membership, Subscription, TenantFeatureAddon
+
+OPEN_SUBSCRIPTION_STATUSES = (
+    Subscription.Status.ACTIVE,
+    Subscription.Status.TRIALING,
+    Subscription.Status.PAST_DUE,
+)
 
 
 def nav_cache_key(user_id, tenant_id):
@@ -78,6 +85,61 @@ def invalidate_tenant_nav_cache(tenant):
     user_ids = Membership.objects.filter(tenant=tenant).values_list("user_id", flat=True)
     for user_id in user_ids:
         invalidate_nav_cache(user_id, tenant.pk)
+
+
+def change_subscription(tenant, *, plan, status, expires_at=None, auto_renew=False):
+    """Ubah paket/status langganan; paket sama memperbarui baris di tempat."""
+    with transaction.atomic():
+        open_subs = list(
+            Subscription.objects.filter(
+                tenant=tenant, status__in=OPEN_SUBSCRIPTION_STATUSES
+            ).order_by("-started_at", "-id")
+        )
+        if open_subs and open_subs[0].plan_id == plan.pk:
+            target = open_subs[0]
+            target.status = status
+            target.expires_at = expires_at
+            target.auto_renew = auto_renew
+            target.save(update_fields=["status", "expires_at", "auto_renew", "updated_at"])
+            for other in open_subs[1:]:
+                other.status = Subscription.Status.CANCELLED
+                other.save(update_fields=["status", "updated_at"])
+        else:
+            for old in open_subs:
+                old.status = Subscription.Status.CANCELLED
+                old.save(update_fields=["status", "updated_at"])
+            target = Subscription.objects.create(
+                tenant=tenant,
+                plan=plan,
+                status=status,
+                expires_at=expires_at,
+                auto_renew=auto_renew,
+                started_at=timezone.now(),
+            )
+    invalidate_tenant_nav_cache(tenant)
+    return target
+
+
+def expire_due_subscriptions(now=None, *, tenant=None):
+    """Tandai langganan terbuka yang melewati expires_at sebagai expired."""
+    now = now or timezone.now()
+    queryset = Subscription.objects.filter(
+        status__in=OPEN_SUBSCRIPTION_STATUSES,
+        expires_at__isnull=False,
+        expires_at__lte=now,
+    ).select_related("tenant")
+    if tenant is not None:
+        queryset = queryset.filter(tenant=tenant)
+    count = 0
+    affected_tenants = {}
+    for subscription in queryset:
+        subscription.status = Subscription.Status.EXPIRED
+        subscription.save(update_fields=["status", "updated_at"])
+        affected_tenants[subscription.tenant_id] = subscription.tenant
+        count += 1
+    for affected in affected_tenants.values():
+        invalidate_tenant_nav_cache(affected)
+    return count
 
 
 def revoke_api_tokens(user):

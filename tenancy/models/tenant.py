@@ -66,3 +66,7 @@ class Tenant(models.Model):
             .order_by("-started_at", "-id")
             .first()
         )
+
+    @property
+    def latest_subscription(self):
+        return next(iter(self.subscriptions.all()), None)
