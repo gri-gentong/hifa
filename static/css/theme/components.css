@@ -125,6 +125,45 @@ html[data-hifa-motion="reduced"] *::after {
 
 /* Hifa Soft Organic (default): tidak ada penimpaan tambahan. */
 
+/* Studio Rack: nuansa rak perangkat DAW. */
+html[data-hifa-style="studio-rack"] .app-sidebar,
+html[data-hifa-style="studio-rack"] .app-header {
+  background-color: var(--surface-input);
+}
+html[data-hifa-style="studio-rack"] .ledger-panel,
+html[data-hifa-style="studio-rack"] .metric-card,
+html[data-hifa-style="studio-rack"] .table-wrap,
+html[data-hifa-style="studio-rack"] .signal-strip,
+html[data-hifa-style="studio-rack"] .filter-panel {
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 7%, transparent),
+    0 2px 6px -2px color-mix(in oklab, black calc(40% * var(--hifa-shadow-intensity)), transparent);
+}
+html[data-hifa-style="studio-rack"] .btn-primary,
+html[data-hifa-style="studio-rack"] .btn-secondary {
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 22%, transparent),
+    inset 0 -2px 0 color-mix(in oklab, black 22%, transparent);
+}
+html[data-hifa-style="studio-rack"] .btn-primary:active,
+html[data-hifa-style="studio-rack"] .btn-secondary:active {
+  box-shadow: inset 0 2px 4px color-mix(in oklab, black 35%, transparent);
+}
+html[data-hifa-style="studio-rack"] .btn-secondary {
+  background-color: var(--surface-muted);
+}
+html[data-hifa-style="studio-rack"] .form-field {
+  box-shadow: inset 0 1px 3px color-mix(in oklab, black 18%, transparent);
+}
+html[data-hifa-style="studio-rack"] .form-field:focus {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 30%, transparent);
+}
+html[data-hifa-style="studio-rack"] .nav-active {
+  box-shadow:
+    inset 3px 0 0 var(--primary),
+    inset 14px 0 18px -14px var(--primary);
+}
+
 /* Liquid Glass */
 html[data-hifa-style="liquid-glass"] .metric-card,
 html[data-hifa-style="liquid-glass"] .table-wrap,

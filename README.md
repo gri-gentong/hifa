@@ -5,7 +5,7 @@ Jamur Kuping). Proyek ini adalah **tulis ulang bertahap** dari Miselium dengan
 pendekatan DRY, app domain terpisah, dan migrasi bersih.
 
 Status saat ini: **Tahap 1 — UI modul identitas & tenant** dan **theme engine UI**
-(`/settings/theme/`, lihat `docs/TEMA-UI.md`). Modul inventori, keuangan, produksi,
+(default Studio Mobile; `/settings/theme/`, lihat `docs/TEMA-UI.md`). Modul inventori, keuangan, produksi,
 penjualan, dan seterusnya menyusul; backend/API per modul dikerjakan setelah UI-nya.
 
 ## Stack

@@ -5,6 +5,17 @@ export const STORAGE_KEY = 'hifa-theme:v1';
 export const SCHEMA_VERSION = 1;
 
 export const PALETTES = {
+  'studio-mobile': {
+    id: 'studio-mobile',
+    name: 'Studio Mobile',
+    description: 'Panel abu-biru gelap dengan aksen oranye dan hijau ala DAW seluler.',
+    light: { primary: '#a45500', accent: '#4a7a1c', base: '#e6ebee', fg: '#1d272d' },
+    dark: { primary: '#ff9f2e', accent: '#9bd65a', base: '#29333a', fg: '#e9eff2' },
+    /* Selisih lightness OKLCH terhadap surface; input dibuat cekung. */
+    elevation: { dark: { raised: 0.045, muted: 0.08, input: -0.045 } },
+    /* Peringatan dibuat kuning agar tidak tertukar dengan primary oranye. */
+    status: { dark: { warning: { l: 0.86, c: 0.15, h: 98 } } },
+  },
   forest: {
     id: 'forest',
     name: 'Hifa Command',
@@ -57,6 +68,22 @@ export const PALETTES = {
 };
 
 export const STYLES = {
+  'studio-rack': {
+    id: 'studio-rack',
+    name: 'Studio Rack',
+    description: 'Panel rata bertepi tegas, tombol timbul, dan indikator menyala. Disarankan mode gelap.',
+    preferredScheme: 'dark',
+    mods: {
+      radiusScale: 0.55,
+      shadowIntensity: 0.8,
+      surfaceOpacity: 1,
+      blur: 0,
+      borderWidth: 1,
+      density: 1,
+      motionScale: 0.9,
+      background: 'plain',
+    },
+  },
   'soft-organic': {
     id: 'soft-organic',
     name: 'ERP Clear',
@@ -204,8 +231,8 @@ export const MODIFIER_RANGES = {
 
 export const DEFAULT_STATE = {
   version: SCHEMA_VERSION,
-  palette: 'forest',
-  style: 'soft-organic',
-  scheme: 'light',
+  palette: 'studio-mobile',
+  style: 'studio-rack',
+  scheme: 'dark',
   modifiers: {},
 };

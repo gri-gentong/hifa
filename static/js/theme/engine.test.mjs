@@ -67,12 +67,12 @@ test('ensureContrast menyesuaikan lightness seperlunya', () => {
   assert.equal(already.adjusted, false);
 });
 
-test('computeTheme default Hifa Command lolos WCAG AA', () => {
+test('computeTheme default Studio Mobile lolos WCAG AA', () => {
   const theme = computeTheme(defaultState());
-  assert.equal(theme.state.palette, 'forest');
-  assert.equal(theme.state.style, 'soft-organic');
-  assert.equal(theme.meta.paletteName, 'Hifa Command');
-  assert.equal(theme.resolvedScheme, 'light');
+  assert.equal(theme.state.palette, 'studio-mobile');
+  assert.equal(theme.state.style, 'studio-rack');
+  assert.equal(theme.meta.paletteName, 'Studio Mobile');
+  assert.equal(theme.resolvedScheme, 'dark');
   assert.equal(theme.meta.aa, true);
   for (const [label, entry] of Object.entries(theme.meta.contrast)) {
     assert.ok(entry.pass, label);
@@ -83,9 +83,9 @@ test('computeTheme default Hifa Command lolos WCAG AA', () => {
   ]) {
     assert.ok(theme.cssVars[token], token);
   }
-  assert.equal(theme.cssVars['--hifa-radius-scale'], '0.7');
-  assert.equal(theme.cssVars['--hifa-shadow-intensity'], '0.4');
-  assert.equal(theme.modifiers.background, 'soft');
+  assert.equal(theme.cssVars['--hifa-radius-scale'], '0.55');
+  assert.equal(theme.cssVars['--hifa-shadow-intensity'], '0.8');
+  assert.equal(theme.modifiers.background, 'plain');
   assert.match(theme.cssText, /--primary: oklch\(/);
 });
 
@@ -191,7 +191,7 @@ test('serialisasi dan impor state tervalidasi', () => {
   const state = resolveState({ palette: 'berry-bloom', style: 'neural', scheme: 'dark', modifiers: { density: 0.9 } });
   const text = serializeState(state);
   const parsed = parseImportedState(text);
-  assert.deepEqual(parsed, resolveState({ ...state, style: 'soft-organic' }));
+  assert.deepEqual(parsed, resolveState({ ...state, style: 'studio-rack' }));
 
   assert.throws(() => parseImportedState('bukan json'), /JSON tema tidak valid/);
   assert.throws(() => parseImportedState('[]'), /harus berupa objek/);
@@ -203,9 +203,29 @@ test('serialisasi dan impor state tervalidasi', () => {
 
 test('konstanta publik konsisten', () => {
   assert.equal(STORAGE_KEY, 'hifa-theme:v1');
-  assert.equal(Object.keys(PALETTES).length, 7);
-  assert.equal(Object.keys(STYLES).length, 7);
+  assert.equal(Object.keys(PALETTES).length, 8);
+  assert.equal(Object.keys(STYLES).length, 8);
   assert.equal(Object.keys(DEFAULT_MODIFIERS).length, 10);
   assert.ok(formatOklch({ l: 0.5, c: 0.1, h: 120 }).startsWith('oklch(0.5000 0.1000 120.0'));
   assert.ok(oklchToLinear({ l: 0.5, c: 0.1, h: 120 }).length === 3);
+});
+
+test('warna status tidak berbelok hue saat dicampur permukaan', () => {
+  for (const palette of Object.keys(PALETTES)) {
+    for (const scheme of ['light', 'dark']) {
+      const { tokens } = computeTheme({ palette, scheme });
+      const delta = Math.abs(((tokens['success-soft'].h - tokens.success.h + 540) % 360) - 180);
+      // Hanya bermakna bila warna soft cukup berkroma.
+      if (tokens['success-soft'].c > 0.04) assert.ok(delta < 60, `${palette}/${scheme}: ${delta}`);
+    }
+  }
+});
+
+test('tokens.css sinkron dengan engine', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const css = await readFile(new URL('../../css/theme/tokens.css', import.meta.url), 'utf8');
+  for (const scheme of ['light', 'dark']) {
+    const { cssVars } = computeTheme({ ...defaultState(), scheme });
+    for (const [name, value] of Object.entries(cssVars)) assert.ok(css.includes(`${name}: ${value};`), name);
+  }
 });
