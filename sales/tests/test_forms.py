@@ -30,6 +30,8 @@ from sales.services import (
     confirm_sales_order,
     create_sales_order,
     resolve_baglog_product,
+    resolve_bibit_product,
+    resolve_material_product,
     save_baglog_price,
     save_sale_price,
 )
@@ -484,8 +486,8 @@ def test_sales_order_form_rejects_future_date_and_manipulated_customer(
 # ===== SalesOrderLineForm / SalesOrderLineFormSet =====
 
 
-def test_sales_order_line_form_limits_active_baglog_products_of_tenant(
-    tenant, other_tenant
+def test_sales_order_line_form_lists_allowed_baglog_bibit_material_products(
+    tenant, other_tenant, features, plan
 ):
     other_tenant, _ = other_tenant
     active_variety = _variety(tenant, name="Tiram Aktif")
@@ -498,23 +500,100 @@ def test_sales_order_line_form_limits_active_baglog_products_of_tenant(
     other_product = _product(
         other_tenant, _variety(other_tenant, name="Tiram Lain")
     )
-    bibit_product = _bibit_product(tenant)
+
+    active_bibit_variety = _variety(tenant, name="Bibit Aktif")
+    active_bibit = BibitProduct.objects.get(
+        tenant=tenant,
+        variety=active_bibit_variety,
+        filial=BibitProduct.Filial.F0,
+    )
+    active_bibit_product = resolve_bibit_product(tenant, active_bibit)
+    inactive_bibit_variety = _variety(tenant, name="Bibit Mati")
+    inactive_bibit = BibitProduct.objects.get(
+        tenant=tenant,
+        variety=inactive_bibit_variety,
+        filial=BibitProduct.Filial.F0,
+    )
+    inactive_bibit.is_active = False
+    inactive_bibit.save(update_fields=["is_active"])
+    inactive_bibit_product = resolve_bibit_product(tenant, inactive_bibit)
+    other_bibit_variety = _variety(other_tenant)
+    other_bibit = BibitProduct.objects.get(
+        tenant=other_tenant,
+        variety=other_bibit_variety,
+        filial=BibitProduct.Filial.F0,
+    )
+    other_bibit_product = resolve_bibit_product(other_tenant, other_bibit)
+
+    active_material = Material.objects.create(
+        tenant=tenant,
+        name="Bahan Aktif",
+        unit=ensure_default_units(tenant)["kg"],
+    )
+    active_material_product = resolve_material_product(tenant, active_material)
+    inactive_material = Material.objects.create(
+        tenant=tenant,
+        name="Bahan Mati",
+        unit=ensure_default_units(tenant)["kg"],
+        is_active=False,
+    )
+    inactive_material_product = resolve_material_product(tenant, inactive_material)
+    other_material = Material.objects.create(
+        tenant=other_tenant,
+        name="Bahan Lain",
+        unit=ensure_default_units(other_tenant)["kg"],
+    )
+    other_material_product = resolve_material_product(other_tenant, other_material)
+    mushroom_product = SalesProduct.objects.create(
+        tenant=tenant,
+        product_type=SalesProduct.ProductType.MUSHROOM,
+        name="Jamur Segar",
+        unit_label="kg",
+    )
 
     form = SalesOrderLineForm(tenant=tenant)
     queryset = form.fields["product"].queryset
 
-    assert list(queryset) == [active_product]
+    assert set(queryset) == {
+        active_product,
+        active_bibit_product,
+        active_material_product,
+    }
     assert form.fields["product"].label_from_instance(active_product) == (
-        "Tiram Aktif · Baglog Tiram Aktif"
+        "Baglog · Tiram Aktif · Baglog Tiram Aktif"
+    )
+    assert form.fields["product"].label_from_instance(active_bibit_product) == (
+        f"Bibit · {active_bibit_product.name}"
+    )
+    assert form.fields["product"].label_from_instance(active_material_product) == (
+        "Bahan baku · Bahan Aktif"
     )
     for excluded in (
         inactive_product,
         inactive_master_product,
         other_product,
-        bibit_product,
+        inactive_bibit_product,
+        other_bibit_product,
+        inactive_material_product,
+        other_material_product,
+        mushroom_product,
     ):
         assert excluded not in queryset
     _assert_styled(form)
+
+    PlanFeature.objects.filter(
+        plan=plan, feature=features["production-bibit"]
+    ).delete()
+    queryset = SalesOrderLineForm(tenant=tenant).fields["product"].queryset
+    assert active_bibit_product not in queryset
+    assert active_material_product in queryset
+    assert active_product in queryset
+
+    features["stock"].is_active = False
+    features["stock"].save(update_fields=["is_active"])
+    queryset = SalesOrderLineForm(tenant=tenant).fields["product"].queryset
+    assert active_material_product not in queryset
+    assert active_product in queryset
 
 
 def test_sales_order_line_form_validates_integer_baglog_quantity(tenant):
@@ -550,6 +629,61 @@ def test_sales_order_line_form_validates_integer_baglog_quantity(tenant):
     )
     assert not missing_quantity.is_valid()
     assert "quantity" in missing_quantity.errors
+
+
+def test_sales_order_line_form_validates_bibit_and_material_quantities(tenant):
+    variety = _variety(tenant, name="Bibit Kuantitas")
+    bibit = BibitProduct.objects.get(
+        tenant=tenant, variety=variety, filial=BibitProduct.Filial.F0
+    )
+    bibit_product = resolve_bibit_product(tenant, bibit)
+    kg_material = Material.objects.create(
+        tenant=tenant,
+        name="Bahan Kg",
+        unit=ensure_default_units(tenant)["kg"],
+    )
+    kg_product = resolve_material_product(tenant, kg_material)
+    pcs_material = Material.objects.create(
+        tenant=tenant,
+        name="Bahan Pcs",
+        unit=ensure_default_units(tenant)["pcs"],
+    )
+    pcs_product = resolve_material_product(tenant, pcs_material)
+
+    valid_kg = SalesOrderLineForm(
+        data={"product": kg_product.pk, "quantity": "2,5"},
+        tenant=tenant,
+    )
+    assert valid_kg.is_valid(), valid_kg.errors
+    assert valid_kg.cleaned_data["quantity"] == Decimal("2.5000")
+
+    valid_bibit = SalesOrderLineForm(
+        data={"product": bibit_product.pk, "quantity": "3"},
+        tenant=tenant,
+    )
+    assert valid_bibit.is_valid(), valid_bibit.errors
+    assert valid_bibit.cleaned_data["quantity"] == Decimal("3.0000")
+
+    fractional_bibit = SalesOrderLineForm(
+        data={"product": bibit_product.pk, "quantity": "2,5"},
+        tenant=tenant,
+    )
+    assert not fractional_bibit.is_valid()
+    assert "bilangan bulat" in " ".join(fractional_bibit.errors["quantity"])
+
+    fractional_pcs = SalesOrderLineForm(
+        data={"product": pcs_product.pk, "quantity": "1,5"},
+        tenant=tenant,
+    )
+    assert not fractional_pcs.is_valid()
+    assert "bilangan bulat" in " ".join(fractional_pcs.errors["quantity"])
+
+    too_precise = SalesOrderLineForm(
+        data={"product": kg_product.pk, "quantity": "1,23456"},
+        tenant=tenant,
+    )
+    assert not too_precise.is_valid()
+    assert "angka desimal" in " ".join(too_precise.errors["quantity"])
 
 
 def test_order_line_formset_valid_with_empty_extra_row_and_cleaned_rows(tenant):

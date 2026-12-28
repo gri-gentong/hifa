@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Buat Pesanan · Hifa{% endblock %}
 {% block content %}
-{% include 'tenancy/partials/page_header.html' with eyebrow='Penjualan baglog · Pesanan' title='Buat Pesanan' description='Pilih pelanggan aktif dan baris baglog. Harga satuan diambil dari daftar harga yang berlaku pada tanggal pesanan.' %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Penjualan produk · Pesanan' title='Buat Pesanan' description='Pilih pelanggan aktif dan baris produk. Harga satuan diambil dari daftar harga yang berlaku pada tanggal pesanan.' %}
 
 {% include 'tenancy/partials/module_tabs.html' with module='sales' %}
 
@@ -47,7 +47,7 @@
       <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ next_line_index }}">
         <div class="mb-2">
           <h3 class="text-sm font-semibold">Baris pesanan <span class="text-danger">*</span></h3>
-          <p class="mt-1 text-xs text-fg-muted">Pilih varietas aktif dan isi jumlah baglog bilangan bulat. Satu produk hanya boleh muncul sekali per pesanan.</p>
+          <p class="mt-1 text-xs text-fg-muted">Pilih produk aktif dan isi jumlahnya. Baglog dan bibit diisi bilangan bulat. Bahan baku mengikuti satuan: kg/liter/meter maksimal 4 desimal; pcs/pack/sak/paket/tabung/botol bilangan bulat. Satu produk hanya boleh muncul sekali per pesanan.</p>
         </div>
         <div class="space-y-3" data-repeater-rows>
           {% for line_form in formset %}

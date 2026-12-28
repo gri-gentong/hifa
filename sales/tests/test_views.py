@@ -7,8 +7,8 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from inventory.models import Material
-from inventory.services import ensure_default_units
+from inventory.models import Material, MaterialMovement
+from inventory.services import ensure_default_units, post_material_movement
 from production.models import BibitProduct, Variety
 from reporting.tests.helpers import ChainFactory
 from sales.models import (
@@ -28,6 +28,7 @@ from sales.services import (
     invoice_payment_status,
     record_sales_payment,
     resolve_baglog_product,
+    resolve_bibit_product,
     resolve_material_product,
     save_sale_price,
 )
@@ -1222,3 +1223,197 @@ def test_sales_pages_follow_hifa_ledger_ui_rules(client, tenant, owner):
     ).content.decode()
     assert "mp-form-dialog" in order_detail_html
     assert "status-badge" in order_detail_html
+
+
+# ===== Alur bibit dan bahan baku =====
+
+
+def test_order_create_fulfill_bibit_material_via_ui(client, tenant, owner):
+    variety = _variety(tenant, name="Bibit Alur UI")
+    bibit = BibitProduct.objects.get(
+        tenant=tenant, variety=variety, filial=BibitProduct.Filial.F0
+    )
+    bibit_product = resolve_bibit_product(tenant, bibit, user=owner)
+    material = Material.objects.create(
+        tenant=tenant,
+        name="Serbuk Alur UI",
+        unit=ensure_default_units(tenant)["kg"],
+    )
+    material_product = resolve_material_product(tenant, material, user=owner)
+    for product, amount in (
+        (bibit_product, "12000"),
+        (material_product, "9000"),
+    ):
+        save_sale_price(
+            tenant=tenant,
+            user=owner,
+            product_id=product.pk,
+            customer_id=None,
+            price_per_unit=amount,
+            effective_from=_today() - timedelta(days=10),
+        )
+    post_material_movement(
+        tenant=tenant,
+        material_id=bibit.material_id,
+        kind=MaterialMovement.Kind.OPENING,
+        quantity=Decimal("10"),
+        unit_cost=Decimal("3000"),
+        user=owner,
+    )
+    post_material_movement(
+        tenant=tenant,
+        material_id=material.pk,
+        kind=MaterialMovement.Kind.OPENING,
+        quantity=Decimal("20"),
+        unit_cost=Decimal("2000"),
+        user=owner,
+    )
+    customer = _customer(tenant, name="Toko Alur Produk", owner=owner)
+    client.force_login(owner)
+
+    response = client.post(
+        reverse("sales-order-create"),
+        _order_form_data(
+            customer,
+            None,
+            lines=[(bibit_product, "3"), (material_product, "2,5")],
+        ),
+    )
+    assert response.status_code == 302
+    order = SalesOrder.objects.get(tenant=tenant, customer=customer)
+    assert order.status == SalesOrder.Status.SUBMITTED
+
+    response = client.post(reverse("sales-order-confirm", args=[order.pk]))
+    assert response.status_code == 302
+    order.refresh_from_db()
+    assert order.status == SalesOrder.Status.APPROVED
+    lines = list(order.lines.order_by("id"))
+    assert [line.quantity for line in lines] == [
+        Decimal("3.0000"),
+        Decimal("2.5000"),
+    ]
+
+    response = client.post(
+        reverse("sales-order-fulfill", args=[order.pk]),
+        {
+            "invoice_date": _today().isoformat(),
+            f"quantity_{lines[0].pk}": "3",
+            f"quantity_{lines[1].pk}": "2,5",
+        },
+    )
+    assert response.status_code == 302
+    invoice = SalesInvoice.objects.get(tenant=tenant, order=order)
+    assert invoice.lines.count() == 2
+    assert MaterialMovement.objects.filter(
+        tenant=tenant, kind=MaterialMovement.Kind.SALE
+    ).count() == 2
+
+    detail = client.get(reverse("sales-order-detail", args=[order.pk]))
+    assert detail.status_code == 200
+    html = detail.content.decode()
+    assert material.name in html
+    assert material.unit.name in html
+    reservation_rows = detail.context["reservations"]
+    assert all(row["is_material"] for row in reservation_rows)
+    assert {row["source_label"] for row in reservation_rows} == {
+        bibit.material.name,
+        material.name,
+    }
+    assert {row["unit_label"] for row in reservation_rows} == {
+        bibit_product.unit_label,
+        material_product.unit_label,
+    }
+
+
+def test_dashboard_stock_table_lists_baglog_bibit_material(
+    client, tenant, owner
+):
+    baglog_variety = _variety(tenant, name="Tiram Dashboard")
+    _product_with_price(tenant, owner, baglog_variety)
+    _lot(
+        tenant,
+        owner,
+        baglog_variety,
+        baglog_count=25,
+        lot_number=f"LOT-{uuid4().hex[:6]}",
+    )
+    bibit_variety = _variety(tenant, name="Bibit Dashboard")
+    bibit = BibitProduct.objects.get(
+        tenant=tenant, variety=bibit_variety, filial=BibitProduct.Filial.F0
+    )
+    bibit_product = resolve_bibit_product(tenant, bibit, user=owner)
+    post_material_movement(
+        tenant=tenant,
+        material_id=bibit.material_id,
+        kind=MaterialMovement.Kind.OPENING,
+        quantity=Decimal("15"),
+        unit_cost=Decimal("4000"),
+        user=owner,
+    )
+    material = Material.objects.create(
+        tenant=tenant,
+        name="Serbuk Dashboard",
+        unit=ensure_default_units(tenant)["kg"],
+    )
+    resolve_material_product(tenant, material, user=owner)
+    post_material_movement(
+        tenant=tenant,
+        material_id=material.pk,
+        kind=MaterialMovement.Kind.OPENING,
+        quantity=Decimal("30"),
+        unit_cost=Decimal("2500"),
+        user=owner,
+    )
+    client.force_login(owner)
+    response = client.get(reverse("sales-dashboard"))
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert baglog_variety.name in html
+    assert bibit_product.name in html
+    assert material.name in html
+    for column in ("Jenis", "Sumber", "Tersedia", "Satuan"):
+        assert column in html
+    row_types = {row["product_type_label"] for row in response.context["stock_rows"]}
+    assert row_types == {"Baglog", "Bibit", "Bahan baku"}
+
+
+def test_order_detail_material_reservation_shows_material_and_unit(
+    client, tenant, owner
+):
+    material = Material.objects.create(
+        tenant=tenant,
+        name="Jerami Reservasi",
+        unit=ensure_default_units(tenant)["kg"],
+    )
+    product = resolve_material_product(tenant, material, user=owner)
+    save_sale_price(
+        tenant=tenant,
+        user=owner,
+        product_id=product.pk,
+        customer_id=None,
+        price_per_unit="9000",
+        effective_from=_today() - timedelta(days=10),
+    )
+    post_material_movement(
+        tenant=tenant,
+        material_id=material.pk,
+        kind=MaterialMovement.Kind.OPENING,
+        quantity=Decimal("20"),
+        unit_cost=Decimal("2000"),
+        user=owner,
+    )
+    customer = _customer(tenant, name="Pelanggan Reservasi", owner=owner)
+    order = _order(tenant, owner, customer, product, quantity="2.5")
+    confirm_sales_order(tenant=tenant, order_id=order.pk, user=owner)
+    order.refresh_from_db()
+    client.force_login(owner)
+    response = client.get(reverse("sales-order-detail", args=[order.pk]))
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert material.name in html
+    assert f"per {material.unit.name}" in html
+    rows = response.context["reservations"]
+    assert len(rows) == 1
+    assert rows[0]["is_material"] is True
+    assert rows[0]["source_label"] == material.name
+    assert rows[0]["unit_label"] == product.unit_label

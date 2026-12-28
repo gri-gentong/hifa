@@ -39,6 +39,7 @@ from .models import (
 )
 from .services import (
     PAID_TOTAL_ALIAS,
+    allowed_sales_products,
     baglog_stock_rows,
     confirm_sales_order,
     create_sales_order,
@@ -59,6 +60,7 @@ from .services import (
     sales_metrics,
     save_customer,
     save_sale_price,
+    stock_rows,
 )
 
 ZERO = Decimal("0")
@@ -283,14 +285,17 @@ def _reservation_rows(order):
             lot_number = reservation.allocation.lot_number
             source_label = f"Lot {lot_number}"
             process_date = reservation.allocation.run.process_date
+            is_material = False
         elif reservation.material_id:
             lot_number = reservation.material.name
             source_label = reservation.material.name
             process_date = None
+            is_material = True
         else:
             lot_number = "—"
             source_label = "—"
             process_date = None
+            is_material = False
         rows.append(
             {
                 "reservation": reservation,
@@ -299,6 +304,8 @@ def _reservation_rows(order):
                 "lot_number": lot_number,
                 "source_label": source_label,
                 "process_date": process_date,
+                "unit_label": reservation.product.unit_label,
+                "is_material": is_material,
                 "quantity": reservation.quantity,
                 "remaining": remaining,
             }
@@ -312,34 +319,59 @@ def _reservation_rows(order):
 def _dashboard_stock_rows(tenant):
     rows = baglog_stock_rows(tenant)
     allocation_ids = [row["allocation"].pk for row in rows]
-    if not allocation_ids:
-        return rows
-    sold_map = dict(
-        SalesInvoiceLine.objects.filter(
-            invoice__tenant=tenant, allocation_id__in=allocation_ids
-        )
-        .values("allocation_id")
-        .annotate(total=Sum("quantity"))
-        .values_list("allocation_id", "total")
-    )
-    reserved_map = {}
-    reservations = SalesReservation.objects.filter(
-        order_line__order__tenant=tenant, allocation_id__in=allocation_ids
-    ).prefetch_related("movements")
-    for reservation in reservations:
-        balance = sum(
-            (Decimal(movement.quantity_delta) for movement in reservation.movements.all()),
-            ZERO,
-        )
-        if balance > ZERO:
-            reserved_map[reservation.allocation_id] = (
-                reserved_map.get(reservation.allocation_id, ZERO) + balance
+    if allocation_ids:
+        sold_map = dict(
+            SalesInvoiceLine.objects.filter(
+                invoice__tenant=tenant, allocation_id__in=allocation_ids
             )
+            .values("allocation_id")
+            .annotate(total=Sum("quantity"))
+            .values_list("allocation_id", "total")
+        )
+        reserved_map = {}
+        reservations = SalesReservation.objects.filter(
+            order_line__order__tenant=tenant, allocation_id__in=allocation_ids
+        ).prefetch_related("movements")
+        for reservation in reservations:
+            balance = sum(
+                (
+                    Decimal(movement.quantity_delta)
+                    for movement in reservation.movements.all()
+                ),
+                ZERO,
+            )
+            if balance > ZERO:
+                reserved_map[reservation.allocation_id] = (
+                    reserved_map.get(reservation.allocation_id, ZERO) + balance
+                )
+        for row in rows:
+            allocation = row["allocation"]
+            row["good_count"] = allocation.good_count
+            row["sold"] = sold_map.get(allocation.pk, ZERO) or ZERO
+            row["reserved"] = reserved_map.get(allocation.pk, ZERO)
     for row in rows:
-        allocation = row["allocation"]
-        row["good_count"] = allocation.good_count
-        row["sold"] = sold_map.get(allocation.pk, ZERO) or ZERO
-        row["reserved"] = reserved_map.get(allocation.pk, ZERO)
+        row["product_type_label"] = "Baglog"
+        row["product_name"] = row["variety"].name
+        row["source_label"] = row["lot_number"]
+        row["unit_label"] = "baglog"
+
+    material_types = (
+        SalesProduct.ProductType.BIBIT,
+        SalesProduct.ProductType.MATERIAL,
+    )
+    for product in allowed_sales_products(tenant).filter(product_type__in=material_types):
+        for source_row in stock_rows(tenant=tenant, product=product):
+            rows.append(
+                {
+                    "product_type_label": product.get_product_type_display(),
+                    "product_name": product.name,
+                    "source_label": getattr(source_row.source, "name", ""),
+                    "unit_label": product.unit_label,
+                    "available": source_row.available,
+                    "product": product,
+                    "source": source_row.source,
+                }
+            )
     return rows
 
 

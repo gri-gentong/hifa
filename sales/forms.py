@@ -13,6 +13,7 @@ from tenancy.validators import validate_email_address
 from .models import Customer, SalesPrice, SalesProduct
 from .products import require_supported_adapter
 from .services import (
+    allowed_sales_products,
     invoice_balance,
     order_line_progress,
     parse_sales_product_choice,
@@ -28,10 +29,15 @@ def _mark_unique_select(field):
 
 
 def _product_label(product):
+    type_label = product.get_product_type_display()
     variety_name = product.variety.name if product.variety_id else ""
-    if variety_name and product.name and product.name != variety_name:
-        return f"{variety_name} · {product.name}"
-    return product.name or variety_name
+    if product.product_type == SalesProduct.ProductType.BAGLOG and variety_name:
+        base = variety_name
+        if product.name and product.name != variety_name:
+            base = f"{variety_name} · {product.name}"
+    else:
+        base = product.name or variety_name
+    return f"{type_label} · {base}"
 
 
 class CustomerForm(forms.ModelForm):
@@ -243,13 +249,13 @@ class SalesOrderForm(forms.Form):
 
 
 class SalesOrderLineForm(forms.Form):
-    """Satu baris pesanan berisi produk baglog dan kuantitas bulat."""
+    """Satu baris pesanan berisi produk yang diizinkan dan kuantitasnya."""
 
     product = forms.ModelChoiceField(
         label="Produk",
         queryset=SalesProduct.objects.none(),
         required=False,
-        empty_label="Pilih varietas",
+        empty_label="Pilih produk",
         error_messages={
             "invalid_choice": "Produk tidak tersedia untuk pesanan tenant ini."
         },
@@ -267,17 +273,7 @@ class SalesOrderLineForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.tenant = tenant
         if tenant is not None:
-            self.fields["product"].queryset = (
-                SalesProduct.objects.filter(
-                    tenant=tenant,
-                    product_type=SalesProduct.ProductType.BAGLOG,
-                    is_active=True,
-                    variety__isnull=False,
-                    variety__is_active=True,
-                )
-                .select_related("variety")
-                .order_by("variety__name", "name", "id")
-            )
+            self.fields["product"].queryset = allowed_sales_products(tenant)
         self.fields["product"].label_from_instance = _product_label
         _mark_unique_select(self.fields["product"])
         style_fields(self)

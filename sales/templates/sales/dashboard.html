@@ -2,7 +2,7 @@
 {% load number_format %}
 {% block title %}Penjualan · Hifa{% endblock %}
 {% block content %}
-{% include 'tenancy/partials/page_header.html' with eyebrow='Penjualan baglog' title='Penjualan' description='Kelola pelanggan, harga jual, pesanan, pemenuhan, tagihan, dan piutang penjualan baglog.' %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Penjualan produk' title='Penjualan' description='Kelola pelanggan, harga jual, pesanan, pemenuhan, tagihan, dan piutang penjualan produk baglog, bibit, dan bahan baku.' %}
 
 {% include 'tenancy/partials/module_tabs.html' with module='sales' %}
 
@@ -26,8 +26,8 @@
   <div class="ledger-panel__header">
     <div>
       <p class="ledger-panel__eyebrow">Stok siap jual</p>
-      <h2 class="ledger-panel__title">Baglog tersedia per lot</h2>
-      <p class="ledger-panel__description">Urutan FIFO berdasarkan tanggal inokulasi; stok tersedia sudah dikurangi penjualan dan reservasi aktif.</p>
+      <h2 class="ledger-panel__title">Stok produk tersedia</h2>
+      <p class="ledger-panel__description">Baglog urut FIFO berdasarkan tanggal inokulasi; bibit dan bahan baku memakai saldo material yang belum dicadangkan.</p>
     </div>
     <a href="{% url 'sales-order-list' %}" class="ledger-panel__link">Lihat pesanan {% include 'tenancy/partials/icon.html' with name='chevron-right' size='h-3.5 w-3.5' %}</a>
   </div>
@@ -35,30 +35,33 @@
     <table class="data-table">
       <thead>
         <tr>
-          <th>Lot</th>
-          <th>Varietas</th>
-          <th>Tanggal inokulasi</th>
-          <th class="text-right">Baik</th>
-          <th class="text-right">Terjual</th>
-          <th class="text-right">Dicadangkan</th>
+          <th>Jenis</th>
+          <th>Produk</th>
+          <th>Sumber</th>
           <th class="text-right">Tersedia</th>
+          <th>Satuan</th>
         </tr>
       </thead>
       <tbody>
         {% for row in stock_rows %}
           <tr>
-            <td class="font-semibold font-mono">{{ row.lot_number }}</td>
-            <td>{{ row.variety.name }}</td>
-            <td>{{ row.process_date|date:'d M Y' }}</td>
-            <td class="text-right tabular">{{ row.good_count|angka_ringkas }}</td>
-            <td class="text-right tabular">{{ row.sold|angka_ringkas }}</td>
-            <td class="text-right tabular">{{ row.reserved|angka_ringkas }}</td>
+            <td>{{ row.product_type_label }}</td>
+            <td class="font-semibold">{{ row.product_name }}</td>
+            <td>
+              {% if row.lot_number %}
+                <span class="font-mono">{{ row.lot_number }}</span>
+                {% if row.process_date %}<span class="block text-xs text-fg-subtle">{{ row.process_date|date:'d M Y' }}</span>{% endif %}
+              {% else %}
+                {{ row.source_label }}
+              {% endif %}
+            </td>
             <td class="text-right font-semibold tabular">{{ row.available|angka_ringkas }}</td>
+            <td>{{ row.unit_label }}</td>
           </tr>
         {% empty %}
           <tr>
-            <td colspan="7" class="p-0">
-              {% include 'tenancy/partials/empty_state.html' with title='Belum ada stok baglog tersedia' description='Stok tersedia muncul setelah lot Inokulasi memiliki baglog baik dan belum terjual atau dicadangkan.' %}
+            <td colspan="5" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada stok produk tersedia' description='Stok tersedia muncul setelah lot Inokulasi memiliki baglog baik atau saldo material bibit/bahan baku tersedia dan belum dicadangkan.' %}
             </td>
           </tr>
         {% endfor %}
@@ -179,7 +182,7 @@
         <span class="quick-action__icon" aria-hidden="true">{% include 'tenancy/partials/icon.html' with name='layers' size='h-4 w-4' %}</span>
         <span>
           <span class="quick-action__title">Harga Jual</span>
-          <span class="quick-action__desc">Riwayat harga jual baglog per varietas dan pelanggan.</span>
+          <span class="quick-action__desc">Riwayat harga jual produk per produk dan pelanggan.</span>
         </span>
       </a>
       {% if customer_enabled %}

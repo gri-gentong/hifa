@@ -2,7 +2,7 @@
 {% load number_format %}
 {% block title %}Pesanan {{ order.order_number }} · Hifa{% endblock %}
 {% block content %}
-{% include 'tenancy/partials/page_header.html' with eyebrow='Penjualan baglog · Pesanan' title=order.order_number mono=True description='Detail pesanan, progres pemenuhan, reservasi stok FIFO, dan tagihan terkait.' %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Penjualan produk · Pesanan' title=order.order_number mono=True description='Detail pesanan, progres pemenuhan, reservasi sumber stok produk, dan tagihan terkait.' %}
 
 {% include 'tenancy/partials/module_tabs.html' with module='sales' %}
 
@@ -63,7 +63,7 @@
       </div>
       <div>
         <dt>Progres pemenuhan</dt>
-        <dd class="tabular">{{ order.total_fulfilled|angka_ringkas }} / {{ order.total_ordered|angka_ringkas }} baglog ({{ order.fulfillment_percent }}%)</dd>
+        <dd class="tabular">{{ order.total_fulfilled|angka_ringkas }} / {{ order.total_ordered|angka_ringkas }} unit ({{ order.fulfillment_percent }}%)</dd>
       </div>
     </dl>
     {% if order.note %}<p class="mt-4 text-sm text-fg-muted"><span class="font-semibold">Catatan:</span> {{ order.note }}</p>{% endif %}
@@ -118,7 +118,7 @@
   <div class="ledger-panel__header">
     <div>
       <h2 class="ledger-panel__title">Reservasi stok</h2>
-      <p class="ledger-panel__description">Reservasi lot baglog FIFO beserta sisa saldo setelah pemenuhan atau pembatalan.</p>
+      <p class="ledger-panel__description">Reservasi sumber stok produk beserta sisa saldo setelah pemenuhan atau pembatalan.</p>
     </div>
   </div>
   <div class="table-wrap">
@@ -135,7 +135,10 @@
       <tbody>
         {% for row in reservations %}
           <tr>
-            <td class="font-semibold font-mono">{{ row.lot_number }}</td>
+            <td>
+              <div class="font-semibold{% if not row.is_material %} font-mono{% endif %}">{{ row.source_label }}</div>
+              {% if row.is_material %}<div class="text-xs text-fg-subtle">per {{ row.unit_label }}</div>{% endif %}
+            </td>
             <td>{{ row.product.name }}</td>
             <td>{{ row.process_date|date:'d M Y'|default:'—' }}</td>
             <td class="text-right tabular">{{ row.quantity|angka_ringkas }}</td>
