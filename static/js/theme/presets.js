@@ -8,9 +8,9 @@ export const PALETTES = {
   forest: {
     id: 'forest',
     name: 'Hifa Command',
-    description: 'Teal kontras tinggi dengan koral aksi pada kanvas netral yang bersih.',
-    light: { primary: '#075d68', accent: '#d45a3c', base: '#f4f7f6', fg: '#14292c' },
-    dark: { primary: '#5cd6c3', accent: '#ff9b77', base: '#101a1d', fg: '#f1f7f6' },
+    description: 'Teal kontras tinggi dengan koral aksi dan tipografi nila yang tegas.',
+    light: { primary: '#075d68', accent: '#d45a3c', base: '#f4f5ff', fg: '#1b1542' },
+    dark: { primary: '#5cd6c3', accent: '#ff9b77', base: '#16123a', fg: '#f2f0ff' },
   },
   'muted-earth': {
     id: 'muted-earth',

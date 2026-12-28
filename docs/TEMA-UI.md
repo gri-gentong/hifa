@@ -11,7 +11,8 @@ tidak bergantung pada preferensi browser.
 
 Hifa Ledger adalah sistem desain utama Hifa (tipografi Plus Jakarta Sans,
 kepadatan, SignalStrip, Jejak Batch, dan Ledger Workbench). Palet default Hifa
-Command memakai teal kontras tinggi, aksen koral, dan kanvas netral; Theme
+Command memakai teal kontras tinggi, aksen koral, tipografi nila, dan kanvas
+terang bernuansa lavender; Theme
 Studio berperan sebagai kustomisasi lanjutan untuk palet dan
 skema warna; pola kerja, tipografi, dan semantik status tidak berubah.
 
@@ -71,7 +72,7 @@ Lapisan token:
 
 | ID | Nama | Nuansa |
 | --- | --- | --- |
-| `forest` | Hifa Command (default) | Teal kontras tinggi, koral aksi, kanvas netral terang. |
+| `forest` | Hifa Command (default) | Teal kontras tinggi, koral aksi, tipografi nila, kanvas lavender terang. |
 | `muted-earth` | Muted Earth | Tanah, kayu, kertas alami. |
 | `aurora-mesh` | Aurora Mesh | Ungu-biru elektrik dengan gradien kutub. |
 | `coastal-mist` | Coastal Mist | Teal pesisir yang sejuk. |

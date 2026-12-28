@@ -13,7 +13,7 @@ Guest/auth tetap memakai tema default Hifa dari tokens.css.{% endcomment %}
       }
       if (scheme === 'dark') root.classList.add('dark');
       if (localStorage.getItem('hifa-sidebar') === 'mini') root.classList.add('sidebar-mini');
-      var cache = JSON.parse(localStorage.getItem('hifa-theme:css:v3') || 'null');
+      var cache = JSON.parse(localStorage.getItem('hifa-theme:css:v4') || 'null');
       var css = cache && cache.scheme === scheme && typeof cache.css === 'string' ? cache.css : null;
       if (css) {
         var style = document.createElement('style');

@@ -20,7 +20,7 @@ import {
   serializeState,
 } from './engine.js';
 
-export const BOOT_CSS_KEY = 'hifa-theme:css:v3';
+export const BOOT_CSS_KEY = 'hifa-theme:css:v4';
 const LEGACY_SCHEME_KEY = 'hifa-theme';
 
 let currentState = defaultState();

@@ -20,7 +20,7 @@ alat kerja harian—bukan dashboard SaaS administratif.
 
 ## 2. Bahasa visual Hifa Ledger
 
-- Kanvas netral terang, permukaan putih, tinta teal gelap, teal sebagai primary,
+- Kanvas terang bernuansa lavender, permukaan putih, tinta nila, teal sebagai primary,
   dan koral sebagai aksen tindakan.
 - Komposisi warna sekitar **80% netral, 10% primary, 5% aksen, 5% status**.
 - Border lebih utama daripada bayangan. Bayangan hanya untuk overlay.

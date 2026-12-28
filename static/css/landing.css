@@ -1,9 +1,10 @@
 :root {
-  --landing-ink: #142824;
-  --landing-ink-soft: #243b35;
-  --landing-paper: #f5f6f1;
+  --landing-ink: #1b1542;
+  --landing-ink-soft: #30275f;
+  --landing-paper: #f4f5ff;
   --landing-white: #fffefa;
-  --landing-muted: #71817a;
+  --landing-muted: #5e5a86;
+  --landing-violet: #6c3bff;
   --landing-green: #1b755d;
   --landing-green-light: #d8f0df;
   --landing-lime: #d9f273;
@@ -31,7 +32,7 @@ body:has(.hifa-landing) { background: var(--landing-paper); font-family: var(--l
 .landing-brand__word { font: 800 19px/1 var(--landing-display); letter-spacing: 0; }
 .landing-brand__word span { margin-left: 5px; color: var(--landing-green); font: 700 10px/1 var(--landing-font); letter-spacing: 0; vertical-align: 2px; }
 .landing-nav { display: flex; height: 100%; align-items: center; gap: 32px; }
-.landing-nav > a, .landing-login { color: #54645d; font-size: 13px; font-weight: 600; transition: color .2s ease; }
+.landing-nav > a, .landing-login { color: var(--landing-muted); font-size: 13px; font-weight: 600; transition: color .2s ease; }
 .landing-nav > a:hover, .landing-login:hover { color: var(--landing-green); }
 .landing-nav__actions { display: flex; align-items: center; gap: 23px; margin-left: 10px; }
 .landing-button { display: inline-flex; min-height: 49px; align-items: center; justify-content: center; gap: 18px; padding: 0 21px; border: 1px solid var(--landing-green); border-radius: 5px; background: var(--landing-green); color: white; font-size: 13px; font-weight: 700; transition: transform .2s ease, background .2s ease, box-shadow .2s ease; }
@@ -48,8 +49,8 @@ body:has(.hifa-landing) { background: var(--landing-paper); font-family: var(--l
 .landing-eyebrow { display: flex; align-items: center; gap: 9px; text-transform: uppercase; }
 .landing-eyebrow__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--landing-coral); box-shadow: 0 0 0 4px rgba(241, 123, 91, .15); }
 .landing-hero h1 { margin: 22px 0 0; color: var(--landing-ink); font: 800 clamp(42px, 5.2vw, 67px)/1.1 var(--landing-display); letter-spacing: 0; }
-.landing-hero h1 span { color: var(--landing-green); }
-.landing-hero__lead { max-width: 465px; margin: 20px 0 0; color: #65756e; font-size: 15px; line-height: 1.8; }
+.landing-hero h1 span { color: var(--landing-violet); }
+.landing-hero__lead { max-width: 465px; margin: 20px 0 0; color: var(--landing-muted); font-size: 15px; line-height: 1.8; }
 .landing-hero__actions { display: flex; align-items: center; gap: 25px; margin-top: 29px; }
 .landing-text-link { display: inline-flex; align-items: center; gap: 10px; color: var(--landing-ink); font-size: 12px; font-weight: 700; }
 .landing-text-link span { color: var(--landing-green); font-size: 17px; transition: transform .2s ease; }
@@ -59,8 +60,8 @@ body:has(.hifa-landing) { background: var(--landing-paper); font-family: var(--l
 .landing-proof__avatars span { display: grid; width: 29px; height: 29px; margin-left: -3px; place-items: center; border: 2px solid var(--landing-paper); border-radius: 50%; background: var(--landing-green); color: white; font-size: 9px; font-weight: 700; }
 .landing-proof__avatars span:nth-child(2) { background: var(--landing-coral); }
 .landing-proof__avatars span:nth-child(3) { background: var(--landing-lime); color: var(--landing-ink); }
-.landing-proof p { margin: 0; color: #7a8780; font-size: 10px; line-height: 1.55; }
-.landing-proof strong { color: #40534a; font-size: 11px; }
+.landing-proof p { margin: 0; color: var(--landing-muted); font-size: 10px; line-height: 1.55; }
+.landing-proof strong { color: var(--landing-ink-soft); font-size: 11px; }
 
 .landing-visual { position: relative; min-width: 0; min-height: 488px; perspective: 1000px; }
 .landing-visual__glow { position: absolute; top: 34px; right: 5%; width: 82%; height: 79%; border-radius: 50%; background: radial-gradient(ellipse, rgba(115, 175, 132, .24), rgba(210, 228, 158, .11) 46%, transparent 72%); filter: blur(15px); }
@@ -134,8 +135,8 @@ body:has(.hifa-landing) { background: var(--landing-paper); font-family: var(--l
 .landing-modules { background: var(--landing-white); }
 .landing-section-heading { display: flex; align-items: end; justify-content: space-between; gap: 50px; margin-bottom: 43px; }
 .landing-section-heading h2, .landing-flow h2, .landing-cta-band h2 { margin: 13px 0 0; color: var(--landing-ink); font: 800 clamp(31px, 4vw, 46px)/1.17 var(--landing-display); letter-spacing: 0; }
-.landing-section-heading h2 span, .landing-flow h2 span { color: var(--landing-green); }
-.landing-section-heading > p { max-width: 390px; margin: 0 0 4px; color: #75827b; font-size: 13px; line-height: 1.8; }
+.landing-section-heading h2 span, .landing-flow h2 span { color: var(--landing-violet); }
+.landing-section-heading > p { max-width: 390px; margin: 0 0 4px; color: var(--landing-muted); font-size: 13px; line-height: 1.8; }
 .landing-module-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; }
 .landing-module { position: relative; min-height: 305px; overflow: hidden; padding: 22px 20px; border: 1px solid var(--landing-line); border-radius: 5px; background: #fff; transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
 .landing-module:hover { transform: translateY(-5px); border-color: #a8c3ad; box-shadow: 0 14px 34px rgba(27, 62, 45, .09); }
@@ -170,7 +171,7 @@ body:has(.hifa-landing) { background: var(--landing-paper); font-family: var(--l
 .landing-flow { background: #eef2eb; }
 .landing-flow__grid { display: grid; grid-template-columns: .9fr 1.1fr; align-items: center; gap: 80px; }
 .landing-flow__copy h2 { font-size: clamp(30px, 3.5vw, 42px); }
-.landing-flow__copy > p:not(.landing-kicker) { max-width: 410px; margin: 19px 0 24px; color: #708077; font-size: 13px; line-height: 1.8; }
+.landing-flow__copy > p:not(.landing-kicker) { max-width: 410px; margin: 19px 0 24px; color: var(--landing-muted); font-size: 13px; line-height: 1.8; }
 .landing-button--dark { border-color: var(--landing-ink); background: var(--landing-ink); }
 .landing-button--dark:hover { background: #274a3c; }
 .landing-flow-board { padding: 22px 23px 0; border: 1px solid #dce5da; border-radius: 7px; background: #fffefa; box-shadow: 0 25px 65px rgba(31, 59, 45, .1); }
