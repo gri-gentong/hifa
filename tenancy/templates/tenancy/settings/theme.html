@@ -2,13 +2,13 @@
 {% load static %}
 {% block title %}Tema Tampilan · Hifa{% endblock %}
 {% block content %}
-{% include 'tenancy/partials/page_header.html' with eyebrow='Pengaturan workspace · kustomisasi lanjutan' title='Tema Tampilan' description='Kustomisasi lanjutan untuk palet, skema, dan preferensi tampilan workspace. Hifa Ledger tetap menjadi fondasi tipografi, kepadatan, dan pola kerja; perubahan tersimpan di browser ini.' %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Pengaturan workspace · kustomisasi lanjutan' title='Tema Tampilan' description='Kustomisasi palet, skema, dan preferensi tampilan workspace. Hifa Command menjadi tema ERP default; perubahan tersimpan di browser ini.' %}
 
 {% include 'tenancy/partials/module_tabs.html' with module='settings' %}
 
 <div class="page-actions">
   <div class="page-actions__group page-actions__group--end">
-    <button type="button" class="btn-secondary" data-studio-reset>Reset ke default Hifa</button>
+    <button type="button" class="btn-secondary" data-studio-reset>Reset ke Hifa Command</button>
   </div>
 </div>
 
@@ -68,7 +68,7 @@
       <div class="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 class="text-base font-bold">Pratinjau langsung</h2>
-          <p class="mt-0.5 text-xs text-fg-muted" data-studio-meta>Hifa Ledger · Terang</p>
+          <p class="mt-0.5 text-xs text-fg-muted" data-studio-meta>Hifa Command · Terang</p>
         </div>
         <span class="rounded-full px-2.5 py-1 text-xs font-semibold" data-studio-aa>Memeriksa kontras…</span>
       </div>

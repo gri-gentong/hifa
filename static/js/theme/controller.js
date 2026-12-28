@@ -20,13 +20,27 @@ import {
   serializeState,
 } from './engine.js';
 
-export const BOOT_CSS_KEY = 'hifa-theme:css:v1';
+export const BOOT_CSS_KEY = 'hifa-theme:css:v3';
 const LEGACY_SCHEME_KEY = 'hifa-theme';
 
 let currentState = defaultState();
 let currentTheme = computeTheme(currentState);
 let messageMedia = null;
 const listeners = new Set();
+
+export function serializeBootCache(theme) {
+  return JSON.stringify({ scheme: theme.resolvedScheme, css: theme.cssText });
+}
+
+export function readBootCache(raw, scheme) {
+  try {
+    const cache = JSON.parse(raw);
+    if (cache?.scheme === scheme && typeof cache.css === 'string') return cache.css;
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 function prefersDark() {
   if (typeof window.matchMedia !== 'function') return false;
@@ -49,10 +63,18 @@ function readStoredState() {
   return defaultState();
 }
 
+function persistBootCache(theme) {
+  try {
+    window.localStorage.setItem(BOOT_CSS_KEY, serializeBootCache(theme));
+  } catch {
+    /* Mode privat dengan storage penuh tetap berjalan tanpa persistensi. */
+  }
+}
+
 function persist(state, theme) {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    if (theme) window.localStorage.setItem(BOOT_CSS_KEY, theme.cssText);
+    if (theme) persistBootCache(theme);
   } catch {
     /* Mode privat dengan storage penuh tetap berjalan tanpa persistensi. */
   }
@@ -151,7 +173,7 @@ export function resetModifiers() {
   return applyTheme({ ...currentState, modifiers: {} });
 }
 
-/** Kembalikan seluruh tema ke default Hifa Ledger. */
+/** Kembalikan seluruh tema ke default Hifa Command. */
 export function resetTheme() {
   return applyTheme(defaultState());
 }
@@ -183,6 +205,7 @@ function init() {
   if (typeof document === 'undefined') return;
   const stored = readStoredState();
   applyTheme(stored, { persist: false, silent: true });
+  persistBootCache(currentTheme);
   setupSystemWatcher();
 
   window.addEventListener('storage', (event) => {

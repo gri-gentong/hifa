@@ -6,12 +6,13 @@ serta cara menambah palet/gaya baru.
 
 Cakupan saat ini: **shell workspace terautentikasi**. Halaman publik, autentikasi
 (login/registrasi/reset), dan cetak/PDF selalu memakai tema default **Hifa
-Ledger** (palet `forest` + gaya `soft-organic`) agar tampilan konsisten dan
+Command** (palet `forest` + gaya `soft-organic`) agar tampilan konsisten dan
 tidak bergantung pada preferensi browser.
 
-Hifa Ledger adalah identitas visual utama Hifa (tipografi Plus Jakarta Sans,
-kepadatan, radius/border tipis, SignalStrip, Jejak Batch, dan Ledger
-Workbench). Theme Studio berperan sebagai kustomisasi lanjutan untuk palet dan
+Hifa Ledger adalah sistem desain utama Hifa (tipografi Plus Jakarta Sans,
+kepadatan, SignalStrip, Jejak Batch, dan Ledger Workbench). Palet default Hifa
+Command memakai teal kontras tinggi, aksen koral, dan kanvas netral; Theme
+Studio berperan sebagai kustomisasi lanjutan untuk palet dan
 skema warna; pola kerja, tipografi, dan semantik status tidak berubah.
 
 ## Arsitektur tiga lapis
@@ -70,7 +71,7 @@ Lapisan token:
 
 | ID | Nama | Nuansa |
 | --- | --- | --- |
-| `forest` | Hifa Ledger (default) | Kanvas hangat-netral, hijau hutan, amber panen. |
+| `forest` | Hifa Command (default) | Teal kontras tinggi, koral aksi, kanvas netral terang. |
 | `muted-earth` | Muted Earth | Tanah, kayu, kertas alami. |
 | `aurora-mesh` | Aurora Mesh | Ungu-biru elektrik dengan gradien kutub. |
 | `coastal-mist` | Coastal Mist | Teal pesisir yang sejuk. |
@@ -85,7 +86,7 @@ turunan token untuk kedua skema.
 
 | ID | Nama | Modifier awal | Catatan |
 | --- | --- | --- | --- |
-| `soft-organic` | Hifa Ledger (default) | Radius 0.8, shadow 0.25, latar `plain` | Default Hifa Ledger: border tipis, bayangan minimal. |
+| `soft-organic` | ERP Clear (default) | Radius 0.7, shadow 0.4, latar `soft` | Permukaan ringkas dengan pemisah yang tegas. |
 | `liquid-glass` | Liquid Glass | Radius 1.55, opacity 0.68, blur 18px, latar `mesh` | Permukaan kaca transparan + backdrop blur. |
 | `aurora-dark` | Aurora Dark | Latar `aurora`, blur 12px, disarankan skema gelap | Memilih skema gelap otomatis saat dipilih. |
 | `bento-clean` | Bento Clean | Radius 0.9, shadow 0.25, latar `plain` | Kartu rapi, bayangan minimal. |
@@ -134,9 +135,10 @@ selalu lolos AA.
 - State aktif disimpan di `localStorage` dengan kunci `hifa-theme:v1` berisi
   JSON `{version, palette, style, scheme, modifiers}`. `modifiers` hanya menyimpan
   override eksplisit pengguna, sehingga pembaruan preset tetap terbaca.
-- `localStorage` kunci `hifa-theme:css:v1` menyimpan deklarasi CSS hasil hitung
-  terakhir. Skrip `theme_boot.html` di `<head>` menyuntikkan cache tersebut
-  (`:root:root{...}`) sebelum halaman dilukis sehingga tidak ada kilatan tema.
+- `localStorage` kunci `hifa-theme:css:v3` menyimpan skema bersama deklarasi CSS
+  hasil hitung terakhir. Skrip `theme_boot.html` hanya menyuntikkan cache bila
+  skemanya cocok dengan pilihan aktif, mencegah token gelap muncul sesaat pada
+  halaman terang saat navigasi.
   Controller lalu mengganti cache dengan inline style pada `<html>`.
 - Skema `system` mengikuti `prefers-color-scheme` dan bereaksi saat preferensi
   berubah.

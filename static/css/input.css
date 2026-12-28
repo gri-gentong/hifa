@@ -37,17 +37,17 @@
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
-  --color-brand-50: #f3f8f2;
-  --color-brand-100: #e5f0e3;
-  --color-brand-200: #cbdccf;
-  --color-brand-300: #a3c4a8;
-  --color-brand-400: #7ab081;
-  --color-brand-500: #63866a;
-  --color-brand-600: #4f7356;
-  --color-brand-700: #3c5b43;
-  --color-brand-800: #2e4a35;
-  --color-brand-900: #203a28;
-  --color-brand-950: #142318;
+  --color-brand-50: #f0faf9;
+  --color-brand-100: #d8f1ef;
+  --color-brand-200: #b5e3df;
+  --color-brand-300: #83d0c9;
+  --color-brand-400: #4bb6b0;
+  --color-brand-500: #168b91;
+  --color-brand-600: #075d68;
+  --color-brand-700: #064c56;
+  --color-brand-800: #073f47;
+  --color-brand-900: #08343a;
+  --color-brand-950: #06252a;
 
   --animate-metric-enter: metric-enter 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 

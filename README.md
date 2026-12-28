@@ -64,6 +64,21 @@ Saat `DJANGO_DEBUG=1`:
 
 - `DJANGO_EMAIL_BACKEND` default ke backend konsol, sehingga email (verifikasi,
   reset kata sandi) dicetak ke terminal, bukan dikirim keluar.
+- Untuk memeriksa email tanpa menyalinnya dari terminal, ubah `DJANGO_EMAIL_BACKEND`
+  di `.env` menjadi `django.core.mail.backends.filebased.EmailBackend`. Email akan
+  disimpan sebagai berkas `.log` di `logs/emails` (atau lokasi
+  `DJANGO_EMAIL_FILE_PATH` yang dipilih). Email reset dikirim dengan encoding
+  `7bit` agar URL tetap utuh dan bisa langsung disalin. Email lain dapat memakai
+  quoted-printable; pada berkas MIME mentah, `=` di ujung baris menandakan baris
+  berlanjut dan bukan bagian dari isi email. Tampilkan isi email yang sudah
+  didekode sebelum menyalin tautan dari email tersebut:
+
+  ```bash
+  .venv/bin/python -c 'from email import policy; from email.parser import BytesParser; from pathlib import Path; p=max(Path("logs/emails").glob("*.log"), key=lambda p:p.stat().st_mtime); m=BytesParser(policy=policy.default).parsebytes(p.read_bytes()); print(m.get_body(preferencelist=("plain",)).get_content())'
+  ```
+
+  Salin URL penuh dari hasil dekode, dari `http://` sampai garis miring terakhir.
+  Backend ini tidak mengirim email ke luar.
 - `REGISTRATION_EMAIL_VERIFICATION_REQUIRED=0` secara default, jadi pendaftaran
   tidak tertahan menunggu verifikasi.
 - `ALLOW_FAKE_EMAILS=1` mengizinkan alamat seperti `budi@hifa` atau

@@ -6,14 +6,15 @@ Guest/auth tetap memakai tema default Hifa dari tokens.css.{% endcomment %}
       var root = document.documentElement;
       var raw = localStorage.getItem('hifa-theme:v1');
       var state = raw ? JSON.parse(raw) : null;
-      var scheme = state && state.scheme ? state.scheme : 'light';
+      var scheme = state && ['light', 'dark', 'system'].includes(state.scheme) ? state.scheme : 'light';
       if (!raw && localStorage.getItem('hifa-theme') === 'dark') scheme = 'dark';
       if (scheme === 'system') {
         scheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       }
       if (scheme === 'dark') root.classList.add('dark');
       if (localStorage.getItem('hifa-sidebar') === 'mini') root.classList.add('sidebar-mini');
-      var css = localStorage.getItem('hifa-theme:css:v1');
+      var cache = JSON.parse(localStorage.getItem('hifa-theme:css:v3') || 'null');
+      var css = cache && cache.scheme === scheme && typeof cache.css === 'string' ? cache.css : null;
       if (css) {
         var style = document.createElement('style');
         style.id = 'hifa-theme-boot';

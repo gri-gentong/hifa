@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readBootCache, serializeBootCache } from './controller.js';
 
 import {
   DEFAULT_MODIFIERS,
@@ -66,10 +67,11 @@ test('ensureContrast menyesuaikan lightness seperlunya', () => {
   assert.equal(already.adjusted, false);
 });
 
-test('computeTheme default Hifa Ledger lolos WCAG AA', () => {
+test('computeTheme default Hifa Command lolos WCAG AA', () => {
   const theme = computeTheme(defaultState());
   assert.equal(theme.state.palette, 'forest');
   assert.equal(theme.state.style, 'soft-organic');
+  assert.equal(theme.meta.paletteName, 'Hifa Command');
   assert.equal(theme.resolvedScheme, 'light');
   assert.equal(theme.meta.aa, true);
   for (const [label, entry] of Object.entries(theme.meta.contrast)) {
@@ -81,9 +83,21 @@ test('computeTheme default Hifa Ledger lolos WCAG AA', () => {
   ]) {
     assert.ok(theme.cssVars[token], token);
   }
-  assert.equal(theme.cssVars['--hifa-radius-scale'], '0.8');
-  assert.equal(theme.cssVars['--hifa-shadow-intensity'], '0.25');
+  assert.equal(theme.cssVars['--hifa-radius-scale'], '0.7');
+  assert.equal(theme.cssVars['--hifa-shadow-intensity'], '0.4');
+  assert.equal(theme.modifiers.background, 'soft');
   assert.match(theme.cssText, /--primary: oklch\(/);
+});
+
+test('cache anti-FOUC hanya dipakai untuk skema yang cocok', () => {
+  const lightTheme = computeTheme({ ...defaultState(), scheme: 'light' });
+  const darkTheme = computeTheme({ ...defaultState(), scheme: 'dark' });
+  const cache = serializeBootCache(darkTheme);
+
+  assert.equal(readBootCache(cache, 'dark'), darkTheme.cssText);
+  assert.equal(readBootCache(cache, 'light'), null);
+  assert.equal(readBootCache('{invalid json', 'light'), null);
+  assert.equal(readBootCache(serializeBootCache(lightTheme), 'light'), lightTheme.cssText);
 });
 
 test('semua palet, skema, dan gaya memenuhi kontras AA', () => {

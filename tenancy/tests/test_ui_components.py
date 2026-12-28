@@ -169,7 +169,7 @@ def test_header_aksi_tab_dan_filter_pada_workspace_dan_platform(client, tenant, 
     theme_html = theme.content.decode()
     _assert_module_tabs(theme_html, ("Pengguna", "Riwayat Perubahan", "Tema Tampilan"))
     assert 'class="page-actions"' in theme_html
-    assert "Reset ke default Hifa" in theme_html
+    assert "Reset ke Hifa Command" in theme_html
 
     client.logout()
     client.force_login(staff_user)
@@ -210,7 +210,7 @@ def test_fondasi_hifa_ledger_tersedia_dan_tidak_ada_teks_di_bawah_12px():
         assert marker in css, marker
 
     presets = (root / "static/js/theme/presets.js").read_text(encoding="utf-8")
-    assert "Hifa Ledger" in presets
+    assert "Hifa Command" in presets
 
     small_text = re.compile(r"text-\[(?:9|10|11)px\]")
     offenders = []

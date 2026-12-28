@@ -1,85 +1,150 @@
 {% extends 'base.html' %}
-{% load number_format %}
-{% block title %}Hifa · Manajemen budidaya jamur{% endblock %}
+{% load static number_format %}
+{% block title %}Hifa — ERP operasional budidaya jamur{% endblock %}
+{% block extra_head %}
+  <link rel="stylesheet" href="{% static 'css/landing.css' %}?v={{ STATIC_VERSION }}">
+{% endblock %}
 {% block guest_content %}
-<main class="guest-auth-page relative min-h-screen pb-20 pt-28 sm:pt-32">
-  {% include 'tenancy/partials/public_auth_nav.html' %}
-  <section class="mx-auto w-full max-w-6xl px-5 lg:px-8">
-    <div class="grid items-start gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12">
-      <div>
-        <p class="text-xs font-extrabold uppercase tracking-[.22em] text-primary">Manajemen budidaya jamur</p>
-        <h1 class="mt-4 text-[2.1rem] font-extrabold leading-[1.1] tracking-tight text-fg sm:text-5xl">Kelola produksi, penjualan, dan keuangan usaha jamur dalam satu ruang kerja.</h1>
-        <p class="mt-5 max-w-2xl text-sm leading-7 text-fg-muted sm:text-base">Hifa menyatukan persediaan bahan, produksi baglog, panen, penjualan jamur segar, laporan, hingga hak akses anggota tenant. Registrasi mandiri, lalu tinjauan singkat sebelum workspace aktif.</p>
-        <div class="mt-7 flex flex-wrap items-center gap-3">
-          <a class="btn-primary px-5 py-3" href="{% url 'register-tenant' %}">Daftarkan usaha <span>{% include 'tenancy/partials/icon.html' with name='chevron-right' size='h-4 w-4' %}</span></a>
-          <a class="btn-secondary px-5 py-3" href="{% url 'login' %}">Masuk ke workspace</a>
+<main class="hifa-landing" id="top">
+  <header class="landing-header" data-landing-header>
+    <div class="landing-shell landing-header__inner">
+      <a class="landing-brand" href="#top" aria-label="Hifa, beranda">
+        <span class="landing-brand__mark">{% include 'tenancy/partials/brand_mark.html' with size='h-6 w-6' %}</span>
+        <span class="landing-brand__word">Hifa<span>ERP</span></span>
+      </a>
+      <button class="landing-menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="landing-nav" aria-label="Buka menu">
+        <span></span><span></span>
+      </button>
+      <nav class="landing-nav" id="landing-nav" data-landing-nav aria-label="Navigasi utama">
+        <a href="#platform">Platform</a>
+        <a href="#modul">Modul</a>
+        <a href="#alur">Cara kerja</a>
+        <a href="#paket">Paket</a>
+        <div class="landing-nav__actions">
+          <a class="landing-login" href="{% url 'login' %}">Masuk</a>
+          <a class="landing-button landing-button--nav" href="{% url 'register-tenant' %}">Mulai sekarang <span aria-hidden="true">↗</span></a>
         </div>
-        <dl class="mt-9 grid max-w-2xl gap-3 sm:grid-cols-3">
-          <div class="rounded-2xl border border-line bg-surface-raised/70 p-4"><dt class="text-xs font-bold uppercase tracking-wider text-fg-subtle">Identitas</dt><dd class="mt-1 text-sm font-semibold">Login email &amp; verifikasi</dd></div>
-          <div class="rounded-2xl border border-line bg-surface-raised/70 p-4"><dt class="text-xs font-bold uppercase tracking-wider text-fg-subtle">Tenant</dt><dd class="mt-1 text-sm font-semibold">Terpisah per usaha</dd></div>
-          <div class="rounded-2xl border border-line bg-surface-raised/70 p-4"><dt class="text-xs font-bold uppercase tracking-wider text-fg-subtle">Hak akses</dt><dd class="mt-1 text-sm font-semibold">Paket &amp; add-on fleksibel</dd></div>
-        </dl>
-      </div>
-      <aside class="guest-auth-card rounded-[1.75rem] p-6 lg:mt-0.5">
-        <p class="text-xs font-extrabold uppercase tracking-[.22em] text-primary">Alur registrasi</p>
-        <h2 class="mt-2 text-lg font-bold">Mulai dalam tiga langkah</h2>
-        <ol class="mt-4 space-y-3 text-sm">
-          <li class="flex gap-3"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-bold text-primary">1</span><span><strong class="block">Daftarkan usaha</strong><span class="text-fg-muted">Isi identitas usaha dan email pemilik.</span></span></li>
-          <li class="flex gap-3"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-bold text-primary">2</span><span><strong class="block">Verifikasi email</strong><span class="text-fg-muted">Buka tautan verifikasi yang dikirim ke email Anda.</span></span></li>
-          <li class="flex gap-3"><span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-bold text-primary">3</span><span><strong class="block">Tinjauan admin</strong><span class="text-fg-muted">Workspace aktif setelah paket dan status disetujui.</span></span></li>
-        </ol>
-      </aside>
+      </nav>
     </div>
+  </header>
 
-    <section class="mt-16 sm:mt-20">
-      <div class="mb-6">
-        <p class="text-xs font-extrabold uppercase tracking-[.22em] text-primary">Katalog fitur</p>
-        <h2 class="mt-2 text-2xl font-extrabold tracking-tight text-fg">Modul yang dapat diaktifkan</h2>
+  <section class="landing-hero" id="platform">
+    <div class="landing-shell landing-hero__grid">
+      <div class="landing-hero__copy" data-reveal>
+        <p class="landing-eyebrow"><span class="landing-eyebrow__dot"></span> Sistem operasi bisnis budidaya</p>
+        <h1>Budidaya tumbuh.<br><span>Bisnis ikut terukur.</span></h1>
+        <p class="landing-hero__lead">Satu ruang kerja untuk mengendalikan bahan, produksi, panen, penjualan, dan keuangan. Dibangun khusus untuk ritme usaha jamur.</p>
+        <div class="landing-hero__actions">
+          <a class="landing-button" href="{% url 'register-tenant' %}">Mulai kelola usaha <span aria-hidden="true">↗</span></a>
+          <a class="landing-text-link" href="#modul">Jelajahi platform <span aria-hidden="true">↓</span></a>
+        </div>
+        <div class="landing-proof">
+          <div class="landing-proof__avatars" aria-hidden="true"><span>H</span><span>J</span><span>+</span></div>
+          <p><strong>Dibuat untuk operasional nyata</strong><br>Alur kerja dari kumbung sampai laporan.</p>
+        </div>
       </div>
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {% for feature in features %}
-          <article class="rounded-2xl border border-line bg-surface-raised p-5">
-            <div class="flex items-start justify-between gap-3">
-              <h3 class="font-bold">{{ feature.name }}</h3>
-              {% if feature.is_core %}<span class="rounded-full bg-success-soft px-2 py-1 text-xs font-semibold text-success">Inti</span>{% elif feature.is_addon %}<span class="rounded-full bg-warning-soft px-2 py-1 text-xs font-semibold text-warning">Add-on</span>{% endif %}
-            </div>
-            <p class="mt-2 text-sm leading-6 text-fg-muted">{{ feature.description|default:'Modul Hifa untuk operasional budidaya jamur.' }}</p>
-            {% if feature.children.all %}
-              <div class="mt-3 flex flex-wrap gap-1">
-                {% for child in feature.children.all %}{% if child.is_active %}<span class="rounded-full bg-surface-muted px-2 py-1 text-xs text-fg-muted">{{ child.name }}</span>{% endif %}{% endfor %}
+
+      <div class="landing-visual" data-parallax-scene aria-label="Pratinjau dashboard Hifa">
+        <div class="landing-visual__glow" data-parallax="0.08"></div>
+        <div class="landing-float landing-float--harvest" data-parallax="0.16">
+          <span class="landing-float__icon">{% include 'tenancy/partials/icon.html' with name='mushroom' size='h-4 w-4' %}</span>
+          <span><small>Panen hari ini</small><strong>128,4 <em>kg</em></strong></span>
+          <span class="landing-float__trend">+12%</span>
+        </div>
+        <div class="landing-dashboard" data-parallax="-0.04">
+          <div class="landing-dashboard__top">
+            <div class="landing-dashboard__identity"><span class="landing-mini-mark">{% include 'tenancy/partials/brand_mark.html' with size='h-4 w-4' %}</span><span>Dashboard<span class="landing-dashboard__muted"> / Ikhtisar</span></span></div>
+            <span class="landing-dashboard__date">Hari ini <span aria-hidden="true">⌄</span></span>
+          </div>
+          <div class="landing-dashboard__welcome"><div><small>SELAMAT PAGI, TIM</small><h2>Ringkasan usaha</h2></div><span class="landing-status"><i></i> Data diperbarui</span></div>
+          <div class="landing-metrics">
+            <article class="landing-metric"><span>Produksi aktif</span><strong>24.680 <small>baglog</small></strong><em>↗ 8,4% <small>vs bulan lalu</small></em></article>
+            <article class="landing-metric"><span>Panen bulan ini</span><strong>1.284 <small>kg</small></strong><em>↗ 12,6% <small>vs bulan lalu</small></em></article>
+            <article class="landing-metric"><span>Penjualan</span><strong>Rp 48,2<small> jt</small></strong><em>↗ 6,2% <small>vs bulan lalu</small></em></article>
+          </div>
+          <div class="landing-chart-panel">
+            <div class="landing-chart-panel__head"><div><strong>Panen &amp; penjualan</strong><span>Performa operasional</span></div>
+              <div class="landing-chart-tabs" role="group" aria-label="Rentang grafik">
+                <button type="button" data-chart-range="7" aria-pressed="false">7H</button><button type="button" data-chart-range="30" aria-pressed="true">30H</button><button type="button" data-chart-range="90" aria-pressed="false">90H</button>
               </div>
-            {% endif %}
-          </article>
-        {% empty %}
-          <p class="rounded-2xl border border-line bg-surface-raised p-5 text-sm text-fg-muted">Katalog fitur belum diisi. Jalankan <code class="font-mono text-xs">manage.py seed_catalog</code>.</p>
-        {% endfor %}
-      </div>
-    </section>
-
-    <section class="mt-16 sm:mt-20">
-      <div class="mb-6">
-        <p class="text-xs font-extrabold uppercase tracking-[.22em] text-primary">Paket langganan</p>
-        <h2 class="mt-2 text-2xl font-extrabold tracking-tight text-fg">Pilih paket sesuai skala usaha</h2>
-      </div>
-      <div class="grid gap-4 lg:grid-cols-3">
-        {% for plan in plans %}
-          <article class="flex flex-col rounded-2xl border border-line bg-surface-raised p-6">
-            <h3 class="text-lg font-bold">{{ plan.name }}</h3>
-            <p class="mt-1 text-sm leading-6 text-fg-muted">{{ plan.description|default:'Paket langganan Hifa.' }}</p>
-            <div class="mt-5">
-              <span class="text-2xl font-extrabold tracking-tight">{{ plan.monthly_price|rupiah }}</span><span class="text-xs text-fg-subtle"> / bulan</span>
             </div>
-            <p class="mt-1 text-xs text-fg-subtle">Tahunan {{ plan.yearly_price|rupiah }} · {% if plan.max_users %}{{ plan.max_users|angka_ringkas }} pengguna{% else %}tanpa batas pengguna{% endif %}</p>
-            <ul class="mb-6 mt-4 flex-1 space-y-1.5 text-sm text-fg-muted">
-              {% for feature in plan.features.all|slice:':8' %}<li class="flex items-start gap-2"><span class="mt-0.5 text-primary">{% include 'tenancy/partials/icon.html' with name='check' size='h-4 w-4' %}</span><span>{{ feature.name }}</span></li>{% endfor %}
-            </ul>
-            <a class="btn-primary mt-auto w-full" href="{% url 'register-tenant' %}">Mulai dengan {{ plan.name }}</a>
+            <div class="landing-chart-legend"><span><i class="landing-legend--harvest"></i>Panen</span><span><i class="landing-legend--sales"></i>Penjualan</span></div>
+            <div class="landing-chart-wrap">
+              <div class="landing-chart-y"><span>1.500</span><span>1.000</span><span>500</span><span>0</span></div>
+              <svg class="landing-chart" viewBox="0 0 540 155" role="img" aria-label="Grafik panen dan penjualan meningkat selama 30 hari">
+                <defs><linearGradient id="harvest-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#46a88c" stop-opacity=".25"/><stop offset="1" stop-color="#46a88c" stop-opacity="0"/></linearGradient></defs>
+                <path class="landing-chart__grid" d="M0 10H540M0 52H540M0 94H540M0 136H540"/>
+                <path class="landing-chart__area" data-chart-area d="M0 117 C24 108 28 88 55 97 S91 113 110 89 S145 74 166 81 S202 101 220 72 S256 62 276 76 S309 88 331 58 S365 70 386 53 S420 34 441 50 S477 66 497 31 S525 25 540 16 V136H0Z"/>
+                <path class="landing-chart__line landing-chart__line--harvest" data-chart-line="harvest" d="M0 117 C24 108 28 88 55 97 S91 113 110 89 S145 74 166 81 S202 101 220 72 S256 62 276 76 S309 88 331 58 S365 70 386 53 S420 34 441 50 S477 66 497 31 S525 25 540 16"/>
+                <path class="landing-chart__line landing-chart__line--sales" data-chart-line="sales" d="M0 129 C23 122 33 118 55 121 S91 98 110 108 S145 94 166 100 S201 78 220 92 S256 80 276 88 S310 64 331 78 S365 54 386 66 S420 45 441 62 S476 41 497 50 S524 29 540 36"/>
+                <circle class="landing-chart__point" cx="497" cy="31" r="4"/>
+              </svg>
+            </div>
+            <div class="landing-chart-x"><span>01 Jun</span><span>08 Jun</span><span>15 Jun</span><span>22 Jun</span><span>30 Jun</span></div>
+          </div>
+          <div class="landing-dashboard__bottom"><span><i></i> Produksi berjalan normal</span><span>Semua modul sinkron <b>✓</b></span></div>
+        </div>
+        <div class="landing-float landing-float--stock" data-parallax="0.2"><span class="landing-stock-icon">{% include 'tenancy/partials/icon.html' with name='boxes' size='h-4 w-4' %}</span><span><small>Stok bahan baku</small><strong>Stabil <i></i></strong></span></div>
+        <div class="landing-visual__note" data-parallax="0.12"><span>01</span> Seluruh usaha, satu kendali</div>
+      </div>
+    </div>
+    <div class="landing-shell landing-trust" data-reveal><span>DIRANCANG UNTUK MENGHUBUNGKAN</span><div><b>BAHAN</b><i></i><b>PRODUKSI</b><i></i><b>PANEN</b><i></i><b>PENJUALAN</b><i></i><b>KEUANGAN</b></div></div>
+  </section>
+
+  <section class="landing-modules landing-section" id="modul">
+    <div class="landing-shell">
+      <div class="landing-section-heading" data-reveal><div><p class="landing-kicker">KENDALI MENYELURUH</p><h2>Semua proses bicara<br><span>dengan data yang sama.</span></h2></div><p>Kurangi kerja berulang dan keputusan berdasarkan perkiraan. Hifa menghubungkan aktivitas harian dengan angka yang bisa ditindaklanjuti.</p></div>
+      <div class="landing-module-grid">
+        <article class="landing-module landing-module--feature" data-reveal><span class="landing-module__number">01 / OPERASIONAL</span><span class="landing-module__icon">{% include 'tenancy/partials/icon.html' with name='layers' size='h-5 w-5' %}</span><h3>Produksi yang terlacak</h3><p>Kelola siklus baglog dan batch dari persiapan media, inokulasi, inkubasi, hingga siap panen.</p><a href="{% url 'register-tenant' %}" aria-label="Mulai dengan modul produksi">Lihat cara kerja <span>↗</span></a><div class="landing-cycle" aria-hidden="true"><span>Media</span><i></i><span>Inokulasi</span><i></i><span>Inkubasi</span><i></i><span>Panen</span></div></article>
+        <article class="landing-module" data-reveal><span class="landing-module__number">02 / PERSEDIAAN</span><span class="landing-module__icon landing-module__icon--lime">{% include 'tenancy/partials/icon.html' with name='boxes' size='h-5 w-5' %}</span><h3>Bahan selalu terpantau</h3><p>Hubungkan stok, pemakaian produksi, penerimaan, dan biaya bahan dalam satu catatan.</p><div class="landing-module__mini"><span>Dedak padi <b>820 kg</b></span><span>Serbuk kayu <b>2,4 ton</b></span><span class="landing-mini-bar"><i></i></span></div></article>
+        <article class="landing-module" data-reveal><span class="landing-module__number">03 / PENJUALAN</span><span class="landing-module__icon landing-module__icon--coral">{% include 'tenancy/partials/icon.html' with name='cart' size='h-5 w-5' %}</span><h3>Dari panen ke pelanggan</h3><p>Catat hasil panen, pesanan, pengiriman, dan penerimaan pembayaran tanpa kehilangan jejak.</p><div class="landing-module__mini landing-sales-mini"><span>Mitra aktif <b>18</b></span><span>Pesanan hari ini <b>12</b></span><span class="landing-sales-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div></article>
+        <article class="landing-module" data-reveal><span class="landing-module__number">04 / KEUANGAN</span><span class="landing-module__icon landing-module__icon--blue">{% include 'tenancy/partials/icon.html' with name='coins' size='h-5 w-5' %}</span><h3>Angka usaha lebih jelas</h3><p>Pahami biaya, pendapatan, dan performa tiap periode melalui laporan yang siap dibaca.</p><div class="landing-module__mini landing-ledger-mini"><span>Biaya produksi <b>Rp 12,8 jt</b></span><span>Margin kotor <b class="landing-positive">+24,8%</b></span></div></article>
+      </div>
+      {% if features %}<div class="landing-live-modules" data-reveal><span>MODUL TERSEDIA DI PLATFORM</span><div>{% for feature in features %}<span>{{ feature.name }}</span>{% endfor %}</div></div>{% endif %}
+    </div>
+  </section>
+
+  <section class="landing-flow landing-section" id="alur">
+    <div class="landing-shell landing-flow__grid">
+      <div class="landing-flow__copy" data-reveal><p class="landing-kicker">DIRANCANG UNTUK TIM LAPANGAN</p><h2>Lebih sedikit tebak-tebakan.<br><span>Lebih banyak keputusan tepat.</span></h2><p>Data yang dicatat sekali bisa dipakai bersama oleh pemilik, tim produksi, gudang, dan keuangan. Semua melihat alur yang sama, sesuai perannya.</p><a class="landing-button landing-button--dark" href="{% url 'register-tenant' %}">Bangun ruang kerja Anda <span>↗</span></a></div>
+      <div class="landing-flow-board" data-reveal>
+        <div class="landing-flow-board__top"><span>ALUR KERJA TERHUBUNG</span><span class="landing-flow-board__live"><i></i> LIVE SYSTEM</span></div>
+        <div class="landing-flow-step"><span class="landing-flow-step__icon">{% include 'tenancy/partials/icon.html' with name='boxes' size='h-5 w-5' %}</span><span><small>01 · GUDANG</small><strong>Bahan baku diterima</strong></span><b>10:42</b><i class="landing-flow-step__check">✓</i></div>
+        <div class="landing-flow-connector"><span></span><span></span><span></span></div>
+        <div class="landing-flow-step"><span class="landing-flow-step__icon landing-flow-step__icon--warm">{% include 'tenancy/partials/icon.html' with name='layers' size='h-5 w-5' %}</span><span><small>02 · PRODUKSI</small><strong>Batch BGL-2406 dibuat</strong></span><b>11:08</b><i class="landing-flow-step__check">✓</i></div>
+        <div class="landing-flow-connector"><span></span><span></span><span></span></div>
+        <div class="landing-flow-step"><span class="landing-flow-step__icon landing-flow-step__icon--green">{% include 'tenancy/partials/icon.html' with name='mushroom' size='h-5 w-5' %}</span><span><small>03 · PANEN</small><strong>Hasil panen tercatat</strong></span><b>14:26</b><i class="landing-flow-step__check">✓</i></div>
+        <div class="landing-flow-connector"><span></span><span></span><span></span></div>
+        <div class="landing-flow-step"><span class="landing-flow-step__icon landing-flow-step__icon--blue">{% include 'tenancy/partials/icon.html' with name='receipt' size='h-5 w-5' %}</span><span><small>04 · KEUANGAN</small><strong>Biaya terhitung otomatis</strong></span><b>14:27</b><i class="landing-flow-step__check">✓</i></div>
+        <div class="landing-flow-board__footer"><span>4 aktivitas saling terhubung</span><span>LIHAT JEJAK DATA <b>↗</b></span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="landing-pricing landing-section" id="paket">
+    <div class="landing-shell">
+      <div class="landing-section-heading" data-reveal><div><p class="landing-kicker">RUANG UNTUK BERTUMBUH</p><h2>Pilih paket, mulai<br><span>dari kebutuhan hari ini.</span></h2></div><p>Mulai dengan modul yang relevan. Struktur tenant dan hak akses menjaga data usaha tetap terpisah dan rapi.</p></div>
+      <div class="landing-plan-grid">
+        {% for plan in plans %}
+          <article class="landing-plan {% if forloop.counter == 2 %}landing-plan--featured{% endif %}" data-reveal>
+            {% if forloop.counter == 2 %}<span class="landing-plan__flag">PILIHAN POPULER</span>{% endif %}
+            <div class="landing-plan__head"><h3>{{ plan.name }}</h3><p>{{ plan.description|default:'Ruang kerja untuk menjalankan usaha lebih teratur.' }}</p></div>
+            <div class="landing-plan__price"><strong>{{ plan.monthly_price|rupiah }}</strong><span>/ bulan</span></div>
+            <p class="landing-plan__year">Tahunan {{ plan.yearly_price|rupiah }} · {% if plan.max_users %}hingga {{ plan.max_users|angka_ringkas }} pengguna{% else %}pengguna tanpa batas{% endif %}</p>
+            <a class="landing-plan__cta" href="{% url 'register-tenant' %}">Pilih {{ plan.name }} <span>↗</span></a>
+            <div class="landing-plan__divider"></div><p class="landing-plan__includes">TERMASUK DALAM PAKET</p>
+            <ul>{% for feature in plan.features.all|slice:':7' %}<li><span>✓</span>{{ feature.name }}</li>{% empty %}<li><span>✓</span>Workspace usaha terpisah</li><li><span>✓</span>Pengelolaan akses tim</li><li><span>✓</span>Laporan operasional</li>{% endfor %}</ul>
           </article>
         {% empty %}
-          <p class="rounded-2xl border border-line bg-surface-raised p-5 text-sm text-fg-muted">Paket langganan belum tersedia.</p>
+          <div class="landing-plan-empty"><p>Paket langganan sedang disiapkan.</p><a class="landing-button" href="{% url 'register-tenant' %}">Hubungi tim Hifa <span>↗</span></a></div>
         {% endfor %}
       </div>
-    </section>
+    </div>
   </section>
+
+  <section class="landing-cta-band"><div class="landing-shell landing-cta-band__inner" data-reveal><div><p class="landing-kicker">LANGKAH BERIKUTNYA DIMULAI DI SINI</p><h2>Rapikan operasional.<br><span>Siapkan bisnis untuk tumbuh.</span></h2></div><a class="landing-button landing-button--light" href="{% url 'register-tenant' %}">Daftarkan usaha <span>↗</span></a><span class="landing-cta-orbit landing-cta-orbit--one" aria-hidden="true"></span><span class="landing-cta-orbit landing-cta-orbit--two" aria-hidden="true"></span></div></section>
+
+  <footer class="landing-footer"><div class="landing-shell landing-footer__main"><a class="landing-brand landing-brand--footer" href="#top"><span class="landing-brand__mark">{% include 'tenancy/partials/brand_mark.html' with size='h-6 w-6' %}</span><span class="landing-brand__word">Hifa<span>ERP</span></span></a><p>Ruang kerja terhubung untuk usaha budidaya yang ingin bertumbuh dengan data.</p><nav aria-label="Navigasi footer"><a href="#platform">Platform</a><a href="#modul">Modul</a><a href="#paket">Paket</a><a href="{% url 'login' %}">Masuk</a></nav></div><div class="landing-shell landing-footer__bottom"><span>© {% now 'Y' %} Hifa. Dibuat untuk pertumbuhan usaha budidaya.</span><a href="#top">Kembali ke atas ↑</a></div></footer>
 </main>
 {% endblock %}
+{% block scripts %}<script defer src="{% static 'js/landing.js' %}?v={{ STATIC_VERSION }}"></script>{% endblock %}

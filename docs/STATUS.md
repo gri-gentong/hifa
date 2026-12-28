@@ -68,7 +68,7 @@ Yang ditambahkan pada Theme engine UI (lihat `docs/TEMA-UI.md`):
 - Theme Studio di `/settings/theme/`: pemilihan palet/gaya/skema/latar, slider
   modifier, pratinjau komponen, laporan kontras, reset, ekspor/impor JSON,
   toast global + `aria-live`.
-- Persistensi `localStorage` (`hifa-theme:v1` + cache CSS `hifa-theme:css:v1`),
+- Persistensi `localStorage` (`hifa-theme:v1` + cache CSS `hifa-theme:css:v3`),
   sinkron antar-tab, dukungan skema `system`, dan preferensi reduced motion/contrast.
 - Cakupan workspace terautentikasi; halaman publik/auth/PDF tetap tema default.
 - Tes unit Node untuk engine (`npm run test:theme`) + tes Django halaman Theme

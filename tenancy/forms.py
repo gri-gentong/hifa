@@ -5,6 +5,7 @@ from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.forms import PasswordChangeForm, SetPasswordForm
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.core.mail import EmailMessage
 from django.db import transaction
 from django.utils.text import slugify
 
@@ -263,7 +264,6 @@ class TenantPasswordResetForm(forms.Form):
         """Kirim tautan reset ke email apa pun yang lolos validasi Hifa."""
         from django.conf import settings
         from django.contrib.auth.tokens import default_token_generator
-        from django.core.mail import send_mail
         from django.template.loader import render_to_string
         from django.utils.encoding import force_bytes
         from django.utils.http import urlsafe_base64_encode
@@ -287,11 +287,26 @@ class TenantPasswordResetForm(forms.Form):
                 render_to_string(subject_template_name, context).strip().splitlines()
             )
             message = render_to_string(email_template_name, context)
-            send_mail(
+            reset_message = _ResetEmailMessage(
                 subject, message, from_email or settings.DEFAULT_FROM_EMAIL, [user.email]
             )
+            reset_message.send()
             sent += 1
         return sent
+
+
+class _ResetEmailMessage(EmailMessage):
+    def _add_bodies(self, message):
+        body = self.body or ""
+        if body.isascii():
+            message.set_content(
+                body,
+                subtype=self.content_subtype,
+                charset="us-ascii",
+                cte="7bit",
+            )
+            return
+        super()._add_bodies(message)
 
 
 class MemberCreateForm(forms.Form):

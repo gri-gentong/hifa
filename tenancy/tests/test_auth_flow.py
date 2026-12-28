@@ -170,6 +170,9 @@ def test_reset_kata_sandi_mengirim_tautan_dan_mencabut_token(client, tenant, use
     assert response.url == reverse("password-reset-done")
     assert len(mail.outbox) == 1
     assert AuthEvent.objects.filter(event="password-reset-requested", email="budi@hifa").exists()
+    serialized_email = mail.outbox[0].message().as_bytes()
+    assert b"Content-Transfer-Encoding: 7bit" in serialized_email
+    assert b"=\n" not in serialized_email
     body = mail.outbox[0].body
     match = re.search(r"/accounts/reset/([^/]+)/([^/]+)/", body)
     assert match
@@ -261,6 +264,9 @@ def test_halaman_auth_dan_landing_merender(client, features, plan):
     assert "Hifa" in html
     assert "Pro" in html
     assert "Dashboard" in html
+    assert 'data-menu-toggle' in html
+    assert 'data-chart-range="7"' in html
+    assert 'id="modul"' in html
 
 
 @override_settings(SESSION_IDLE_TIMEOUT_SECONDS=300)

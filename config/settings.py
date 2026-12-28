@@ -177,7 +177,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
-STATIC_VERSION = env("STATIC_VERSION", "0.1.29")
+STATIC_VERSION = f"{env('STATIC_VERSION', '0.1.30')}-command2"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Berkas unggahan pengguna tidak dilayani langsung oleh Django di produksi;
@@ -232,6 +232,10 @@ if EMAIL_BACKEND_NAME.endswith("smtp.EmailBackend"):
         "username": env("DJANGO_EMAIL_USER", ""),
         "password": env("DJANGO_EMAIL_PASSWORD", ""),
         "use_tls": env_bool("DJANGO_EMAIL_USE_TLS", True),
+    }
+elif EMAIL_BACKEND_NAME.endswith("filebased.EmailBackend"):
+    EMAIL_OPTIONS = {
+        "file_path": env("DJANGO_EMAIL_FILE_PATH", str(BASE_DIR / "logs" / "emails")),
     }
 MAILERS = {
     "default": {
