@@ -6,14 +6,18 @@ from django import forms
 from django.forms import BaseFormSet, formset_factory
 from django.utils import timezone
 
-from production.models import Variety
 from tenancy.form_fields import AngkaDecimalField, AngkaInput
 from tenancy.forms import style_fields
 from tenancy.validators import validate_email_address
 
 from .models import Customer, SalesPrice, SalesProduct
 from .products import require_supported_adapter
-from .services import invoice_balance, order_line_progress
+from .services import (
+    invoice_balance,
+    order_line_progress,
+    parse_sales_product_choice,
+    price_product_choices,
+)
 
 ZERO = Decimal("0")
 
@@ -89,20 +93,19 @@ class CustomerForm(forms.ModelForm):
 
 
 class SalePriceForm(forms.Form):
-    """Form harga jual baglog; view memanggil `save_baglog_price`."""
+    """Form harga jual produk; view memanggil `save_sale_price`."""
 
     field_spans = {
-        "variety": "half",
+        "product": "half",
         "customer": "half",
         "price_per_unit": "half",
         "effective_from": "half",
     }
 
-    variety = forms.ModelChoiceField(
-        label="Varietas",
-        queryset=Variety.objects.none(),
-        empty_label="Pilih varietas",
-        error_messages={"invalid_choice": "Varietas tidak tersedia untuk tenant ini."},
+    product = forms.ChoiceField(
+        label="Produk",
+        choices=[],
+        error_messages={"invalid_choice": "Produk tidak tersedia untuk tenant ini."},
     )
     customer = forms.ModelChoiceField(
         label="Pelanggan",
@@ -127,14 +130,22 @@ class SalePriceForm(forms.Form):
     def __init__(self, *args, tenant=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.tenant = tenant
+        choices = [("", "Pilih produk")]
         if tenant is not None:
-            self.fields["variety"].queryset = Variety.objects.filter(
-                tenant=tenant, is_active=True
-            ).order_by("name", "id")
+            choices.extend(price_product_choices(tenant))
             self.fields["customer"].queryset = Customer.objects.filter(
                 tenant=tenant, is_active=True
             ).order_by("name", "id")
+        self.fields["product"].choices = choices
         style_fields(self)
+
+    def clean_product(self):
+        value = (self.cleaned_data.get("product") or "").strip()
+        try:
+            parse_sales_product_choice(value)
+        except ValueError as error:
+            raise forms.ValidationError(str(error)) from None
+        return value
 
     def clean_price_per_unit(self):
         price = self.cleaned_data.get("price_per_unit")
@@ -144,31 +155,42 @@ class SalePriceForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
-        variety = cleaned.get("variety")
+        product_value = cleaned.get("product")
         customer = cleaned.get("customer")
         effective_from = cleaned.get("effective_from")
         if (
             self.tenant is not None
-            and variety is not None
+            and product_value
             and effective_from is not None
         ):
-            product = SalesProduct.objects.filter(
-                tenant=self.tenant,
-                product_type=SalesProduct.ProductType.BAGLOG,
-                variety=variety,
-            ).first()
-            if product is not None:
-                duplicate = SalesPrice.objects.filter(
+            try:
+                product_type, pk = parse_sales_product_choice(product_value)
+            except ValueError:
+                product_type = None
+                pk = None
+            lookup = {
+                SalesProduct.ProductType.BAGLOG: {"variety_id": pk},
+                SalesProduct.ProductType.BIBIT: {"bibit_product_id": pk},
+                SalesProduct.ProductType.MATERIAL: {"material_id": pk},
+            }.get(product_type)
+            if lookup is not None:
+                product = SalesProduct.objects.filter(
                     tenant=self.tenant,
-                    product=product,
-                    customer=customer,
-                    effective_from=effective_from,
-                )
-                if duplicate.exists():
-                    self.add_error(
-                        "effective_from",
-                        "Harga jual untuk cakupan dan tanggal tersebut sudah ada.",
+                    product_type=product_type,
+                    **lookup,
+                ).first()
+                if product is not None:
+                    duplicate = SalesPrice.objects.filter(
+                        tenant=self.tenant,
+                        product=product,
+                        customer=customer,
+                        effective_from=effective_from,
                     )
+                    if duplicate.exists():
+                        self.add_error(
+                            "effective_from",
+                            "Harga jual untuk cakupan dan tanggal tersebut sudah ada.",
+                        )
         return cleaned
 
 

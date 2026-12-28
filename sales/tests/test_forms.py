@@ -5,6 +5,8 @@ from uuid import uuid4
 import pytest
 from django.utils import timezone
 
+from inventory.models import Material
+from inventory.services import ensure_default_units
 from production.models import BibitProduct, Variety
 from reporting.tests.helpers import ChainFactory
 from sales.forms import (
@@ -32,6 +34,7 @@ from sales.services import (
     save_sale_price,
 )
 from tenancy.form_fields import AngkaInput
+from tenancy.models import PlanFeature
 
 pytestmark = pytest.mark.django_db
 
@@ -211,12 +214,23 @@ def test_customer_form_rejects_duplicate_name_in_tenant(tenant, other_tenant):
 # ===== SalePriceForm =====
 
 
+def _choice_values(field):
+    values = []
+    for value, label in field.choices:
+        if isinstance(label, (list, tuple)):
+            values.extend(option_value for option_value, _ in label)
+        elif value:
+            values.append(value)
+    return values
+
+
 def test_sale_price_form_parses_indonesian_decimal_and_exposes_cleaned_data(tenant):
     variety = _variety(tenant, name="Tiram Putih")
     customer = _customer(tenant, name="Toko A")
+    product_value = f"baglog:{variety.pk}"
     form = SalePriceForm(
         data={
-            "variety": variety.pk,
+            "product": product_value,
             "customer": customer.pk,
             "price_per_unit": "1.500.000,50",
             "effective_from": "2026-12-20",
@@ -226,7 +240,7 @@ def test_sale_price_form_parses_indonesian_decimal_and_exposes_cleaned_data(tena
 
     assert isinstance(form.fields["price_per_unit"].widget, AngkaInput)
     assert form.is_valid(), form.errors
-    assert form.cleaned_data["variety"] == variety
+    assert form.cleaned_data["product"] == product_value
     assert form.cleaned_data["customer"] == customer
     assert form.cleaned_data["price_per_unit"] == Decimal("1500000.50")
     assert form.cleaned_data["effective_from"] == date(2026, 12, 20)
@@ -234,33 +248,103 @@ def test_sale_price_form_parses_indonesian_decimal_and_exposes_cleaned_data(tena
     _assert_styled(form)
 
 
-def test_sale_price_form_limits_active_varieties_and_customers_to_tenant(
-    tenant, other_tenant
+def test_sale_price_form_limits_active_products_and_customers_to_tenant(
+    tenant, other_tenant, features, plan
 ):
     other_tenant, _ = other_tenant
     active_variety = _variety(tenant)
     inactive_variety = _variety(tenant, is_active=False)
     other_variety = _variety(other_tenant)
+    active_bibit = BibitProduct.objects.get(
+        tenant=tenant, variety=active_variety, filial=BibitProduct.Filial.F0
+    )
+    inactive_bibit = BibitProduct.objects.get(
+        tenant=tenant, variety=inactive_variety, filial=BibitProduct.Filial.F0
+    )
+    other_bibit = BibitProduct.objects.get(
+        tenant=other_tenant, variety=other_variety, filial=BibitProduct.Filial.F0
+    )
+    active_material = Material.objects.create(
+        tenant=tenant,
+        name="Bahan Aktif",
+        unit=ensure_default_units(tenant)["kg"],
+    )
+    inactive_material = Material.objects.create(
+        tenant=tenant,
+        name="Bahan Mati",
+        unit=ensure_default_units(tenant)["kg"],
+        is_active=False,
+    )
+    other_material = Material.objects.create(
+        tenant=other_tenant,
+        name="Bahan Lain",
+        unit=ensure_default_units(other_tenant)["kg"],
+    )
     active_customer = _customer(tenant)
     inactive_customer = _customer(tenant, is_active=False)
     other_customer = _customer(other_tenant)
 
     form = SalePriceForm(tenant=tenant)
-
-    assert list(form.fields["variety"].queryset) == [active_variety]
+    values = _choice_values(form.fields["product"])
+    assert f"baglog:{active_variety.pk}" in values
+    assert f"baglog:{inactive_variety.pk}" not in values
+    assert f"baglog:{other_variety.pk}" not in values
+    assert f"bibit:{active_bibit.pk}" in values
+    assert f"bibit:{inactive_bibit.pk}" not in values
+    assert f"bibit:{other_bibit.pk}" not in values
+    assert f"material:{active_material.pk}" in values
+    assert f"material:{inactive_material.pk}" not in values
+    assert f"material:{other_material.pk}" not in values
     assert list(form.fields["customer"].queryset) == [active_customer]
-    for excluded in (inactive_variety, other_variety):
-        assert excluded not in form.fields["variety"].queryset
     for excluded in (inactive_customer, other_customer):
         assert excluded not in form.fields["customer"].queryset
     assert form["effective_from"].value() == timezone.localdate()
 
+    PlanFeature.objects.filter(
+        plan=plan, feature=features["production-bibit"]
+    ).delete()
+    values = _choice_values(SalePriceForm(tenant=tenant).fields["product"])
+    assert f"bibit:{active_bibit.pk}" not in values
+    assert f"material:{active_material.pk}" in values
 
-def test_sale_price_form_rejects_nonpositive_price_and_invalid_date(tenant):
+    features["stock"].is_active = False
+    features["stock"].save(update_fields=["is_active"])
+    values = _choice_values(SalePriceForm(tenant=tenant).fields["product"])
+    assert f"material:{active_material.pk}" not in values
+
+
+def test_sale_price_form_accepts_bibit_and_material_choices(tenant):
     variety = _variety(tenant)
+    bibit = BibitProduct.objects.get(
+        tenant=tenant, variety=variety, filial=BibitProduct.Filial.F0
+    )
+    material = Material.objects.create(
+        tenant=tenant,
+        name="Serbuk Gergaji",
+        unit=ensure_default_units(tenant)["kg"],
+    )
+    for product_value in (f"bibit:{bibit.pk}", f"material:{material.pk}"):
+        form = SalePriceForm(
+            data={
+                "product": product_value,
+                "customer": "",
+                "price_per_unit": "9.000",
+                "effective_from": "2026-12-20",
+            },
+            tenant=tenant,
+        )
+        assert form.is_valid(), form.errors
+        assert form.cleaned_data["product"] == product_value
+
+
+def test_sale_price_form_rejects_nonpositive_price_invalid_date_and_bad_product(
+    tenant,
+):
+    variety = _variety(tenant)
+    product_value = f"baglog:{variety.pk}"
     zero_price = SalePriceForm(
         data={
-            "variety": variety.pk,
+            "product": product_value,
             "customer": "",
             "price_per_unit": "0",
             "effective_from": "2026-12-20",
@@ -272,7 +356,7 @@ def test_sale_price_form_rejects_nonpositive_price_and_invalid_date(tenant):
 
     negative_price = SalePriceForm(
         data={
-            "variety": variety.pk,
+            "product": product_value,
             "customer": "",
             "price_per_unit": "-1.000",
             "effective_from": "2026-12-20",
@@ -284,7 +368,7 @@ def test_sale_price_form_rejects_nonpositive_price_and_invalid_date(tenant):
 
     bad_date = SalePriceForm(
         data={
-            "variety": variety.pk,
+            "product": product_value,
             "customer": "",
             "price_per_unit": "10.000",
             "effective_from": "2026-02-30",
@@ -293,6 +377,18 @@ def test_sale_price_form_rejects_nonpositive_price_and_invalid_date(tenant):
     )
     assert not bad_date.is_valid()
     assert "effective_from" in bad_date.errors
+
+    bad_product = SalePriceForm(
+        data={
+            "product": "bibit:bukan-angka",
+            "customer": "",
+            "price_per_unit": "10.000",
+            "effective_from": "2026-12-20",
+        },
+        tenant=tenant,
+    )
+    assert not bad_product.is_valid()
+    assert "product" in bad_product.errors
 
 
 def test_sale_price_form_rejects_duplicate_scope_and_date(tenant, owner):
@@ -309,7 +405,7 @@ def test_sale_price_form_rejects_duplicate_scope_and_date(tenant, owner):
 
     form = SalePriceForm(
         data={
-            "variety": variety.pk,
+            "product": f"baglog:{variety.pk}",
             "customer": customer.pk,
             "price_per_unit": "12.000",
             "effective_from": "2026-12-20",
@@ -802,7 +898,7 @@ def test_forms_do_not_persist_or_call_services_on_validation(tenant, owner):
     _invoice(tenant, owner, total="100000")
     form = SalePriceForm(
         data={
-            "variety": variety.pk,
+            "product": f"baglog:{variety.pk}",
             "customer": "",
             "price_per_unit": "10.000",
             "effective_from": timezone.localdate().isoformat(),

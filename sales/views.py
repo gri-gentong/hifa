@@ -10,7 +10,6 @@ from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from production.models import Variety
 from tenancy.access import (
     is_tenant_manager,
     tenant_access_required,
@@ -55,10 +54,11 @@ from .services import (
     record_sales_payment,
     reject_or_cancel_sales_order,
     reserve_new_sales_stock,
+    resolve_sales_product_choice,
     sale_price_rows,
     sales_metrics,
-    save_baglog_price,
     save_customer,
+    save_sale_price,
 )
 
 ZERO = Decimal("0")
@@ -513,13 +513,25 @@ def sales_customer_update(request, pk):
 @sales_required
 def sales_price_list(request):
     tenant = request.tenant
-    variety_obj = None
+    product_obj = None
     customer_obj = None
-    raw_variety = request.GET.get("variety") or request.GET.get("variety_id") or ""
+    product_types = [
+        ("", "Semua jenis produk"),
+        (SalesProduct.ProductType.BAGLOG, "Baglog"),
+        (SalesProduct.ProductType.BIBIT, "Bibit"),
+        (SalesProduct.ProductType.MATERIAL, "Bahan baku"),
+    ]
+    valid_types = {value for value, _ in product_types if value}
+    product_type_filter = (request.GET.get("product_type") or "").strip()
+    if product_type_filter not in valid_types:
+        product_type_filter = ""
+    raw_product = request.GET.get("product") or request.GET.get("product_id") or ""
+    product_pk = _int_or_none(raw_product)
+    if product_pk is not None:
+        product_obj = SalesProduct.objects.filter(
+            tenant=tenant, pk=product_pk
+        ).first()
     raw_customer = request.GET.get("customer") or request.GET.get("customer_id") or ""
-    variety_pk = _int_or_none(raw_variety)
-    if variety_pk is not None:
-        variety_obj = Variety.objects.filter(tenant=tenant, pk=variety_pk).first()
     customer_pk = _int_or_none(raw_customer)
     if customer_pk is not None:
         customer_obj = Customer.objects.filter(
@@ -527,8 +539,8 @@ def sales_price_list(request):
         ).first()
     rows = sale_price_rows(
         tenant,
-        product_type=SalesProduct.ProductType.BAGLOG,
-        variety_id=variety_obj.pk if variety_obj else None,
+        product_type=product_type_filter or None,
+        product_id=product_obj.pk if product_obj else None,
         customer_id=customer_obj.pk if customer_obj else None,
     )
     for row in rows:
@@ -540,9 +552,13 @@ def sales_price_list(request):
         **_base_context(request, page_title="Harga Jual"),
         "rows": list(page_obj.object_list),
         "page_obj": page_obj,
-        "varieties": Variety.objects.filter(tenant=tenant).order_by("name", "id"),
+        "product_types": product_types,
+        "products": SalesProduct.objects.filter(tenant=tenant).order_by(
+            "product_type", "name", "id"
+        ),
         "customers": Customer.objects.filter(tenant=tenant).order_by("name", "id"),
-        "variety_filter": str(variety_obj.pk) if variety_obj else "",
+        "product_filter": str(product_obj.pk) if product_obj else "",
+        "product_type_filter": product_type_filter,
         "customer_filter": str(customer_obj.pk) if customer_obj else "",
     }
     return render(request, "sales/prices.html", context)
@@ -558,10 +574,13 @@ def sales_price_create(request):
             data = form.cleaned_data
             customer = data.get("customer")
             try:
-                price = save_baglog_price(
+                product = resolve_sales_product_choice(
+                    tenant, data["product"], user=request.user
+                )
+                price = save_sale_price(
                     tenant=tenant,
                     user=request.user,
-                    variety_id=data["variety"].pk,
+                    product_id=product.pk,
                     customer_id=customer.pk if customer else None,
                     price_per_unit=data["price_per_unit"],
                     effective_from=data["effective_from"],

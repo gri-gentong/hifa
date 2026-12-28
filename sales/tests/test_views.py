@@ -7,7 +7,9 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from production.models import Variety
+from inventory.models import Material
+from inventory.services import ensure_default_units
+from production.models import BibitProduct, Variety
 from reporting.tests.helpers import ChainFactory
 from sales.models import (
     Customer,
@@ -26,6 +28,7 @@ from sales.services import (
     invoice_payment_status,
     record_sales_payment,
     resolve_baglog_product,
+    resolve_material_product,
     save_sale_price,
 )
 from tenancy.models import Membership, PlanFeature
@@ -405,7 +408,7 @@ def test_write_actions_forbidden_for_operator_and_viewer(
         assert client.post(
             reverse("sales-price-create"),
             {
-                "variety": data["variety"].pk,
+                "product": f"baglog:{data['variety'].pk}",
                 "price_per_unit": "12000",
                 "effective_from": _today().isoformat(),
             },
@@ -514,6 +517,19 @@ def test_price_list_filter_and_price_create(client, tenant, owner):
     product_a, _ = _product_with_price(tenant, owner, variety_a, amount="10000")
     product_b, _ = _product_with_price(tenant, owner, variety_b, amount="12000")
     customer = _customer(tenant, name="Toko Khusus")
+    material = Material.objects.create(
+        tenant=tenant,
+        name="Serbuk Uji",
+        unit=ensure_default_units(tenant)["kg"],
+    )
+    material_price = save_sale_price(
+        tenant=tenant,
+        user=owner,
+        product_id=resolve_material_product(tenant, material, user=owner).pk,
+        customer_id=None,
+        price_per_unit=Decimal("8000"),
+        effective_from=_today(),
+    )
     save_sale_price(
         tenant=tenant,
         user=owner,
@@ -525,25 +541,29 @@ def test_price_list_filter_and_price_create(client, tenant, owner):
     client.force_login(owner)
     url = reverse("sales-price-list")
 
-    response = client.get(url, {"variety": variety_a.pk})
+    response = client.get(url, {"product_type": "baglog"})
     assert response.status_code == 200
     rows = response.context["rows"]
-    assert {row["product"].pk for row in rows} == {product_a.pk}
+    assert {row["product"].pk for row in rows} == {product_a.pk, product_b.pk}
+    response = client.get(url, {"product": material_price.product_id})
+    assert {row["product"].pk for row in response.context["rows"]} == {
+        material_price.product_id
+    }
     response = client.get(url, {"customer": customer.pk})
     assert {row["price"].customer_id for row in response.context["rows"]} == {
         customer.pk
     }
     html = response.content.decode()
-    assert "Berlaku" in html
+    assert "Jenis" in html
     assert "Toko Khusus" in html
 
     create_url = reverse("sales-price-create")
     response = client.post(
         create_url,
         {
-            "variety": variety_b.pk,
+            "product": f"baglog:{variety_b.pk}",
             "price_per_unit": "12500",
-            "effective_from": _today().isoformat(),
+            "effective_from": (_today() + timedelta(days=1)).isoformat(),
         },
     )
     assert response.status_code == 302
@@ -555,9 +575,9 @@ def test_price_list_filter_and_price_create(client, tenant, owner):
     duplicate = client.post(
         create_url,
         {
-            "variety": variety_b.pk,
+            "product": f"baglog:{variety_b.pk}",
             "price_per_unit": "13000",
-            "effective_from": _today().isoformat(),
+            "effective_from": (_today() + timedelta(days=1)).isoformat(),
         },
     )
     assert duplicate.status_code == 200
@@ -566,13 +586,81 @@ def test_price_list_filter_and_price_create(client, tenant, owner):
     invalid = client.post(
         create_url,
         {
-            "variety": variety_b.pk,
+            "product": f"baglog:{variety_b.pk}",
             "price_per_unit": "0",
             "effective_from": _today().isoformat(),
         },
     )
     assert invalid.status_code == 200
     assert SalesPrice.objects.count() == before
+
+
+def test_price_create_bibit_material_ui_and_history_after_feature_removed(
+    client, tenant, owner, features, plan
+):
+    variety = _variety(tenant, name="Bibit Harga UI")
+    bibit = BibitProduct.objects.get(
+        tenant=tenant, variety=variety, filial=BibitProduct.Filial.F0
+    )
+    material = Material.objects.create(
+        tenant=tenant,
+        name="Jerami Harga UI",
+        unit=ensure_default_units(tenant)["kg"],
+    )
+    client.force_login(owner)
+    create_url = reverse("sales-price-create")
+
+    bibit_response = client.post(
+        create_url,
+        {
+            "product": f"bibit:{bibit.pk}",
+            "price_per_unit": "12000",
+            "effective_from": _today().isoformat(),
+        },
+    )
+    assert bibit_response.status_code == 302
+    assert SalesPrice.objects.filter(
+        tenant=tenant, product__bibit_product=bibit
+    ).exists()
+    material_response = client.post(
+        create_url,
+        {
+            "product": f"material:{material.pk}",
+            "price_per_unit": "9000",
+            "effective_from": _today().isoformat(),
+        },
+    )
+    assert material_response.status_code == 302
+    assert SalesPrice.objects.filter(
+        tenant=tenant, product__material=material
+    ).exists()
+
+    PlanFeature.objects.filter(
+        plan=plan, feature=features["production-bibit"]
+    ).delete()
+    form_page = client.get(create_url)
+    assert form_page.status_code == 200
+    html = form_page.content.decode()
+    assert f"bibit:{bibit.pk}" not in html
+    assert f"material:{material.pk}" in html
+
+    before = SalesPrice.objects.count()
+    rejected = client.post(
+        create_url,
+        {
+            "product": f"bibit:{bibit.pk}",
+            "price_per_unit": "13000",
+            "effective_from": (_today() + timedelta(days=2)).isoformat(),
+        },
+    )
+    assert rejected.status_code == 200
+    assert "tidak tersedia" in rejected.content.decode()
+    assert SalesPrice.objects.count() == before
+
+    history = client.get(reverse("sales-price-list"))
+    assert history.status_code == 200
+    rows = history.context["rows"]
+    assert str(bibit) in {row["product_name"] for row in rows}
 
 
 # ===== Pesanan =====

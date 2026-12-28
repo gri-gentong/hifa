@@ -2,7 +2,7 @@
 {% load number_format %}
 {% block title %}Harga Jual · Hifa{% endblock %}
 {% block content %}
-{% include 'tenancy/partials/page_header.html' with eyebrow='Penjualan baglog · Master' title='Harga Jual' description='Riwayat harga jual baglog append-only per varietas dan cakupan pelanggan. Harga berlaku diambil dari tanggal pesanan.' %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Penjualan produk · Master' title='Harga Jual' description='Riwayat harga jual produk append-only per produk dan cakupan pelanggan. Harga berlaku diambil dari tanggal pesanan.' %}
 
 {% include 'tenancy/partials/module_tabs.html' with module='sales' %}
 
@@ -16,14 +16,19 @@
 
 <div class="filter-panel__intro mt-6">
   <h2 class="filter-panel__title">Saring harga jual</h2>
-  <p class="filter-panel__description">Pilih varietas atau cakupan pelanggan untuk melihat riwayat harga yang relevan.</p>
+  <p class="filter-panel__description">Pilih jenis produk, produk, atau cakupan pelanggan untuk melihat riwayat harga yang relevan.</p>
 </div>
 <section class="filter-panel">
   <form method="get" class="filter-form">
-    <select name="variety" class="form-field filter-form__select" aria-label="Saring varietas harga jual">
-      <option value="">Semua varietas</option>
-      {% for variety in varieties %}
-        <option value="{{ variety.pk }}" {% if variety_filter == variety.pk|stringformat:'s' %}selected{% endif %}>{{ variety.name }}</option>
+    <select name="product_type" class="form-field filter-form__select" aria-label="Saring jenis produk harga jual">
+      {% for value, label in product_types %}
+        <option value="{{ value }}" {% if product_type_filter == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select name="product" class="form-field filter-form__select" aria-label="Saring produk harga jual">
+      <option value="">Semua produk</option>
+      {% for product in products %}
+        <option value="{{ product.pk }}" {% if product_filter == product.pk|stringformat:'s' %}selected{% endif %}>{{ product.get_product_type_display }} · {{ product.name }}</option>
       {% endfor %}
     </select>
     <select name="customer" class="form-field filter-form__select" aria-label="Saring pelanggan harga jual">
@@ -33,14 +38,14 @@
       {% endfor %}
     </select>
     <button class="btn-secondary" type="submit">Terapkan</button>
-    {% if variety_filter or customer_filter %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
+    {% if product_type_filter or product_filter or customer_filter %}<a href="{{ request.path }}" class="btn-ghost">Reset</a>{% endif %}
   </form>
 </section>
 
 <section class="ledger-panel mt-7">
   <div class="ledger-panel__header">
     <div>
-      <h2 class="ledger-panel__title">Riwayat harga jual baglog</h2>
+      <h2 class="ledger-panel__title">Riwayat harga jual produk</h2>
       <p class="ledger-panel__description">Harga khusus pelanggan diprioritaskan sebelum harga dasar pada tanggal yang sama. Tidak ada edit atau hapus riwayat.</p>
     </div>
   </div>
@@ -49,7 +54,8 @@
       <thead>
         <tr>
           <th>Berlaku mulai</th>
-          <th>Varietas</th>
+          <th>Jenis</th>
+          <th>Produk</th>
           <th>Cakupan pelanggan</th>
           <th class="text-right">Harga per satuan</th>
           <th>Status</th>
@@ -59,9 +65,10 @@
         {% for row in rows %}
           <tr>
             <td class="tabular">{{ row.effective_from|date:'d M Y' }}</td>
+            <td>{{ row.product.get_product_type_display }}</td>
             <td>
-              <div class="font-semibold">{{ row.variety.name|default:row.product_name }}</div>
-              <div class="text-xs text-fg-subtle">{{ row.product_name }} · per {{ row.unit_label }}</div>
+              <div class="font-semibold">{{ row.product_name }}</div>
+              <div class="text-xs text-fg-subtle">{% if row.variety and row.variety.name != row.product_name %}{{ row.variety.name }} · {% endif %}per {{ row.unit_label }}</div>
             </td>
             <td>{{ row.customer_name }}</td>
             <td class="text-right font-semibold tabular">{{ row.price_per_unit|rupiah }}</td>
@@ -69,8 +76,8 @@
           </tr>
         {% empty %}
           <tr>
-            <td colspan="5" class="p-0">
-              {% include 'tenancy/partials/empty_state.html' with title='Belum ada harga jual' description='Tambahkan harga jual baglog per varietas sebelum membuat pesanan.' %}
+            <td colspan="6" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada harga jual' description='Tambahkan harga jual produk yang diizinkan (baglog, bibit, atau bahan baku) sebelum membuat pesanan.' %}
             </td>
           </tr>
         {% endfor %}
