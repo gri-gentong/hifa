@@ -502,3 +502,39 @@ def test_workbench_inventori_filter_lanjutan_row_menu_dan_kartu_mobile(
     ).read_text(encoding="utf-8")
     for marker in (".filter-details", ".row-menu", ".record-table", ".status-path"):
         assert marker in css, marker
+
+
+def test_movement_history_shows_sale_kind_label_and_filter(client, tenant, owner):
+    from inventory.models import MaterialBalance, MaterialMovement
+    from inventory.services import post_material_movement
+
+    client.force_login(owner)
+    material = _material(tenant, "Serbuk Uji Riwayat")
+    post_material_movement(
+        tenant=tenant,
+        material_id=material.pk,
+        kind=MaterialMovement.Kind.OPENING,
+        quantity=Decimal("20"),
+        unit_cost=Decimal("4000"),
+        note="Catatan awal unik",
+        user=owner,
+    )
+    post_material_movement(
+        tenant=tenant,
+        material_id=material.pk,
+        kind=MaterialMovement.Kind.SALE,
+        quantity=Decimal("3"),
+        note="Catatan penjualan unik",
+        user=owner,
+    )
+
+    response = client.get(reverse("material-list"))
+    assert response.status_code == 200
+    assert "Penjualan" in response.content.decode()
+    assert MaterialBalance.objects.get(material=material).on_hand == Decimal("17.0000")
+
+    filtered = client.get(reverse("material-list"), {"movement_kind": "sale"})
+    assert filtered.status_code == 200
+    html = filtered.content.decode()
+    assert "Catatan penjualan unik" in html
+    assert "Catatan awal unik" not in html

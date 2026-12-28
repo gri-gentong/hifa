@@ -453,3 +453,104 @@ def test_isolasi_tenant_pada_layanan(tenant, owner, plan):
     )
     with pytest.raises(ValueError, match="tidak ditemukan"):
         receive_purchase(tenant=other, purchase_id=purchase.pk, user=owner)
+
+
+def test_sale_movement_reduces_stock_at_average_cost_without_journal(tenant, owner):
+    from pricing.models import PriceSnapshot
+
+    material = _material(tenant, "Kayu Gergaji")
+    post_material_movement(
+        tenant=tenant,
+        material_id=material.pk,
+        kind=MaterialMovement.Kind.OPENING,
+        quantity=Decimal("100"),
+        unit_cost=Decimal("10000"),
+        note="Saldo awal",
+        user=owner,
+    )
+    journals_before = JournalEntry.objects.filter(tenant=tenant).count()
+
+    movement = post_material_movement(
+        tenant=tenant,
+        material_id=material.pk,
+        kind=MaterialMovement.Kind.SALE,
+        quantity=Decimal("10"),
+        note="Penjualan SINV-1",
+        user=owner,
+    )
+
+    balance = MaterialBalance.objects.get(material=material)
+    assert balance.on_hand == Decimal("90.0000")
+    assert balance.inventory_value == Decimal("900000.00000000")
+    assert movement.kind == "sale"
+    assert movement.quantity_delta == Decimal("-10.0000")
+    assert movement.unit_cost == Decimal("10000")
+    assert movement.finance_journal_id is None
+    assert JournalEntry.objects.filter(tenant=tenant).count() == journals_before
+    snapshot = PriceSnapshot.objects.get(
+        tenant=tenant,
+        source_type="material_movement",
+        source_id=str(movement.pk),
+    )
+    assert snapshot.event_type == PriceSnapshot.EventType.SALE
+    assert snapshot.price_role == PriceSnapshot.PriceRole.AVERAGE_COST
+
+
+def test_sale_movement_allowed_for_inactive_material(tenant, owner):
+    material = _material(tenant, "Bekatul")
+    post_material_movement(
+        tenant=tenant,
+        material_id=material.pk,
+        kind=MaterialMovement.Kind.OPENING,
+        quantity=Decimal("10"),
+        unit_cost=Decimal("5000"),
+        user=owner,
+    )
+    material.is_active = False
+    material.save(update_fields=["is_active"])
+
+    movement = post_material_movement(
+        tenant=tenant,
+        material_id=material.pk,
+        kind=MaterialMovement.Kind.SALE,
+        quantity=Decimal("4"),
+        note="Penjualan material nonaktif",
+        user=owner,
+    )
+    assert movement.quantity_delta == Decimal("-4.0000")
+
+    with pytest.raises(ValueError, match="Material nonaktif tidak dapat menerima mutasi masuk."):
+        post_material_movement(
+            tenant=tenant,
+            material_id=material.pk,
+            kind=MaterialMovement.Kind.ADJUSTMENT_IN,
+            quantity=Decimal("1"),
+            unit_cost=Decimal("5000"),
+            user=owner,
+        )
+
+
+def test_sale_movement_rejects_insufficient_stock(tenant, owner):
+    material = _material(tenant, "Jagung")
+    post_material_movement(
+        tenant=tenant,
+        material_id=material.pk,
+        kind=MaterialMovement.Kind.OPENING,
+        quantity=Decimal("5"),
+        unit_cost=Decimal("1000"),
+        user=owner,
+    )
+    count_before = MaterialMovement.objects.filter(material=material).count()
+
+    with pytest.raises(ValueError, match="Stok tidak cukup"):
+        post_material_movement(
+            tenant=tenant,
+            material_id=material.pk,
+            kind=MaterialMovement.Kind.SALE,
+            quantity=Decimal("6"),
+            user=owner,
+        )
+
+    balance = MaterialBalance.objects.get(material=material)
+    assert balance.on_hand == Decimal("5.0000")
+    assert MaterialMovement.objects.filter(material=material).count() == count_before

@@ -190,6 +190,7 @@ class MaterialMovement(models.Model):
         CONSUMPTION = "consumption", "Pemakaian"
         ADJUSTMENT_OUT = "adjustment_out", "Penyesuaian keluar"
         PRODUCTION_IN = "production_in", "Hasil produksi"
+        SALE = "sale", "Penjualan"
 
     INBOUND_KINDS = {
         Kind.OPENING,
@@ -197,7 +198,7 @@ class MaterialMovement(models.Model):
         Kind.ADJUSTMENT_IN,
         Kind.PRODUCTION_IN,
     }
-    OUTBOUND_KINDS = {Kind.CONSUMPTION, Kind.ADJUSTMENT_OUT}
+    OUTBOUND_KINDS = {Kind.CONSUMPTION, Kind.ADJUSTMENT_OUT, Kind.SALE}
 
     tenant = models.ForeignKey(
         "tenancy.Tenant", on_delete=models.CASCADE, related_name="material_movements"

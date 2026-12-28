@@ -139,6 +139,7 @@ def post_material_movement(
         MaterialMovement.Kind.CONSUMPTION,
         MaterialMovement.Kind.ADJUSTMENT_OUT,
         MaterialMovement.Kind.PRODUCTION_IN,
+        MaterialMovement.Kind.SALE,
     }
     if kind not in valid_kinds:
         raise ValueError("Jenis mutasi stok tidak dikenal.")
@@ -152,7 +153,11 @@ def post_material_movement(
     )
     if material is None:
         raise ValueError("Material tidak ditemukan pada tenant aktif.")
-    if not material.is_active and kind != MaterialMovement.Kind.ADJUSTMENT_OUT:
+    if (
+        not material.is_active
+        and kind != MaterialMovement.Kind.ADJUSTMENT_OUT
+        and kind != MaterialMovement.Kind.SALE
+    ):
         raise ValueError("Material nonaktif tidak dapat menerima mutasi masuk.")
 
     recorded_at = recorded_at or timezone.now()
@@ -269,6 +274,7 @@ def _record_movement_snapshots(
         MaterialMovement.Kind.CONSUMPTION: PriceSnapshot.EventType.CONSUMPTION,
         MaterialMovement.Kind.ADJUSTMENT_OUT: PriceSnapshot.EventType.ADJUSTMENT_OUT,
         MaterialMovement.Kind.PRODUCTION_IN: PriceSnapshot.EventType.PRODUCTION_IN,
+        MaterialMovement.Kind.SALE: PriceSnapshot.EventType.SALE,
     }
     inbound = movement.kind in MaterialMovement.INBOUND_KINDS
     quantity = abs(Decimal(movement.quantity_delta))
@@ -388,6 +394,7 @@ def _post_movement_journal(movement, user, *, wip_key=None):
             wip_key=wip_key or "WIP_BIBIT",
             user=user,
         )
+    # SALE sengaja tanpa jurnal: jurnal penjualan sudah mengkredit persediaan.
     return None
 
 
