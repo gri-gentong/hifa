@@ -402,7 +402,13 @@ def test_platform_produksi_dan_auth_tanpa_warna_hardcoded_memakai_token_dan_stat
                     offenders.append((str(path.relative_to(root)), token))
     assert not offenders, offenders
 
-    for name in ("tenants.html", "plans.html", "features.html", "tenant_features.html"):
+    for name in (
+        "tenants.html",
+        "plans.html",
+        "features.html",
+        "tenant_features.html",
+        "tenant_detail.html",
+    ):
         template = (
             root / "tenancy/templates/tenancy/platform" / name
         ).read_text(encoding="utf-8")
@@ -450,6 +456,7 @@ def test_tabel_detail_pembelian_jurnal_platform_pengaturan_pengguna_memakai_reco
         root / "tenancy/templates" / "tenancy" / "platform" / "plans.html",
         root / "tenancy/templates" / "tenancy" / "platform" / "features.html",
         root / "tenancy/templates" / "tenancy" / "platform" / "tenant_features.html",
+        root / "tenancy/templates" / "tenancy" / "platform" / "tenant_detail.html",
         root / "tenancy/templates" / "tenancy" / "settings" / "business.html",
         root / "tenancy/templates" / "tenancy" / "settings" / "members.html",
     ]
@@ -473,9 +480,15 @@ def test_tabel_detail_pembelian_jurnal_platform_pengaturan_pengguna_memakai_reco
     assert 'data-label="Nama fitur"' in features
     tenant_features = templates[6].read_text(encoding="utf-8")
     assert 'data-label="Aksi"' in tenant_features
-    business = templates[7].read_text(encoding="utf-8")
+    tenant_detail = templates[7].read_text(encoding="utf-8")
+    assert 'data-label="Paket"' in tenant_detail
+    assert 'data-label="Status"' in tenant_detail
+    assert 'data-label="Email"' in tenant_detail
+    assert 'data-label="Harga"' in tenant_detail
+    assert 'data-label="Pelaku"' in tenant_detail
+    business = templates[8].read_text(encoding="utf-8")
     assert 'data-label="Nama jenis jamur"' in business
-    members = templates[8].read_text(encoding="utf-8")
+    members = templates[9].read_text(encoding="utf-8")
     assert 'data-label="Email"' in members
 
 

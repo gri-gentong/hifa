@@ -45,9 +45,14 @@ Yang ditambahkan pada Tahap 1:
 - Dashboard workspace, pengelolaan anggota tenant (peran, aktif/nonaktif, batas
   `max_users` paket, proteksi pemilik terakhir), riwayat perubahan (feature-gated
   `audit-trail`, filter aksi/pencarian, nilai sebelum/sesudah).
-- Administrasi platform khusus staf: daftar/filter/tinjau/edit tenant, persetujuan
-  dengan paket (membuat langganan `trialing`), ubah langganan, add-on per tenant,
-  CRUD katalog fitur dan paket dengan pengelompokan modul.
+- Administrasi platform khusus staf: daftar/filter/tinjau/edit tenant, halaman
+  detail tenant (profil, ringkasan, riwayat langganan, add-on, anggota, audit
+  terbaru), siklus langganan dengan tanggal kedaluwarsa dan perpanjangan otomatis,
+  penandaan kedaluwarsa otomatis melalui service saat konsol diakses serta command
+  `manage.py expire_subscriptions` (termasuk `--dry-run`), metrik tenant segera
+  kedaluwarsa, add-on per tenant dengan tanggal mulai/berakhir dan harga,
+  persetujuan dengan paket (membuat langganan `trialing`), CRUD katalog fitur dan
+  paket dengan pengelompokan modul.
 - Shell UI Hifa: sidebar + mode mini, tema terang/gelap dasar, menu pengguna,
   modal formulir global 900px, toast global, ikon SVG sprite, parser/formatter
   angka Indonesia (`core/angka.py` + filter `rupiah`/`angka_ringkas`).
@@ -562,7 +567,7 @@ Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
 2. ~~Theme engine UI~~ (selesai — rincian di `docs/TEMA-UI.md`).
 3. ~~Modul inventori & keuangan inti~~ (selesai).
 4. ~~UI Produksi Baglog (Mixing, Logging, Sterilisasi, Inokulasi)~~ (selesai).
-5. ~~Overhead Produksi dan Laporan HPP~~ (selesai); ~~Penjualan Order-to-Cash tahap baglog~~ (selesai); ~~Penjualan bibit dan bahan baku tahap 2~~ (selesai); ~~Portal Mitra dan Catatan Panen~~ (selesai); jamur segar menunggu desain stok/HPP panen; lanjut platform admin lanjutan.
+5. ~~Overhead Produksi dan Laporan HPP~~ (selesai); ~~Penjualan Order-to-Cash tahap baglog~~ (selesai); ~~Penjualan bibit dan bahan baku tahap 2~~ (selesai); ~~Portal Mitra dan Catatan Panen~~ (selesai); ~~Platform admin lanjutan (siklus langganan, add-on bertanggal/harga, detail tenant)~~ (selesai); jamur segar menunggu desain stok/HPP panen; lanjut ke Modul `reporting` (tahap 6).
 6. Modul `reporting`: rekap produksi/panen/penjualan dan laporan lanjutan, ekspor PDF/Excel.
 7. Modul `hr`: pekerja, absensi BYOD, koreksi, kasbon, payroll (PPh 21/BPJS opsional).
 8. Modul `iot`: perangkat kumbung, ingest sensor, alert, jadwal penyiraman + override.

@@ -48,7 +48,7 @@
   - `change_subscription(tenant, *, plan, status, expires_at=None, auto_renew=False) -> Subscription`.
   - `expire_due_subscriptions(now=None, *, tenant=None) -> int`.
 
-- [ ] **Step 1: Tulis tes gagal**
+- [x] **Step 1: Tulis tes gagal**
 
 Buat `tenancy/tests/test_platform_subscription_service.py` dengan `pytestmark = pytest.mark.django_db`, fixture dari `conftest.py`, import `change_subscription`, `expire_due_subscriptions`, `feature_enabled`, `nav_cache_key`, `OPEN_SUBSCRIPTION_STATUSES`.
 
@@ -74,12 +74,12 @@ Buat `tenancy/tests/test_platform_subscription_service.py` dengan `pytestmark = 
 - `test_expire_due_subscriptions_addon_tidak_diproses(tenant, features)`:
   buat `TenantFeatureAddon` dengan `ends_at` lampau dan `is_enabled=True`; panggil `expire_due_subscriptions()`; assert `addon.is_enabled is True` dan `addon.ends_at` tidak berubah (gating add-on tetap memeriksa `ends_at`).
 
-- [ ] **Step 2: Jalankan tes, pastikan GAGAL**
+- [x] **Step 2: Jalankan tes, pastikan GAGAL**
 
 Run: `.venv/bin/pytest tenancy/tests/test_platform_subscription_service.py -q`
 Expected: FAIL karena `latest_subscription`, `change_subscription`, `expire_due_subscriptions`, dan `OPEN_SUBSCRIPTION_STATUSES` belum ada.
 
-- [ ] **Step 3: Implementasi**
+- [x] **Step 3: Implementasi**
 
 - `tenancy/models/tenant.py`: tambah properti `latest_subscription` yang mengembalikan `next(iter(self.subscriptions.all()), None)`.
 - `tenancy/services.py`:
@@ -88,12 +88,12 @@ Expected: FAIL karena `latest_subscription`, `change_subscription`, `expire_due_
   - `change_subscription`: dalam `transaction.atomic()`, ambil daftar langganan terbuka tenant `status__in=OPEN_SUBSCRIPTION_STATUSES` urut `-started_at`, `-id`. Jika daftar tidak kosong dan `open_subs[0].plan_id == plan.pk`: perbarui baris terbaru di tempat (`status`, `expires_at`, `auto_renew`; `save(update_fields=["status", "expires_at", "auto_renew", "updated_at"])`), tandai sisa baris terbuka lain `status=CANCELLED` dengan `save(update_fields=["status", "updated_at"])`, target = baris terbaru. Selain itu: tandai semua baris terbuka `CANCELLED` dengan `save(update_fields=...)`, lalu `Subscription.objects.create(tenant=tenant, plan=plan, status=status, expires_at=expires_at, auto_renew=auto_renew, started_at=timezone.now())` sebagai target. Setelah atomic, `invalidate_tenant_nav_cache(tenant)` dan kembalikan target.
   - `expire_due_subscriptions(now=None, *, tenant=None)`: `now = now or timezone.now()`; queryset `Subscription.objects.filter(status__in=OPEN_SUBSCRIPTION_STATUSES, expires_at__isnull=False, expires_at__lte=now).select_related("tenant")`, tambah `tenant=tenant` bila diberikan; iterasi daftar, set `status = Subscription.Status.EXPIRED`, `save(update_fields=["status", "updated_at"])`, kumpulkan tenant unik, invalidasi cache tiap tenant, kembalikan jumlah baris yang diubah.
 
-- [ ] **Step 4: Verifikasi**
+- [x] **Step 4: Verifikasi**
 
 Run: `.venv/bin/pytest tenancy/tests/test_platform_subscription_service.py -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add tenancy/models/tenant.py tenancy/services.py tenancy/tests/test_platform_subscription_service.py
@@ -112,7 +112,7 @@ git commit -m "feat: tambah service siklus dan kedaluwarsa langganan"
 - Consumes: `expire_due_subscriptions` (Task 1), `OPEN_SUBSCRIPTION_STATUSES` (Task 1).
 - Produces: command `manage.py expire_subscriptions [--dry-run]`.
 
-- [ ] **Step 1: Tulis tes gagal**
+- [x] **Step 1: Tulis tes gagal**
 
 Buat `tenancy/tests/test_platform_expire_command.py`:
 
@@ -121,12 +121,12 @@ Buat `tenancy/tests/test_platform_expire_command.py`:
 - `test_command_dry_run_tidak_mengubah_data(tenant, plan)`:
   buat subscription due; panggil `call_command("expire_subscriptions", "--dry-run", stdout=out)`; assert output `"1 langganan akan ditandai kedaluwarsa.\n"`; status tetap `"active"`, tidak ada audit update baru untuk subscription itu.
 
-- [ ] **Step 2: Jalankan tes, pastikan GAGAL**
+- [x] **Step 2: Jalankan tes, pastikan GAGAL**
 
 Run: `.venv/bin/pytest tenancy/tests/test_platform_expire_command.py -q`
 Expected: FAIL karena command belum ada (`Unknown command`).
 
-- [ ] **Step 3: Implementasi**
+- [x] **Step 3: Implementasi**
 
 Buat `tenancy/management/commands/expire_subscriptions.py`:
 
@@ -134,12 +134,12 @@ Buat `tenancy/management/commands/expire_subscriptions.py`:
 - `add_arguments`: tambah `--dry-run` (`action="store_true"`, help "Hitung kandidat tanpa mengubah data.").
 - `handle`: bila `options["dry_run"]`: hitung `Subscription.objects.filter(status__in=OPEN_SUBSCRIPTION_STATUSES, expires_at__isnull=False, expires_at__lte=timezone.now()).count()`, tulis `f"{count} langganan akan ditandai kedaluwarsa."`; selain itu panggil `count = expire_due_subscriptions()` dan tulis `f"{count} langganan ditandai kedaluwarsa."`.
 
-- [ ] **Step 4: Verifikasi**
+- [x] **Step 4: Verifikasi**
 
 Run: `.venv/bin/pytest tenancy/tests/test_platform_expire_command.py -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add tenancy/management/commands/expire_subscriptions.py tenancy/tests/test_platform_expire_command.py
@@ -158,7 +158,7 @@ git commit -m "feat: tambah command expire_subscriptions"
 - Consumes: `Subscription`, `Plan`, `OPEN_SUBSCRIPTION_STATUSES` (Task 1), `style_fields`.
 - Produces: `SubscriptionForm(*args, subscription=None, **kwargs)` dengan field `plan`, `status`, `expires_at` (date → aware datetime akhir hari lokal), `auto_renew`; `form.open_subscription` berisi langganan terbuka terbaru tenant atau `None`.
 
-- [ ] **Step 1: Tulis tes gagal**
+- [x] **Step 1: Tulis tes gagal**
 
 Buat `tenancy/tests/test_platform_forms.py` dengan import `Subscription`, `SubscriptionForm`, `Plan`, `Subscription.Status`, `timezone`, `date`, `datetime`, `time`, `timedelta`, `Decimal` sesuai kebutuhan.
 
@@ -174,12 +174,12 @@ Buat `tenancy/tests/test_platform_forms.py` dengan import `Subscription`, `Subsc
 - `test_subscription_form_menolak_status_tidak_valid_dan_plan_nonaktif(tenant, plan)`:
   nonaktifkan `plan.is_active=False; save()`; POST plan=plan.pk, status="active" -> tidak valid dengan error pada `plan`. Status `"tidak-ada"` -> tidak valid error `status`.
 
-- [ ] **Step 2: Jalankan tes, pastikan GAGAL**
+- [x] **Step 2: Jalankan tes, pastikan GAGAL**
 
 Run: `.venv/bin/pytest tenancy/tests/test_platform_forms.py -q -k subscription_form`
 Expected: FAIL karena `SubscriptionForm` belum ada.
 
-- [ ] **Step 3: Implementasi**
+- [x] **Step 3: Implementasi**
 
 Di `tenancy/forms.py`:
 
@@ -191,12 +191,12 @@ Di `tenancy/forms.py`:
   - `clean_expires_at(self)`: kembalikan `_local_day_end(value) if value else None`.
   - `clean(self)`: validasi aturan tanggal: bila `expires_at` ada, tentukan `start_date` = tanggal lokal `self.open_subscription.started_at` bila `self.open_subscription` ada dan `self.open_subscription.plan_id == plan.pk`, selain itu `timezone.localdate()`; bila `expires_date < start_date` tambah error `expires_at` "Tanggal kedaluwarsa tidak boleh mendahului tanggal mulai langganan."; bila `status in OPEN_SUBSCRIPTION_STATUSES` dan `expires_date < timezone.localdate()` tambah error `expires_at` "Langganan berstatus terbuka tidak boleh kedaluwarsa sebelum hari ini.".
 
-- [ ] **Step 4: Verifikasi**
+- [x] **Step 4: Verifikasi**
 
 Run: `.venv/bin/pytest tenancy/tests/test_platform_forms.py -q -k subscription_form`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add tenancy/forms.py tenancy/tests/test_platform_forms.py
@@ -219,7 +219,7 @@ git commit -m "feat: tambah form langganan dengan masa berlaku dan auto-renew"
   - `tenancy.services.addon_status(grant, now=None) -> str` bernilai `"active" | "scheduled" | "expired" | "inactive"`.
   - `tenancy.services.ADDON_STATUS_LABELS: dict[str, str]` = `{"active": "Aktif", "scheduled": "Terjadwal", "expired": "Kedaluwarsa", "inactive": "Nonaktif"}`.
 
-- [ ] **Step 1: Tulis tes gagal**
+- [x] **Step 1: Tulis tes gagal**
 
 Tambahkan ke `tenancy/tests/test_platform_forms.py` (import `AddonGrantForm`, `addon_status`, `ADDON_STATUS_LABELS`, `TenantFeatureAddon`, `Decimal`):
 
@@ -234,22 +234,22 @@ Tambahkan ke `tenancy/tests/test_platform_forms.py` (import `AddonGrantForm`, `a
 - `test_addon_status_klasifikasi_aktif_terjadwal_kedaluwarsa_nonaktif(tenant, features)`:
   `now = timezone.now()`; buat objek `TenantFeatureAddon` (boleh `SimpleNamespace` atau instance belum disimpan): `None -> "inactive"`; `is_enabled=False -> "inactive"`; enabled dengan `starts_at=now - 1 jam`, `ends_at=None -> "active"`; `ends_at=now + 1 jam -> "active"`; `starts_at=now + 1 jam`, `ends_at=None -> "scheduled"`; `starts_at=now - 2 jam`, `ends_at=now - 1 jam -> "expired"`; assert `ADDON_STATUS_LABELS` memetakan keempat kode.
 
-- [ ] **Step 2: Jalankan tes, pastikan GAGAL**
+- [x] **Step 2: Jalankan tes, pastikan GAGAL**
 
 Run: `.venv/bin/pytest tenancy/tests/test_platform_forms.py -q -k addon`
 Expected: FAIL karena `AddonGrantForm`, `addon_status`, `ADDON_STATUS_LABELS` belum ada.
 
-- [ ] **Step 3: Implementasi**
+- [x] **Step 3: Implementasi**
 
 - `tenancy/forms.py`: `class AddonGrantForm(forms.Form)` dengan field `is_enabled = forms.BooleanField(required=False, label="Aktif", initial=True)`, `starts_at = forms.DateField(label="Tanggal mulai", widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"), input_formats=["%Y-%m-%d"])`, `ends_at = forms.DateField(required=False, label="Tanggal berakhir", widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"), input_formats=["%Y-%m-%d"])`, `price = forms.DecimalField(label="Harga (Rp)", min_value=0, max_digits=15, decimal_places=2, initial=0)`. `__init__(*args, grant=None, **kwargs)`: initial dari grant (tanggal lokal, `is_enabled`, `price`) atau default (`starts_at=timezone.localdate()`, `is_enabled=True`, `price=0`), lalu `style_fields(self)`. `clean_starts_at` → `_local_day_start`; `clean_ends_at` → `_local_day_end` atau `None`; `clean()` menolak `ends_at < starts_at` dengan error pada `ends_at` berpesan `"Tanggal berakhir tidak boleh mendahului tanggal mulai."`.
 - `tenancy/services.py`: definisikan `ADDON_STATUS_LABELS` dan `addon_status(grant, now=None)`: `inactive` bila `grant is None` atau `not grant.is_enabled`; `expired` bila `ends_at is not None and ends_at <= now`; `scheduled` bila `starts_at > now`; selain itu `active`.
 
-- [ ] **Step 4: Verifikasi**
+- [x] **Step 4: Verifikasi**
 
 Run: `.venv/bin/pytest tenancy/tests/test_platform_forms.py -q -k addon`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add tenancy/forms.py tenancy/services.py tenancy/tests/test_platform_forms.py
@@ -273,7 +273,7 @@ git commit -m "feat: tambah form add-on bertanggal dan status efektif"
   - `subscription_update` menerima field `plan`, `status`, `expires_at`, `auto_renew`.
   - `tenant_review` memakai `change_subscription()` untuk persetujuan `active`.
 
-- [ ] **Step 1: Tulis tes gagal**
+- [x] **Step 1: Tulis tes gagal**
 
 Di `tenancy/tests/test_tenant_platform.py`, ubah `test_edit_tenant_dan_update_langganan` agar payload POST memakai kunci `status` (bukan `subscription_status`) dan tambahkan `expires_at`/`auto_renew` sesuai kebutuhan; pertahankan assert existing (satu aktif baru, satu cancelled).
 
@@ -294,12 +294,12 @@ Buat `tenancy/tests/test_platform_subscription_views.py` dengan `pytestmark = py
   set langganan fixture aktif dengan `expires_at` dan `auto_renew=True`, catat `started_at`; POST `tenant-review` paket sama -> 302; assert baris sama, `expires_at`/`auto_renew`/`started_at` tidak berubah, total `1`.
   Lalu set langganan fixture `status="expired"`; buat tenant kedua tanpa langganan? Untuk skenario reinstate gunakan tenant kedua aktif dengan langganan `expired` (started_at lampau) dan membership; POST `tenant-review` status active paket plan -> 302; assert total 2, baris lama tetap expired, baris baru `status == "trialing"`, `expires_at is None`, `auto_renew is False`.
 
-- [ ] **Step 2: Jalankan tes, pastikan GAGAL**
+- [x] **Step 2: Jalankan tes, pastikan GAGAL**
 
 Run: `.venv/bin/pytest tenancy/tests/test_platform_subscription_views.py tenancy/tests/test_tenant_platform.py -q -k "subscription or tinjau or langganan"`
 Expected: FAIL karena form/field/template/route belum mendukung siklus baru.
 
-- [ ] **Step 3: Implementasi**
+- [x] **Step 3: Implementasi**
 
 Di `tenancy/views.py`:
 
@@ -318,12 +318,12 @@ Di `tenancy/templates/tenancy/platform/tenants.html`:
 - Kolom paket: tampilkan `item.latest_subscription.plan.name`, status (`get_status_display`), tanggal kedaluwarsa bila ada, dan penanda "Perpanjangan otomatis" bila `auto_renew`; bila belum ada langganan tampilkan "Belum ada langganan". Tombol "Ubah paket" tetap hanya untuk `item.status == 'active'`; tenant non-aktif tetap menampilkan keterangan "Ditentukan saat disetujui".
 - Modal langganan hanya dirender untuk tenant aktif; label "Ubah langganan {{ item.name }}", deskripsi bantuan: "Ganti paket menutup langganan lama dan membuat riwayat baru. Mengubah status, masa berlaku, atau perpanjangan otomatis memperbarui langganan aktif pada paket yang sama."; dialog punya `data-open-on-load="true"` bila `open_modal == 'subscription' and subscription_tenant_id == item.id`; render field memakai `{% include 'tenancy/platform/_tenant_form_fields.html' with form=item.subscription_form %}` (tampilkan non-field errors bila ada); tombol submit "Simpan langganan".
 
-- [ ] **Step 4: Verifikasi**
+- [x] **Step 4: Verifikasi**
 
 Run: `.venv/bin/pytest tenancy/tests/test_platform_subscription_views.py tenancy/tests/test_tenant_platform.py -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add tenancy/views.py tenancy/templates/tenancy/platform/tenants.html tenancy/tests/test_platform_subscription_views.py tenancy/tests/test_tenant_platform.py
@@ -346,7 +346,7 @@ git commit -m "feat: kelola siklus langganan dari konsol platform"
 - Consumes: Task 1 `expire_due_subscriptions`, Task 4 `addon_status`/`ADDON_STATUS_LABELS`; model `TenantAuditLog`, `Membership`.
 - Produces: route `tenant-detail` di `platform/tenants/<int:tenant_id>/`; view `tenant_detail(request, tenant_id)`; template `tenancy/platform/tenant_detail.html`.
 
-- [ ] **Step 1: Tulis tes gagal**
+- [x] **Step 1: Tulis tes gagal**
 
 Buat `tenancy/tests/test_platform_tenant_detail.py` dengan `pytestmark = pytest.mark.django_db`, fixture conftest, import model dan `reverse`.
 
@@ -359,12 +359,12 @@ Buat `tenancy/tests/test_platform_tenant_detail.py` dengan `pytestmark = pytest.
 - `test_tenant_detail_tanpa_data_menampilkan_empty_state(client, staff_user)`:
   buat tenant `pending` tanpa membership/langganan/add-on (`Tenant.objects.create(name="Kosong", slug="kosong")`); GET detail -> 200; HTML memuat `"Tanpa batas"` dan `html.count("empty-state") >= 3`.
 
-- [ ] **Step 2: Jalankan tes, pastikan GAGAL**
+- [x] **Step 2: Jalankan tes, pastikan GAGAL**
 
 Run: `.venv/bin/pytest tenancy/tests/test_platform_tenant_detail.py -q`
 Expected: FAIL karena route/view/template `tenant-detail` belum ada.
 
-- [ ] **Step 3: Implementasi**
+- [x] **Step 3: Implementasi**
 
 - `tenancy/urls.py`: tambah `path("platform/tenants/<int:tenant_id>/", views.tenant_detail, name="tenant-detail")`.
 - `tenancy/views.py`: import `addon_status`, `ADDON_STATUS_LABELS` dari `.services`. Implementasi `@_staff_required def tenant_detail(request, tenant_id)`:
@@ -384,12 +384,12 @@ Expected: FAIL karena route/view/template `tenant-detail` belum ada.
 - `tenancy/templates/tenancy/partials/module_tabs.html`: tambahkan `request.resolver_match.url_name == 'tenant-detail'` pada kondisi aktif/aria-current tab Admin Tenant.
 - `tenancy/context_processors.py`: tambah `"tenant-detail"` ke `PLATFORM_ACTIVE_URLS`.
 
-- [ ] **Step 4: Verifikasi**
+- [x] **Step 4: Verifikasi**
 
 Run: `.venv/bin/pytest tenancy/tests/test_platform_tenant_detail.py -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add tenancy/urls.py tenancy/views.py tenancy/templates/tenancy/platform/tenant_detail.html tenancy/templates/tenancy/partials/module_tabs.html tenancy/context_processors.py tenancy/tests/test_platform_tenant_detail.py
@@ -410,7 +410,7 @@ git commit -m "feat: tambah halaman detail tenant dengan riwayat lengkap"
 - Consumes: Task 4 `AddonGrantForm`, `addon_status`, `ADDON_STATUS_LABELS`; Task 1 `expire_due_subscriptions`.
 - Produces: `_tenant_features_context(request, tenant, *, addon_forms=None, open_modal="", addon_feature_id=None)`; `tenant_features` menerima field `is_enabled`, `starts_at`, `ends_at`, `price` dan menampilkan status efektif.
 
-- [ ] **Step 1: Tulis tes gagal**
+- [x] **Step 1: Tulis tes gagal**
 
 Di `tenancy/tests/test_tenant_platform.py`, ubah `test_toggle_addon_tenant` agar payload POST menyertakan `starts_at: timezone.localdate().isoformat()`, `ends_at: ""`, `price: "0"`, dan saat menonaktifkan pakai `is_enabled: "0"` (atau hilangkan field); pertahankan assert `is_enabled` dan `feature_enabled`.
 
@@ -427,12 +427,12 @@ Buat `tenancy/tests/test_platform_addon_views.py` dengan `pytestmark = pytest.ma
 - `test_tenant_features_menormalkan_langganan_kedaluwarsa(client, staff_user, tenant)`:
   set langganan fixture `expires_at` lampau; GET `tenant-features` -> 200; `refresh_from_db().status == "expired"`.
 
-- [ ] **Step 2: Jalankan tes, pastikan GAGAL**
+- [x] **Step 2: Jalankan tes, pastikan GAGAL**
 
 Run: `.venv/bin/pytest tenancy/tests/test_platform_addon_views.py tenancy/tests/test_tenant_platform.py -q -k "addon"`
 Expected: FAIL karena form/view/template add-on belum memakai field baru.
 
-- [ ] **Step 3: Implementasi**
+- [x] **Step 3: Implementasi**
 
 Di `tenancy/views.py`:
 
@@ -446,12 +446,12 @@ Di `tenancy/templates/tenancy/platform/tenant_features.html`:
 - Dialog add-on: `data-open-on-load="true"` bila `open_modal == 'addon' and addon_feature_id == row.feature.pk`; judul `Ubah add-on` bila `row.grant` ada selain itu `Aktifkan add-on`; hidden `feature_id`; tampilkan non-field errors; render field form via `{% include 'tenancy/platform/_tenant_form_fields.html' with form=row.form %}`.
 - Tabel kolom Fitur, Jenis, Termasuk paket, Status add-on (badge memakai `row.grant_status`: active success/check "Aktif", scheduled warning/clock "Terjadwal", expired danger/alert "Kedaluwarsa", else neutral/clock "Nonaktif"), Mulai (`row.grant.starts_at|date:'d M Y'|default:'—'`), Berakhir (`row.grant.ends_at|date:'d M Y'|default:'—'`), Harga (`row.grant.price|rupiah` default "—"), Aksi; button label `Ubah add-on` bila grant ada selain itu `Aktifkan add-on`; empty_state colspan `8`; pertahankan `data-label="Aksi"`.
 
-- [ ] **Step 4: Verifikasi**
+- [x] **Step 4: Verifikasi**
 
 Run: `.venv/bin/pytest tenancy/tests/test_platform_addon_views.py tenancy/tests/test_tenant_platform.py -q`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add tenancy/views.py tenancy/templates/tenancy/platform/tenant_features.html tenancy/tests/test_platform_addon_views.py tenancy/tests/test_tenant_platform.py
@@ -470,20 +470,20 @@ git commit -m "feat: kelola add-on tenant dengan tanggal, harga, dan status efek
 - Consumes: template `tenant_detail.html` (Task 6), seluruh perubahan Task 1–7.
 - Produces: cakupan UI/dokumentasi dan bukti verifikasi penuh.
 
-- [ ] **Step 1: Perbarui tes UI dan jalankan untuk memastikan cakupan baru**
+- [x] **Step 1: Perbarui tes UI dan jalankan untuk memastikan cakupan baru**
 
 - Di `tenancy/tests/test_ui_components.py`:
   - `test_platform_produksi_dan_auth_tanpa_warna_hardcoded_memakai_token_dan_status_badge`: tambahkan `"tenant_detail.html"` ke tuple `("tenants.html", "plans.html", "features.html", "tenant_features.html", "tenant_detail.html")` untuk assert `status_badge.html`.
   - `test_tabel_detail_pembelian_jurnal_platform_pengaturan_pengguna_memakai_record_table`: tambahkan path `root / "tenancy/templates" / "tenancy" / "platform" / "tenant_detail.html"` ke akhir list `templates`; lalu baca `detail = (root / "tenancy/templates" / "tenancy" / "platform" / "tenant_detail.html").read_text(encoding="utf-8")` dan assert `'data-label="Paket"' in detail`, `'data-label="Status"' in detail`, `'data-label="Email"' in detail`, `'data-label="Harga"' in detail`.
 - Jalankan `.venv/bin/pytest tenancy/tests/test_ui_components.py -q`; pastikan test baru mencakup `tenant_detail.html` dan lulus setelah template Task 6 ada.
 
-- [ ] **Step 2: Perbarui `docs/STATUS.md`**
+- [x] **Step 2: Perbarui `docs/STATUS.md`**
 
 - Pada ringkasan administrasi platform, ganti butir administrasi platform menjadi:
   "Administrasi platform khusus staf: daftar/filter/tinjau/edit tenant, halaman detail tenant (profil, ringkasan, riwayat langganan, add-on, anggota, audit terbaru), siklus langganan dengan tanggal kedaluwarsa dan perpanjangan otomatis, penandaan kedaluwarsa otomatis melalui service saat konsol diakses serta command `manage.py expire_subscriptions` (termasuk `--dry-run`), metrik tenant segera kedaluwarsa, add-on per tenant dengan tanggal mulai/berakhir dan harga, persetujuan dengan paket (membuat langganan `trialing`), CRUD katalog fitur dan paket dengan pengelompokan modul."
 - Pada bagian "Tahap berikutnya" item 5, tandai platform admin lanjutan selesai dan arahkan tahap berikutnya ke item 6 `reporting`, misalnya: "~~Platform admin lanjutan (siklus langganan, add-on bertanggal/harga, detail tenant)~~ (selesai); jamur segar menunggu desain stok/HPP panen; lanjut ke Modul `reporting` (tahap 6)."
 
-- [ ] **Step 3: Verifikasi penuh**
+- [x] **Step 3: Verifikasi penuh**
 
 Run:
 ```bash
@@ -497,7 +497,7 @@ git status --short
 ```
 Expected: pytest, ruff, check Django, dan tes npm lulus; `makemigrations --check --dry-run` menyatakan "No changes detected"; `git status --short` hanya menampilkan file yang direncanakan (tidak ada `.env` atau file lokal tak terkait).
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add tenancy/tests/test_ui_components.py docs/STATUS.md
