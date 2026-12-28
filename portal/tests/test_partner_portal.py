@@ -190,6 +190,10 @@ def test_notifikasi_hanya_milik_akun_sendiri(
     first = _account(first_user, "Pembeli Satu")
     second = _account(second_user, "Pembeli Dua")
     _link(first, tenant, PartnerLink.Role.BUYER, customer)
+    other_customer = Customer.objects.create(
+        tenant=other, name="Pembeli Tenant Lain"
+    )
+    _link(second, other, PartnerLink.Role.BUYER, other_customer)
     own = create_notification(
         account=first,
         tenant=tenant,
@@ -258,9 +262,10 @@ def test_tandai_dibaca_post_idempoten_dan_hanya_pemilik(client, tenant, customer
     assert notification.read_at == first_read_at
 
 
-def test_layanan_notifikasi_membuat_dan_mengubah_status_baca(tenant):
+def test_layanan_notifikasi_membuat_dan_mengubah_status_baca(tenant, customer):
     user = User.objects.create_user(email="layanan@hifa", password="rahasia-kuat-123")
     account = _account(user)
+    _link(account, tenant, PartnerLink.Role.BUYER, customer)
     other_account = _account(
         User.objects.create_user(email="lain@hifa", password="rahasia-kuat-123")
     )
@@ -293,6 +298,74 @@ def test_layanan_notifikasi_membuat_dan_mengubah_status_baca(tenant):
     assert read.read_at is not None
     assert unread_notification_count(account) == 0
     assert mark_notification_read(read, account=account).read_at == read.read_at
+
+
+def test_notifikasi_tautan_dicabut_tidak_tampil_tidak_bisa_dibaca_dan_badge_nol(
+    client, tenant, customer
+):
+    user = User.objects.create_user(email="cabut@hifa", password="rahasia-kuat-123")
+    account = _account(user)
+    link = _link(account, tenant, PartnerLink.Role.BUYER, customer)
+    notification = create_notification(
+        account=account,
+        tenant=tenant,
+        kind=PortalNotification.Kind.OFFER_PUBLISHED,
+        title="Rahasia panen tenant dicabut",
+        message="Pesan penawaran rahasia #77.",
+        offer_id=77,
+    )
+
+    PartnerLink.objects.filter(pk=link.pk).update(
+        is_active=False, revoked_at=timezone.now()
+    )
+
+    _login(client, user)
+    home = client.get(reverse("portal-home"))
+    assert home.status_code == 200
+    assert home.context["portal_unread_count"] == 0
+    home_html = home.content.decode()
+    assert "Rahasia panen tenant dicabut" not in home_html
+    assert tenant.name not in home_html
+    assert "Notifikasi (1 belum dibaca)" not in home_html
+
+    listing = client.get(reverse("portal-notification-list"))
+    assert listing.status_code == 200
+    assert list(listing.context["notifications"]) == []
+    assert listing.context["portal_unread_count"] == 0
+    list_html = listing.content.decode()
+    assert "Rahasia panen tenant dicabut" not in list_html
+    assert "Pesan penawaran rahasia #77." not in list_html
+    assert "#77" not in list_html
+    assert tenant.name not in list_html
+    assert unread_notification_count(account) == 0
+
+    response = client.post(
+        reverse("portal-notification-read", kwargs={"pk": notification.pk})
+    )
+    assert response.status_code == 404
+    notification.refresh_from_db()
+    assert notification.read_at is None
+
+
+def test_layanan_notifikasi_mewajibkan_tautan_buyer_aktif(tenant):
+    user = User.objects.create_user(
+        email="tanpa-tautan@hifa", password="rahasia-kuat-123"
+    )
+    account = _account(user)
+    notification = create_notification(
+        account=account,
+        tenant=tenant,
+        kind=PortalNotification.Kind.OFFER_PUBLISHED,
+        title="Notifikasi tanpa tautan",
+        message="Tidak boleh terlihat.",
+        offer_id=9,
+    )
+
+    assert unread_notification_count(account) == 0
+    with pytest.raises(ValueError):
+        mark_notification_read(notification, account=account)
+    notification.refresh_from_db()
+    assert notification.read_at is None
 
 
 def test_shell_portal_terpisah_dengan_badge_email_dan_logout(client, tenant, customer):

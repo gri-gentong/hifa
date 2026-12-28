@@ -9,6 +9,7 @@ from portal.access import portal_account_required
 from portal.forms import RequestForm
 from portal.models import PartnerLink, PortalNotification, PortalOffer, PortalRequest
 from portal.notifications import (
+    active_buyer_notifications,
     mark_notification_read,
     unread_notification_count,
 )
@@ -189,7 +190,7 @@ def notification_list(request):
     account = request.portal_account
     notifications = [
         _decorate_notification(notification)
-        for notification in PortalNotification.objects.filter(account=account)
+        for notification in active_buyer_notifications(account)
         .select_related("tenant")
         .order_by("-created_at", "-id")
     ]
@@ -210,7 +211,7 @@ def notification_list(request):
 def notification_read(request, pk):
     account = request.portal_account
     notification = get_object_or_404(
-        PortalNotification, pk=pk, account=account
+        active_buyer_notifications(account), pk=pk
     )
     mark_notification_read(notification, account=account)
     messages.success(request, "Notifikasi ditandai sudah dibaca.")

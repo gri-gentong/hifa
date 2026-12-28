@@ -1,9 +1,10 @@
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.urls import reverse
 from django.utils import timezone
 
@@ -217,6 +218,103 @@ def make_inactive_member(tenant):
         is_active=False,
     )
     return user
+
+
+def test_update_view_menolak_ubah_field_terkunci_saat_penawaran_terbuka(
+    client, tenant, owner, plan
+):
+    from portal.offers import create_offer, publish_offer
+
+    _enable_harvest(plan)
+    variety = _variety(tenant)
+    other_variety = _variety(tenant, "Jamur Kuping")
+    record = HarvestRecord.objects.create(
+        tenant=tenant,
+        variety=variety,
+        quantity_kg=Decimal("12.5"),
+        grade="A",
+        notes="Awal",
+        recorded_by=owner,
+    )
+    offer = create_offer(
+        tenant=tenant,
+        harvest=record,
+        offered_quantity_kg=Decimal("5"),
+        price_per_kg=Decimal("10000"),
+        actor=owner,
+    )
+    publish_offer(offer, actor=owner)
+
+    original_date = record.harvest_date
+    other_date = original_date - timedelta(days=1)
+    client.force_login(owner)
+    url = reverse("production-harvest-update", args=[record.pk])
+
+    locked = client.post(
+        url,
+        _payload(
+            other_variety,
+            harvest_date=other_date.isoformat(),
+            quantity_kg="20",
+            grade="B",
+            notes="Tidak boleh tersimpan",
+        ),
+    )
+    assert locked.status_code == 200
+    form = locked.context["form"]
+    assert set(form.errors) == {"harvest_date", "variety", "quantity_kg"}
+    record.refresh_from_db()
+    assert record.harvest_date == original_date
+    assert record.variety_id == variety.pk
+    assert record.quantity_kg == Decimal("12.5")
+    assert record.notes == "Awal"
+
+    editable = client.post(
+        url,
+        _payload(
+            variety,
+            harvest_date=original_date.isoformat(),
+            quantity_kg="12,5",
+            grade="B",
+            notes="Catatan revisi",
+        ),
+    )
+    assert editable.status_code == 302
+    record.refresh_from_db()
+    assert record.harvest_date == original_date
+    assert record.variety_id == variety.pk
+    assert record.quantity_kg == Decimal("12.5")
+    assert record.grade == "B"
+    assert record.notes == "Catatan revisi"
+
+
+def test_update_view_post_berjalan_di_dalam_transaksi(
+    client, tenant, owner, plan, monkeypatch
+):
+    _enable_harvest(plan)
+    variety = _variety(tenant)
+    record = HarvestRecord.objects.create(
+        tenant=tenant,
+        variety=variety,
+        quantity_kg=Decimal("9"),
+        recorded_by=owner,
+    )
+    original_is_valid = HarvestRecordForm.is_valid
+    observed = {}
+    baseline_savepoints = len(connection.savepoint_ids)
+
+    def spy_is_valid(self):
+        observed["savepoint_depth"] = len(connection.savepoint_ids)
+        return original_is_valid(self)
+
+    monkeypatch.setattr(HarvestRecordForm, "is_valid", spy_is_valid)
+    client.force_login(owner)
+    response = client.post(
+        reverse("production-harvest-update", args=[record.pk]),
+        _payload(variety, notes="Dalam transaksi"),
+    )
+    assert response.status_code == 302
+    assert observed["savepoint_depth"] > baseline_savepoints
 
 
 def test_daftar_tambah_ubah_lewat_view_tanpa_mutasi_stok_atau_jurnal(

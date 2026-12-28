@@ -4,6 +4,7 @@ from functools import wraps
 
 from django.contrib import messages
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Q, Sum
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
@@ -13,7 +14,7 @@ from tenancy.access import (
     tenant_access_required,
     tenant_roles_required,
 )
-from tenancy.models import Membership
+from tenancy.models import Membership, Tenant
 from tenancy.services import feature_enabled
 
 from .harvest_forms import HarvestRecordForm
@@ -127,22 +128,29 @@ def harvest_create(request):
 @harvest_write_required
 def harvest_update(request, pk):
     tenant = request.tenant
-    record = get_object_or_404(
-        HarvestRecord.objects.select_related("variety"), pk=pk, tenant=tenant
-    )
     if request.method == "POST":
-        form = HarvestRecordForm(request.POST, tenant=tenant, instance=record)
-        if form.is_valid():
-            updated = form.save(commit=False)
-            updated.tenant = tenant
-            updated.save()
-            messages.success(request, "Catatan panen berhasil diperbarui.")
-            return redirect("production-harvest-list")
+        with transaction.atomic():
+            Tenant.objects.select_for_update(of=("self",)).get(pk=tenant.pk)
+            record = get_object_or_404(
+                HarvestRecord.objects.select_for_update(of=("self",)),
+                pk=pk,
+                tenant=tenant,
+            )
+            form = HarvestRecordForm(request.POST, tenant=tenant, instance=record)
+            if form.is_valid():
+                updated = form.save(commit=False)
+                updated.tenant = tenant
+                updated.save()
+                messages.success(request, "Catatan panen berhasil diperbarui.")
+                return redirect("production-harvest-list")
         messages.error(
             request,
             "Catatan panen belum diperbarui. Periksa kembali data pada formulir.",
         )
     else:
+        record = get_object_or_404(
+            HarvestRecord.objects.select_related("variety"), pk=pk, tenant=tenant
+        )
         form = HarvestRecordForm(tenant=tenant, instance=record)
     return render(
         request,

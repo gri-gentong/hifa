@@ -78,6 +78,8 @@ def _locked_request_for_transition(request_item):
 
 
 def _notify_status_change(request_item, *, label, verb):
+    if request_item.buyer_link is None or not request_item.buyer_link.is_active:
+        return
     tenant_name = request_item.tenant.name
     title = (
         f"Permintaan {label} #{request_item.pk} · {tenant_name}"
@@ -263,6 +265,8 @@ def cancel_request(request_item, *, actor):
     """Batalkan permintaan oleh akun pemilik tautan buyer tanpa notifikasi."""
     with transaction.atomic():
         locked = _locked_request_for_transition(request_item)
+        if not locked.buyer_link.is_active:
+            raise ValidationError("Tautan buyer tidak aktif.")
         actor_pk = getattr(actor, "pk", None)
         if actor_pk is None or actor_pk != locked.buyer_link.account.user_id:
             raise ValidationError(

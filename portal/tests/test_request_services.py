@@ -425,6 +425,40 @@ def test_cancel_hanya_oleh_akun_tautan_buyer_dan_tanpa_notifikasi(
     ).count() == 1
 
 
+def test_transisi_tanpa_tautan_buyer_aktif_tidak_membuat_notifikasi_baru(
+    tenant, owner, customer
+):
+    offer = _open_offer(tenant, owner)
+    account = _account("pembeli-dicabut@hifa")
+    link = _buyer_link(account, tenant, customer)
+    request_item = _request(offer, link, quantity="2")
+
+    PartnerLink.objects.filter(pk=link.pk).update(
+        is_active=False, revoked_at=timezone.now()
+    )
+    accepted = accept_request(request_item, actor=owner)
+
+    assert accepted.status == PortalRequest.Status.ACCEPTED
+    assert PortalNotification.objects.filter(request_id=request_item.pk).count() == 0
+
+
+def test_cancel_menolak_tautan_buyer_yang_tidak_aktif(
+    tenant, owner, customer
+):
+    offer = _open_offer(tenant, owner)
+    account = _account("pembeli-batal-dicabut@hifa")
+    link = _buyer_link(account, tenant, customer)
+    request_item = _request(offer, link, quantity="2")
+
+    PartnerLink.objects.filter(pk=link.pk).update(
+        is_active=False, revoked_at=timezone.now()
+    )
+    with pytest.raises(ValidationError):
+        cancel_request(request_item, actor=account.user)
+    request_item.refresh_from_db()
+    assert request_item.status == PortalRequest.Status.NEW
+
+
 def test_penawaran_ditutup_tidak_menghalangi_tindak_lanjut_permintaan(
     tenant, owner, customer
 ):

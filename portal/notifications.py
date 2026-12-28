@@ -3,7 +3,22 @@
 from django.db import transaction
 from django.utils import timezone
 
-from .models import PortalNotification
+from .models import PartnerLink, PortalNotification
+
+
+def active_buyer_notifications(account):
+    """Query notifikasi milik akun pada tenant dengan tautan buyer aktif."""
+    if account is None or not getattr(account, "pk", None):
+        return PortalNotification.objects.none()
+    active_tenant_ids = PartnerLink.objects.filter(
+        account=account,
+        role=PartnerLink.Role.BUYER,
+        is_active=True,
+    ).values("tenant_id")
+    return PortalNotification.objects.filter(
+        account=account,
+        tenant_id__in=active_tenant_ids,
+    )
 
 
 def create_notification(
@@ -25,13 +40,19 @@ def create_notification(
 
 def mark_notification_read(notification, *, account):
     """Tandai notifikasi milik akun ini sudah dibaca secara idempoten."""
-    if notification.account_id != account.pk:
+    if (
+        account is None
+        or notification.account_id != getattr(account, "pk", None)
+    ):
         raise ValueError("Notifikasi bukan milik akun ini.")
+    scoped = active_buyer_notifications(account)
+    if not scoped.filter(pk=notification.pk).exists():
+        raise ValueError("Tautan buyer tidak aktif.")
     if notification.read_at is None:
         with transaction.atomic():
             locked = (
-                PortalNotification.objects.select_for_update()
-                .filter(pk=notification.pk, account=account, read_at__isnull=True)
+                scoped.select_for_update()
+                .filter(pk=notification.pk, read_at__isnull=True)
                 .first()
             )
             if locked is not None:
@@ -43,6 +64,6 @@ def mark_notification_read(notification, *, account):
 
 def unread_notification_count(account):
     """Jumlah notifikasi belum dibaca milik satu akun mitra."""
-    return PortalNotification.objects.filter(
-        account=account, read_at__isnull=True
+    return active_buyer_notifications(account).filter(
+        read_at__isnull=True
     ).count()
