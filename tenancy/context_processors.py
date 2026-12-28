@@ -63,6 +63,7 @@ MEMBER_ACTIVE_URLS = {"member-list", "member-create", "member-update"}
 THEME_ACTIVE_URLS = {"theme-studio"}
 PLATFORM_ACTIVE_URLS = {
     "tenant-admin",
+    "tenant-detail",
     "tenant-edit",
     "tenant-features",
     "tenant-review",

@@ -1,6 +1,7 @@
 """View identitas, tenant, pengaturan, audit, dan administrasi platform Hifa."""
 
 import json
+from datetime import timedelta
 from urllib.parse import urlencode
 
 from django.apps import apps
@@ -31,10 +32,12 @@ from rest_framework import status as http_status
 
 from .auth_events import record_auth_event
 from .forms import (
+    AddonGrantForm,
     FeatureForm,
     MemberCreateForm,
     PlanForm,
     RegistrationForm,
+    SubscriptionForm,
     TenantForm,
     TenantLoginForm,
     TenantPasswordChangeForm,
@@ -53,6 +56,11 @@ from .models import (
 )
 from .security import hit_rate_limit, rate_limit_entries
 from .services import (
+    ADDON_STATUS_LABELS,
+    OPEN_SUBSCRIPTION_STATUSES,
+    addon_status,
+    change_subscription,
+    expire_due_subscriptions,
     feature_enabled,
     invalidate_tenant_nav_cache,
     models_q_addon_expiry,
@@ -1553,10 +1561,12 @@ def _active_addons(queryset):
 
 def _tenant_admin_context(
     request, *, edit_forms=None, review_forms=None, open_modal="", edit_tenant_id=None,
-    review_tenant_id=None,
+    review_tenant_id=None, subscription_forms=None, subscription_tenant_id=None,
 ):
+    expire_due_subscriptions()
     edit_forms = edit_forms or {}
     review_forms = review_forms or {}
+    subscription_forms = subscription_forms or {}
     queryset = Tenant.objects.annotate(member_count=Count("memberships", distinct=True))
     status_filter = request.GET.get("status", "")
     search = request.GET.get("q", "").strip()
@@ -1570,9 +1580,13 @@ def _tenant_admin_context(
     page_obj = paginate(queryset, request, page_size=12)
     tenants = list(page_obj.object_list)
     for tenant in tenants:
-        subscription = tenant.current_subscription
+        latest = tenant.latest_subscription
+        subscription = next(
+            (item for item in tenant.subscriptions.all() if item.status in OPEN_SUBSCRIPTION_STATUSES),
+            None,
+        )
         tenant.active_subscription = subscription
-        tenant.current_plan = subscription.plan if subscription else None
+        tenant.current_plan = subscription.plan if subscription else (latest.plan if latest else None)
         tenant.owner_membership = next(
             (m for m in tenant.memberships.all() if m.role == Membership.Role.OWNER), None
         )
@@ -1590,6 +1604,10 @@ def _tenant_admin_context(
                 "review_note": tenant.review_note,
             },
         )
+        tenant.subscription_form = subscription_forms.get(tenant.pk) or SubscriptionForm(
+            subscription=latest, auto_id=f"id_subscription_{tenant.pk}_%s"
+        )
+    now = timezone.now()
     return {
         "page_title": "Admin Tenant",
         "tenants": tenants,
@@ -1599,6 +1617,12 @@ def _tenant_admin_context(
             "active": Tenant.objects.filter(status=Tenant.Status.ACTIVE).count(),
             "pending": Tenant.objects.filter(status=Tenant.Status.PENDING).count(),
             "addons": _active_addons(TenantFeatureAddon.objects.all()).count(),
+            "expiring": Tenant.objects.filter(
+                status=Tenant.Status.ACTIVE,
+                subscriptions__status__in=OPEN_SUBSCRIPTION_STATUSES,
+                subscriptions__expires_at__gt=now,
+                subscriptions__expires_at__lte=now + timedelta(days=30),
+            ).distinct().count(),
         },
         "status_choices": Tenant.Status.choices,
         "selected_status": status_filter,
@@ -1608,6 +1632,7 @@ def _tenant_admin_context(
         "open_modal": open_modal,
         "edit_tenant_id": edit_tenant_id,
         "review_tenant_id": review_tenant_id,
+        "subscription_tenant_id": subscription_tenant_id,
     }
 
 
@@ -1663,13 +1688,24 @@ def tenant_review(request, tenant_id):
         )
         if decision == Tenant.Status.ACTIVE:
             plan = form.cleaned_data["plan"]
-            subscription = tenant.current_subscription
-            if subscription:
-                subscription.plan = plan
-                subscription.save(update_fields=["plan", "updated_at"])
-            else:
-                Subscription.objects.create(
-                    tenant=tenant, plan=plan, status=Subscription.Status.TRIALING
+            subscription = tenant.subscriptions.filter(
+                status__in=OPEN_SUBSCRIPTION_STATUSES
+            ).order_by("-started_at", "-id").first()
+            if subscription is None:
+                change_subscription(
+                    tenant,
+                    plan=plan,
+                    status=Subscription.Status.TRIALING,
+                    expires_at=None,
+                    auto_renew=False,
+                )
+            elif subscription.plan_id != plan.pk:
+                change_subscription(
+                    tenant,
+                    plan=plan,
+                    status=subscription.status,
+                    expires_at=subscription.expires_at,
+                    auto_renew=subscription.auto_renew,
                 )
     invalidate_tenant_nav_cache(tenant)
     messages.success(
@@ -1705,44 +1741,47 @@ def tenant_edit(request, tenant_id):
 @require_POST
 def subscription_update(request, tenant_id):
     tenant = get_object_or_404(Tenant, pk=tenant_id)
-    plan = get_object_or_404(Plan, pk=request.POST.get("plan"), is_active=True)
-    subscription_status = request.POST.get("subscription_status", Subscription.Status.ACTIVE)
-    if subscription_status not in Subscription.Status.values:
-        messages.error(request, "Status langganan tidak valid.")
-        return redirect("tenant-admin")
-    Subscription.objects.filter(
-        tenant=tenant,
-        status__in=[
-            Subscription.Status.ACTIVE,
-            Subscription.Status.TRIALING,
-            Subscription.Status.PAST_DUE,
-        ],
-    ).update(status=Subscription.Status.CANCELLED)
-    Subscription.objects.create(tenant=tenant, plan=plan, status=subscription_status)
-    invalidate_tenant_nav_cache(tenant)
-    messages.success(request, f"Paket {tenant.name} diperbarui ke {plan.name}.")
-    return redirect("tenant-admin")
-
-
-@_staff_required
-def tenant_features(request, tenant_id):
-    tenant = get_object_or_404(Tenant, pk=tenant_id)
-    if request.method == "POST":
-        feature = get_object_or_404(
-            Feature, pk=request.POST.get("feature_id"), is_addon=True, is_active=True
+    latest = tenant.latest_subscription
+    form = SubscriptionForm(
+        request.POST,
+        subscription=latest,
+        auto_id=f"id_subscription_{tenant.pk}_%s",
+    )
+    if form.is_valid():
+        subscription = change_subscription(
+            tenant,
+            plan=form.cleaned_data["plan"],
+            status=form.cleaned_data["status"],
+            expires_at=form.cleaned_data["expires_at"],
+            auto_renew=form.cleaned_data["auto_renew"],
         )
-        enabled = request.POST.get("is_enabled") == "1"
-        TenantFeatureAddon.objects.update_or_create(
-            tenant=tenant,
-            feature=feature,
-            defaults={"is_enabled": enabled, "starts_at": timezone.now()},
-        )
-        invalidate_tenant_nav_cache(tenant)
         messages.success(
             request,
-            f"Add-on {feature.name} {'diaktifkan' if enabled else 'dinonaktifkan'} untuk {tenant.name}.",
+            f"Langganan {tenant.name} diperbarui: {subscription.plan.name} "
+            f"({subscription.get_status_display()}).",
         )
-        return redirect("tenant-features", tenant_id=tenant.id)
+        return redirect("tenant-admin")
+
+    messages.error(
+        request,
+        "Langganan tidak valid. Periksa kembali paket, status, dan tanggal kedaluwarsa.",
+    )
+    return render(
+        request,
+        "tenancy/platform/tenants.html",
+        _tenant_admin_context(
+            request,
+            subscription_forms={tenant.pk: form},
+            open_modal="subscription",
+            subscription_tenant_id=tenant.pk,
+        ),
+    )
+
+
+def _tenant_features_context(
+    request, tenant, *, addon_forms=None, open_modal="", addon_feature_id=None
+):
+    addon_forms = addon_forms or {}
     subscription = tenant.current_subscription
     plan_feature_ids = (
         set(subscription.plan.features.values_list("id", flat=True)) if subscription else set()
@@ -1761,21 +1800,122 @@ def tenant_features(request, tenant_id):
         for feature in feature_query
     ]
     page_obj = paginate(catalog, request, page_size=10)
+    now = timezone.now()
+    for row in page_obj.object_list:
+        status = addon_status(row["grant"], now)
+        row["grant_status"] = status
+        row["grant_status_label"] = ADDON_STATUS_LABELS[status]
+        row["form"] = addon_forms.get(row["feature"].pk) or AddonGrantForm(
+            grant=row["grant"], auto_id=f"id_addon_{row['feature'].pk}_%s"
+        )
+    return {
+        "tenant_item": tenant,
+        "page_title": "Add-on Tenant",
+        "catalog": page_obj.object_list,
+        "page_obj": page_obj,
+        "search_query": search,
+        "open_modal": open_modal,
+        "addon_feature_id": addon_feature_id,
+        "metrics": {
+            "total": Feature.objects.filter(is_active=True, is_addon=True).count(),
+            "active": sum(1 for grant in grants.values() if addon_status(grant, now) == "active"),
+        },
+    }
+
+
+@_staff_required
+def tenant_features(request, tenant_id):
+    expire_due_subscriptions()
+    tenant = get_object_or_404(Tenant, pk=tenant_id)
+    if request.method == "POST":
+        feature = get_object_or_404(
+            Feature, pk=request.POST.get("feature_id"), is_addon=True, is_active=True
+        )
+        grant = TenantFeatureAddon.objects.filter(tenant=tenant, feature=feature).first()
+        form = AddonGrantForm(
+            request.POST, grant=grant, auto_id=f"id_addon_{feature.pk}_%s"
+        )
+        if form.is_valid():
+            grant, _ = TenantFeatureAddon.objects.update_or_create(
+                tenant=tenant,
+                feature=feature,
+                defaults=form.cleaned_data,
+            )
+            invalidate_tenant_nav_cache(tenant)
+            messages.success(request, f"Add-on {feature.name} diperbarui untuk {tenant.name}.")
+            return redirect("tenant-features", tenant_id=tenant.id)
+        messages.error(request, "Add-on tidak valid. Periksa kembali tanggal dan harga.")
+        return render(
+            request,
+            "tenancy/platform/tenant_features.html",
+            _tenant_features_context(
+                request,
+                tenant,
+                addon_forms={feature.pk: form},
+                open_modal="addon",
+                addon_feature_id=feature.pk,
+            ),
+        )
     return render(
         request,
         "tenancy/platform/tenant_features.html",
+        _tenant_features_context(request, tenant),
+    )
+
+
+@_staff_required
+def tenant_detail(request, tenant_id):
+    tenant = get_object_or_404(Tenant, pk=tenant_id)
+    expire_due_subscriptions(tenant=tenant)
+    tenant = (
+        Tenant.objects.select_related("reviewed_by")
+        .prefetch_related(
+            "subscriptions__plan",
+            "feature_addons__feature__parent",
+            "memberships__user",
+        )
+        .get(pk=tenant.pk)
+    )
+    subscriptions = list(tenant.subscriptions.all())
+    latest_subscription = tenant.latest_subscription
+    now = timezone.now()
+    addons = []
+    for grant in tenant.feature_addons.all():
+        status = addon_status(grant, now)
+        addons.append(
+            {
+                "grant": grant,
+                "feature": grant.feature,
+                "status": status,
+                "status_label": ADDON_STATUS_LABELS[status],
+            }
+        )
+    audit_entries = list(
+        TenantAuditLog.objects.filter(tenant_key=tenant.pk).order_by("-created_at", "-id")[:10]
+    )
+    for entry in audit_entries:
+        try:
+            model = apps.get_model(entry.object_type)
+            entry.object_type_display = model._meta.verbose_name.title() if model else entry.object_type
+        except (LookupError, ValueError):
+            entry.object_type_display = entry.object_type
+    owner_membership = next(
+        (membership for membership in tenant.memberships.all() if membership.role == Membership.Role.OWNER),
+        None,
+    )
+    active_addon_count = sum(1 for row in addons if row["status"] == "active")
+    return render(
+        request,
+        "tenancy/platform/tenant_detail.html",
         {
+            "page_title": "Detail Tenant",
             "tenant_item": tenant,
-            "page_title": "Add-on Tenant",
-            "catalog": page_obj.object_list,
-            "page_obj": page_obj,
-            "search_query": search,
-            "metrics": {
-                "total": Feature.objects.filter(is_active=True, is_addon=True).count(),
-                "active": _active_addons(
-                    TenantFeatureAddon.objects.filter(tenant=tenant)
-                ).count(),
-            },
+            "subscriptions": subscriptions,
+            "latest_subscription": latest_subscription,
+            "addons": addons,
+            "owner_membership": owner_membership,
+            "audit_entries": audit_entries,
+            "active_addon_count": active_addon_count,
         },
     )
 

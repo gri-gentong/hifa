@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load number_format %}
 {% block title %}Add-on {{ tenant_item.name }} · Hifa{% endblock %}
 {% block content %}
 <header class="page-header">
@@ -32,35 +33,30 @@
   <div class="mb-3"><h2 class="text-base font-bold">Katalog modul &amp; subfitur</h2><p class="mt-1 text-xs text-fg-muted">Penambahan katalog dilakukan melalui pengelolaan Fitur; level fitur dapat memiliki induk dan hak akses sendiri.</p></div>
   <div class="table-wrap">
     <table class="data-table record-table">
-      <thead><tr><th>Fitur</th><th>Jenis</th><th>Termasuk paket</th><th>Status add-on</th><th>Mulai aktif</th><th>Aksi</th></tr></thead>
+      <thead><tr><th>Fitur</th><th>Jenis</th><th>Termasuk paket</th><th>Status add-on</th><th>Mulai</th><th>Berakhir</th><th>Harga</th><th>Aksi</th></tr></thead>
       <tbody>
         {% for row in catalog %}
-          <dialog id="addon-modal-{{ row.feature.id }}" class="mp-form-dialog" aria-labelledby="addon-modal-title-{{ row.feature.id }}">
+          <dialog id="addon-modal-{{ row.feature.id }}" class="mp-form-dialog" aria-labelledby="addon-modal-title-{{ row.feature.id }}"{% if open_modal == 'addon' and addon_feature_id == row.feature.id %} data-open-on-load="true"{% endif %}>
             <form method="post" class="mp-form-dialog__body" novalidate>{% csrf_token %}
               <input type="hidden" name="feature_id" value="{{ row.feature.id }}">
-              <div class="mp-form-dialog__header" data-modal-header><div><h2 id="addon-modal-title-{{ row.feature.id }}" class="text-lg font-bold">{% if row.grant and row.grant.is_enabled %}Nonaktifkan{% else %}Aktifkan{% endif %} add-on {{ row.feature.name }}</h2><p class="mt-1 text-sm text-fg-muted">{% if row.feature.parent %}Subfitur dari {{ row.feature.parent.name }}. {% endif %}{% if row.included %}Fitur ini sudah termasuk dalam paket tenant.{% else %}Fitur ini hanya tersedia sebagai add-on.{% endif %}</p></div><button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>
-              <div class="mp-form-dialog__scroll-body">
-                <div class="form-grid">
-                  <div class="form-grid__cell form-grid__cell--full">
-                    <label for="addon-enabled-{{ row.feature.id }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Status add-on</label>
-                    <select id="addon-enabled-{{ row.feature.id }}" name="is_enabled" class="form-field"><option value="1" {% if row.grant and row.grant.is_enabled %}selected{% endif %}>Aktifkan</option><option value="0" {% if not row.grant or not row.grant.is_enabled %}selected{% endif %}>Nonaktifkan</option></select>
-                  </div>
-                </div>
-              </div>
-              <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Simpan</button></div>
+              <div class="mp-form-dialog__header" data-modal-header><div><h2 id="addon-modal-title-{{ row.feature.id }}" class="text-lg font-bold">{% if row.grant %}Ubah add-on{% else %}Aktifkan add-on{% endif %} {{ row.feature.name }}</h2><p class="mt-1 text-sm text-fg-muted">{% if row.feature.parent %}Subfitur dari {{ row.feature.parent.name }}. {% endif %}{% if row.included %}Fitur ini sudah termasuk dalam paket tenant.{% else %}Fitur ini hanya tersedia sebagai add-on.{% endif %}</p></div><button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>
+              <div class="mp-form-dialog__scroll-body">{% if row.form.non_field_errors %}<div class="form-alert mb-4" role="alert">{% for error in row.form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}{% include 'tenancy/platform/_tenant_form_fields.html' with form=row.form %}</div>
+              <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Simpan add-on</button></div>
             </form>
           </dialog>
           <tr>
             <td data-label="Fitur"><div class="font-semibold">{{ row.feature.name }}</div><div class="text-xs text-fg-subtle">{{ row.feature.code }}{% if row.feature.parent %} · Subfitur {{ row.feature.parent.name }}{% endif %}</div></td>
             <td data-label="Jenis">{% if row.feature.parent %}Subfitur{% else %}Modul{% endif %}</td>
             <td data-label="Termasuk paket">{% if row.included %}{% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Paket tenant' %}{% else %}<span class="text-fg-subtle">Add-on saja</span>{% endif %}</td>
-            <td data-label="Status add-on">{% if row.grant and row.grant.is_enabled %}{% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Aktif' %}{% else %}{% include 'tenancy/partials/status_badge.html' with tone='neutral' icon='clock' label='Nonaktif' %}{% endif %}</td>
-            <td data-label="Mulai aktif">{{ row.grant.starts_at|date:'d M Y'|default:'—' }}</td>
-            <td data-label="Aksi"><button type="button" class="btn-secondary btn-sm" data-modal-open="addon-modal-{{ row.feature.id }}">{% if row.grant and row.grant.is_enabled %}Nonaktifkan{% else %}Aktifkan{% endif %}</button></td>
+            <td data-label="Status add-on">{% if row.grant_status == 'active' %}{% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label=row.grant_status_label %}{% elif row.grant_status == 'scheduled' %}{% include 'tenancy/partials/status_badge.html' with tone='warning' icon='clock' label=row.grant_status_label %}{% elif row.grant_status == 'expired' %}{% include 'tenancy/partials/status_badge.html' with tone='danger' icon='alert' label=row.grant_status_label %}{% else %}{% include 'tenancy/partials/status_badge.html' with tone='neutral' icon='clock' label=row.grant_status_label %}{% endif %}</td>
+            <td data-label="Mulai">{{ row.grant.starts_at|date:'d M Y'|default:'—' }}</td>
+            <td data-label="Berakhir">{{ row.grant.ends_at|date:'d M Y'|default:'—' }}</td>
+            <td data-label="Harga">{% if row.grant %}{{ row.grant.price|rupiah }}{% else %}—{% endif %}</td>
+            <td data-label="Aksi"><button type="button" class="btn-secondary btn-sm" data-modal-open="addon-modal-{{ row.feature.id }}">{% if row.grant %}Ubah add-on{% else %}Aktifkan add-on{% endif %}</button></td>
           </tr>
         {% empty %}
           <tr>
-            <td colspan="6" class="p-0">
+            <td colspan="8" class="p-0">
               {% include 'tenancy/partials/empty_state.html' with title='Belum ada fitur add-on yang cocok' description='Belum ada fitur add-on yang cocok. Tandai add-on pada Katalog Fitur.' %}
             </td>
           </tr>

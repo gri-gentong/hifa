@@ -1,0 +1,125 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Detail Tenant {{ tenant_item.name }} · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Admin Tenant / '|add:tenant_item.name title='Detail Tenant' description=tenant_item.name %}
+{% include 'tenancy/partials/module_tabs.html' with module='platform' %}
+<div class="page-actions mt-4 flex flex-wrap gap-2">
+  <a class="btn-secondary" href="{% url 'tenant-admin' %}">Kembali ke Admin Tenant</a>
+  <a class="btn-primary" href="{% url 'tenant-features' tenant_item.pk %}">Kelola add-on</a>
+</div>
+
+<section class="signal-strip mt-5">
+  {% include 'tenancy/partials/metric.html' with label='Status tenant' value=tenant_item.get_status_display detail=tenant_item.slug icon='warehouse' is_text=True %}
+  {% include 'tenancy/partials/metric.html' with label='Paket terbaru' value=latest_subscription.plan.name|default:'—' detail=latest_subscription.get_status_display|default:'Belum ada langganan' icon='layers' is_text=True %}
+  {% include 'tenancy/partials/metric.html' with label='Kedaluwarsa' value=latest_subscription.expires_at|date:'d M Y'|default:'Tanpa batas' detail='Masa berlaku paket terbaru' icon='clock' is_text=True %}
+  {% include 'tenancy/partials/metric.html' with label='Add-on aktif' value=active_addon_count detail='Hak add-on yang berlaku saat ini' icon='sparkles' %}
+</section>
+
+<section class="mt-7">
+  <div class="mb-3"><h2 class="text-base font-bold">Profil dan kontak</h2><p class="mt-1 text-xs text-fg-muted">Identitas usaha dan hasil tinjauan platform.</p></div>
+  <div class="table-wrap">
+    <table class="data-table record-table">
+      <tbody>
+        <tr><th scope="row">Nama usaha</th><td>{{ tenant_item.name }}</td><th scope="row">Slug</th><td>{{ tenant_item.slug }}</td></tr>
+        <tr><th scope="row">Email usaha</th><td data-label="Email">{{ tenant_item.email|default:'—' }}</td><th scope="row">Telepon</th><td>{{ tenant_item.phone|default:'—' }}</td></tr>
+        <tr><th scope="row">Alamat</th><td>{{ tenant_item.address|default:'—' }}</td><th scope="row">Pemilik</th><td>{% if owner_membership %}{{ owner_membership.user.get_full_name|default:owner_membership.user.email }}{% else %}—{% endif %}</td></tr>
+        <tr><th scope="row">Email pemilik</th><td>{{ owner_membership.user.email|default:'—' }}</td><th scope="row">Batas anggota</th><td>{% if latest_subscription and latest_subscription.plan.max_users %}{{ latest_subscription.plan.max_users|angka_ringkas }} pengguna{% else %}Tanpa batas{% endif %}</td></tr>
+        <tr><th scope="row">Verifikasi email</th><td>{% if tenant_item.email_verified_at %}Terverifikasi{% else %}Belum diverifikasi{% endif %}</td><th scope="row">Dibuat</th><td>{{ tenant_item.created_at|date:'d M Y H:i' }}</td></tr>
+        <tr><th scope="row">Keputusan tinjauan</th><td>{{ tenant_item.get_status_display }}</td><th scope="row">Peninjau</th><td>{% if tenant_item.reviewed_by %}{{ tenant_item.reviewed_by.get_full_name|default:tenant_item.reviewed_by.email }}{% else %}—{% endif %}</td></tr>
+        <tr><th scope="row">Catatan tinjauan</th><td>{{ tenant_item.review_note|default:'—' }}</td><th scope="row">Waktu tinjauan</th><td>{{ tenant_item.reviewed_at|date:'d M Y H:i'|default:'—' }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="mt-7">
+  <div class="mb-3"><h2 class="text-base font-bold">Riwayat langganan</h2><p class="mt-1 text-xs text-fg-muted">Periode dan paket yang pernah ditetapkan untuk tenant.</p></div>
+  <div class="table-wrap">
+    <table class="data-table record-table">
+      <thead><tr><th>Paket</th><th>Status</th><th>Mulai</th><th>Kedaluwarsa</th><th>Perpanjangan otomatis</th><th>Dibuat</th></tr></thead>
+      <tbody>
+        {% for subscription in subscriptions %}
+          <tr>
+            <td data-label="Paket"><div class="font-semibold">{{ subscription.plan.name }}</div><div class="text-xs text-fg-subtle">{{ subscription.plan.code }}</div></td>
+            <td data-label="Status">{% if subscription.status == 'active' or subscription.status == 'trialing' %}{% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label=subscription.get_status_display %}{% elif subscription.status == 'past_due' %}{% include 'tenancy/partials/status_badge.html' with tone='warning' icon='clock' label=subscription.get_status_display %}{% elif subscription.status == 'expired' %}{% include 'tenancy/partials/status_badge.html' with tone='danger' icon='alert' label=subscription.get_status_display %}{% else %}{% include 'tenancy/partials/status_badge.html' with tone='neutral' icon='clock' label=subscription.get_status_display %}{% endif %}</td>
+            <td data-label="Mulai">{{ subscription.started_at|date:'d M Y H:i' }}</td>
+            <td data-label="Kedaluwarsa">{{ subscription.expires_at|date:'d M Y H:i'|default:'Tanpa batas' }}</td>
+            <td data-label="Perpanjangan otomatis">{% if subscription.auto_renew %}Ya{% else %}Tidak{% endif %}</td>
+            <td data-label="Dibuat">{{ subscription.created_at|date:'d M Y H:i' }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="p-0">{% include 'tenancy/partials/empty_state.html' with title='Belum ada riwayat langganan' description='Langganan akan tercatat setelah paket ditetapkan.' %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="mt-7">
+  <div class="mb-3"><h2 class="text-base font-bold">Add-on tenant</h2><p class="mt-1 text-xs text-fg-muted">Status efektif mempertimbangkan toggle dan periode berlaku.</p></div>
+  <div class="table-wrap">
+    <table class="data-table record-table">
+      <thead><tr><th>Fitur</th><th>Status efektif</th><th>Mulai</th><th>Berakhir</th><th>Harga</th></tr></thead>
+      <tbody>
+        {% for row in addons %}
+          <tr>
+            <td data-label="Fitur"><div class="font-semibold">{{ row.feature.name }}</div><div class="text-xs text-fg-subtle">{{ row.feature.code }}</div></td>
+            <td data-label="Status">{% if row.status == 'active' %}{% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label=row.status_label %}{% elif row.status == 'scheduled' %}{% include 'tenancy/partials/status_badge.html' with tone='warning' icon='clock' label=row.status_label %}{% elif row.status == 'expired' %}{% include 'tenancy/partials/status_badge.html' with tone='danger' icon='alert' label=row.status_label %}{% else %}{% include 'tenancy/partials/status_badge.html' with tone='neutral' icon='clock' label=row.status_label %}{% endif %}</td>
+            <td data-label="Mulai">{{ row.grant.starts_at|date:'d M Y'|default:'—' }}</td>
+            <td data-label="Berakhir">{{ row.grant.ends_at|date:'d M Y'|default:'—' }}</td>
+            <td data-label="Harga">{{ row.grant.price|rupiah }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="p-0">{% include 'tenancy/partials/empty_state.html' with title='Belum ada add-on tenant' description='Add-on dapat diberikan dari katalog fitur.' %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="mt-7">
+  <div class="mb-3"><h2 class="text-base font-bold">Anggota tenant</h2><p class="mt-1 text-xs text-fg-muted">Pemilik dan anggota yang terdaftar pada tenant.</p></div>
+  <div class="table-wrap">
+    <table class="data-table record-table">
+      <thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th>Status</th><th>Bergabung</th></tr></thead>
+      <tbody>
+        {% for membership in tenant_item.memberships.all %}
+          <tr>
+            <td data-label="Nama">{{ membership.user.get_full_name|default:membership.user.email }}</td>
+            <td data-label="Email">{{ membership.user.email }}</td>
+            <td data-label="Peran">{{ membership.get_role_display }}</td>
+            <td data-label="Status">{% if membership.is_active %}{% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Aktif' %}{% else %}{% include 'tenancy/partials/status_badge.html' with tone='neutral' icon='clock' label='Nonaktif' %}{% endif %}</td>
+            <td data-label="Bergabung">{{ membership.created_at|date:'d M Y'|default:'—' }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="p-0">{% include 'tenancy/partials/empty_state.html' with title='Belum ada anggota tenant' description='Belum ada pengguna yang tergabung pada tenant ini.' %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="mt-7">
+  <div class="mb-3"><h2 class="text-base font-bold">Audit terbaru</h2><p class="mt-1 text-xs text-fg-muted">Sepuluh perubahan terakhir yang tercatat untuk tenant.</p></div>
+  <div class="table-wrap">
+    <table class="data-table record-table">
+      <thead><tr><th>Waktu</th><th>Pelaku</th><th>Aksi</th><th>Objek</th><th>Sumber</th></tr></thead>
+      <tbody>
+        {% for entry in audit_entries %}
+          <tr>
+            <td data-label="Waktu">{{ entry.created_at|date:'d M Y H:i:s' }}</td>
+            <td data-label="Pelaku">{{ entry.actor_label|default:'Sistem' }}</td>
+            <td data-label="Aksi">{{ entry.get_action_display }}</td>
+            <td data-label="Objek"><div class="font-semibold">{{ entry.object_label|default:entry.object_type_display }}</div><div class="text-xs text-fg-subtle">{{ entry.object_type_display }} #{{ entry.object_id }}</div></td>
+            <td data-label="Sumber">{{ entry.get_source_display }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="p-0">{% include 'tenancy/partials/empty_state.html' with title='Belum ada audit terbaru' description='Belum ada catatan perubahan untuk tenant ini.' %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+<footer class="mt-8 flex justify-between border-t border-line pt-4 text-xs text-fg-subtle"><span>© {% now 'Y' %} Hifa · Platform administration</span><span>{{ tenant_item.name }}</span></footer>
+{% endblock %}

@@ -289,7 +289,7 @@ def test_edit_tenant_dan_update_langganan(client, staff_user, tenant, plan, feat
     basic = Plan.objects.create(code="basic", name="Basic", max_users=2)
     response = client.post(
         reverse("subscription-update", args=[tenant.pk]),
-        {"plan": basic.pk, "subscription_status": Subscription.Status.ACTIVE},
+        {"plan": basic.pk, "status": Subscription.Status.ACTIVE, "expires_at": ""},
     )
     assert response.status_code == 302
     active = list(tenant.subscriptions.filter(status=Subscription.Status.ACTIVE))
@@ -302,12 +302,29 @@ def test_toggle_addon_tenant(client, staff_user, tenant, features):
     client.force_login(staff_user)
     url = reverse("tenant-features", args=[tenant.pk])
     assert client.get(url).status_code == 200
-    response = client.post(url, {"feature_id": features["iot"].pk, "is_enabled": "1"})
+    response = client.post(
+        url,
+        {
+            "feature_id": features["iot"].pk,
+            "is_enabled": "on",
+            "starts_at": timezone.localdate().isoformat(),
+            "ends_at": "",
+            "price": "0",
+        },
+    )
     assert response.status_code == 302
     addon = TenantFeatureAddon.objects.get(tenant=tenant, feature=features["iot"])
     assert addon.is_enabled is True
     assert feature_enabled(tenant, "iot") is True
-    response = client.post(url, {"feature_id": features["iot"].pk, "is_enabled": "0"})
+    response = client.post(
+        url,
+        {
+            "feature_id": features["iot"].pk,
+            "starts_at": timezone.localdate().isoformat(),
+            "ends_at": "",
+            "price": "0",
+        },
+    )
     addon.refresh_from_db()
     assert addon.is_enabled is False
     assert feature_enabled(tenant, "iot") is False

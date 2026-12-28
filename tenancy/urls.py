@@ -31,6 +31,7 @@ urlpatterns = [
     path("settings/theme/", views.theme_studio, name="theme-studio"),
     path("settings/audit/", views.audit_trail, name="audit-trail"),
     path("platform/tenants/", views.tenant_admin, name="tenant-admin"),
+    path("platform/tenants/<int:tenant_id>/", views.tenant_detail, name="tenant-detail"),
     path("platform/tenants/<int:tenant_id>/review/", views.tenant_review, name="tenant-review"),
     path("platform/tenants/<int:tenant_id>/edit/", views.tenant_edit, name="tenant-edit"),
     path("platform/tenants/<int:tenant_id>/features/", views.tenant_features, name="tenant-features"),

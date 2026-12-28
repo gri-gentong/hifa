@@ -10,6 +10,7 @@
   {% include 'tenancy/partials/metric.html' with label='Total tenant' value=metrics.total detail='Seluruh tenant terdaftar' icon='warehouse' %}
   {% include 'tenancy/partials/metric.html' with label='Tenant aktif' value=metrics.active detail='Status operasional aktif' icon='check' %}
   {% include 'tenancy/partials/metric.html' with label='Menunggu tinjauan' value=metrics.pending detail='Registrasi belum diputuskan' icon='clock' %}
+  {% include 'tenancy/partials/metric.html' with label='Segera kedaluwarsa' value=metrics.expiring detail='Berakhir dalam 30 hari' icon='clock' %}
   {% include 'tenancy/partials/metric.html' with label='Add-on aktif' value=metrics.addons detail='Hak fitur ekstra yang aktif' icon='sparkles' %}
 </section>
 <div class="filter-panel__intro mt-6">
@@ -31,22 +32,11 @@
   <div class="mb-3"><h2 class="text-base font-bold">Daftar tenant</h2><p class="mt-1 text-xs text-fg-muted">Status paket dan tenant diperbarui dari baris masing-masing.</p></div>
   {% for item in tenants %}
     {% if item.status == 'active' %}
-    <dialog id="subscription-modal-{{ item.id }}" class="mp-form-dialog" aria-labelledby="subscription-modal-title-{{ item.id }}">
+    <dialog id="subscription-modal-{{ item.id }}" class="mp-form-dialog" aria-labelledby="subscription-modal-title-{{ item.id }}"{% if open_modal == 'subscription' and subscription_tenant_id == item.id %} data-open-on-load="true"{% endif %}>
       <form method="post" action="{% url 'subscription-update' item.id %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
-        <div class="mp-form-dialog__header" data-modal-header><div><h2 id="subscription-modal-title-{{ item.id }}" class="text-lg font-bold">Ubah paket langganan {{ item.name }}</h2><p class="mt-1 text-sm text-fg-muted">Paket baru berlaku segera.</p></div><button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>
-        <div class="mp-form-dialog__scroll-body">
-          <div class="form-grid">
-            <div class="form-grid__cell form-grid__cell--half">
-              <label for="sub-plan-{{ item.id }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Paket</label>
-              <select id="sub-plan-{{ item.id }}" name="plan" class="form-field">{% for plan in plans %}<option value="{{ plan.id }}" {% if item.current_plan.id == plan.id %}selected{% endif %}>{{ plan.name }}</option>{% endfor %}</select>
-            </div>
-            <div class="form-grid__cell form-grid__cell--half">
-              <label for="sub-status-{{ item.id }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Status langganan</label>
-              <select id="sub-status-{{ item.id }}" name="subscription_status" class="form-field">{% for value,label in subscription_status_choices %}<option value="{{ value }}" {% if item.active_subscription.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-            </div>
-          </div>
-        </div>
-        <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Simpan paket</button></div>
+        <div class="mp-form-dialog__header" data-modal-header><div><h2 id="subscription-modal-title-{{ item.id }}" class="text-lg font-bold">Ubah langganan {{ item.name }}</h2><p class="mt-1 text-sm text-fg-muted">Ganti paket menutup langganan lama dan membuat riwayat baru. Mengubah status, masa berlaku, atau perpanjangan otomatis pada paket yang sama memperbarui langganan aktif.</p></div><button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>
+        <div class="mp-form-dialog__scroll-body">{% if item.subscription_form.non_field_errors %}<div class="form-alert mb-4" role="alert">{% for error in item.subscription_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}{% include 'tenancy/platform/_tenant_form_fields.html' with form=item.subscription_form %}</div>
+        <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Simpan langganan</button></div>
       </form>
     </dialog>
     {% endif %}
@@ -97,7 +87,7 @@
       <tbody>
         {% for item in tenants %}
           <tr>
-            <td data-label="Tenant"><div class="font-semibold">{{ item.name }}</div><div class="text-xs text-fg-subtle">{{ item.slug }}</div></td>
+            <td data-label="Tenant"><a href="{% url 'tenant-detail' item.id %}" class="font-semibold text-primary hover:underline">{{ item.name }}</a><div class="text-xs text-fg-subtle">{{ item.slug }}</div></td>
             <td data-label="Pemilik"><div class="font-medium">{{ item.owner_membership.user.email|default:'—' }}</div>{% if item.owner_membership.user.get_full_name %}<div class="text-xs text-fg-subtle">{{ item.owner_membership.user.get_full_name }}</div>{% endif %}</td>
             <td data-label="Status tenant">
               {% if item.status == 'active' %}
@@ -114,11 +104,13 @@
             </td>
             <td data-label="Paket &amp; langganan">
               {% if item.status == 'active' %}
-                <div class="text-xs">
-                  <div class="font-semibold">{{ item.current_plan.name|default:'Belum ada paket' }}</div>
-                  {% if item.active_subscription %}<div class="text-fg-subtle">{{ item.active_subscription.get_status_display }}</div>{% endif %}
-                </div>
-                <button type="button" class="btn-secondary btn-sm mt-1.5" data-modal-open="subscription-modal-{{ item.id }}">Ubah paket</button>
+                {% if item.latest_subscription %}
+                  <div class="text-xs font-semibold">{{ item.latest_subscription.plan.name }}</div>
+                  <div class="text-fg-subtle">{{ item.latest_subscription.get_status_display }}</div>
+                  {% if item.latest_subscription.expires_at %}<div class="text-fg-subtle">Berakhir {{ item.latest_subscription.expires_at|date:'d M Y' }}</div>{% endif %}
+                  {% if item.latest_subscription.auto_renew %}<div class="text-fg-subtle">Perpanjangan otomatis</div>{% endif %}
+                {% else %}<span class="text-xs text-fg-subtle">Belum ada langganan</span>{% endif %}
+                <button type="button" class="btn-secondary btn-sm mt-1.5" data-modal-open="subscription-modal-{{ item.id }}">Ubah langganan</button>
               {% else %}<span class="text-xs text-fg-subtle">Ditentukan saat disetujui</span>{% endif %}
             </td>
             <td data-label="Add-on"><a href="{% url 'tenant-features' item.id %}" class="font-semibold text-primary hover:underline">{{ item.feature_addons.all|length|angka_ringkas }} · Kelola</a></td>
