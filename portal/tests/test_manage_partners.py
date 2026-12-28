@@ -330,6 +330,33 @@ def test_owner_admin_manager_can_manage_invites_and_links(
     assert link.revoked_at is None
 
 
+def test_invite_email_failure_keeps_retryable_invitation_and_shows_error(
+    client, tenant, customer, make_member, monkeypatch
+):
+    manager = make_member("mail-failure-manager@hifa", Membership.Role.MANAGER)
+    _login(client, manager)
+
+    def fail_email(*args, **kwargs):
+        raise OSError("mail transport unavailable")
+
+    monkeypatch.setattr("portal.partners.send_mail", fail_email)
+    response = client.post(
+        reverse("portal-manage-partner-invite"),
+        {
+            "role": PartnerLink.Role.BUYER,
+            "customer": customer.pk,
+            "email": "retry@hifa",
+        },
+        follow=True,
+    )
+
+    invitation = PartnerInvitation.objects.get(email="retry@hifa")
+    assert invitation.status == PartnerInvitation.Status.PENDING
+    assert response.status_code == 200
+    assert "Email undangan gagal terkirim" in response.content.decode()
+    assert "Kirim ulang" in response.content.decode()
+
+
 def test_manage_actions_are_tenant_scoped(client, tenant, other_tenant, owner, customer):
     other, other_owner = other_tenant
     foreign_customer = Customer.objects.create(tenant=other, name="Pembeli Asing")

@@ -137,7 +137,7 @@ def test_create_memvalidasi_kuantitas_harga_tanggal_dan_tenant_panen(
     assert PortalOffer.objects.count() == 1
 
 
-def test_update_mengizinkan_draf_dan_open_menolak_closed(tenant, owner):
+def test_update_mengizinkan_draf_dan_open_menolak_closed(tenant, owner, customer):
     harvest = _harvest(tenant, "20", actor=owner)
     today = timezone.localdate()
     offer = create_offer(**_offer_kwargs(harvest), actor=owner)
@@ -155,7 +155,27 @@ def test_update_mengizinkan_draf_dan_open_menolak_closed(tenant, owner):
     assert updated.price_per_kg == Decimal("40000")
     assert updated.notes == "Revisi draf"
 
+    account = _account("pembeli-revisi@hifa")
+    revoked_account = _account("pembeli-dicabut@hifa")
+    _buyer_link(account, tenant, customer)
+    revoked_link = _buyer_link(
+        revoked_account,
+        tenant,
+        Customer.objects.create(tenant=tenant, name="Pembeli Dicabut"),
+    )
     publish_offer(updated, actor=owner)
+    notification = PortalNotification.objects.get(offer_id=updated.pk, account=account)
+    revoked_notification = PortalNotification.objects.get(
+        offer_id=updated.pk, account=revoked_account
+    )
+    read_at = timezone.now()
+    PortalNotification.objects.filter(pk__in=[notification.pk, revoked_notification.pk]).update(
+        read_at=read_at
+    )
+    revoked_link.is_active = False
+    revoked_link.revoked_at = timezone.now()
+    revoked_link.save(update_fields=["is_active", "revoked_at", "updated_at"])
+
     updated_open = update_offer(
         updated,
         offered_quantity_kg="19",
@@ -167,6 +187,13 @@ def test_update_mengizinkan_draf_dan_open_menolak_closed(tenant, owner):
     assert updated_open.available_from is None
     assert updated_open.available_until is None
     assert updated_open.notes == ""
+    notification.refresh_from_db()
+    assert notification.title.startswith("Penawaran diperbarui")
+    assert "19 kg @ Rp 41000/kg" in notification.message
+    assert notification.read_at is None
+    revoked_notification.refresh_from_db()
+    assert "18.7500 kg @ Rp 40000.00/kg" in revoked_notification.message
+    assert revoked_notification.read_at == read_at
 
     close_offer(updated_open, actor=owner)
     with pytest.raises(ValidationError):
@@ -361,6 +388,36 @@ def test_buyer_visible_offers_hanya_non_draft_dan_tautan_buyer_aktif(
 
     other_account = _account("tanpa-tautan@hifa")
     assert list(buyer_visible_offers(other_account)) == []
+
+
+def test_buyer_visible_offers_mengikuti_masa_ketersediaan_dan_mempertahankan_riwayat(
+    tenant, owner, customer
+):
+    today = timezone.localdate()
+    offers = {}
+    schedules = {
+        "starts_today": {"available_from": today},
+        "ends_today": {"available_until": today},
+        "undated": {},
+        "future": {"available_from": today + timezone.timedelta(days=1)},
+        "expired": {"available_until": today - timezone.timedelta(days=1)},
+        "closed_expired": {"available_until": today - timezone.timedelta(days=1)},
+    }
+    for name, dates in schedules.items():
+        harvest = _harvest(tenant, actor=owner, name=f"Tiram {name}")
+        offer = create_offer(**_offer_kwargs(harvest, **dates), actor=owner)
+        offers[name] = publish_offer(offer, actor=owner)
+    close_offer(offers["closed_expired"], actor=owner)
+
+    account = _account("pembeli-masa@hifa")
+    _buyer_link(account, tenant, customer)
+
+    assert set(buyer_visible_offers(account)) == {
+        offers["starts_today"],
+        offers["ends_today"],
+        offers["undated"],
+        offers["closed_expired"],
+    }
 
 
 def test_publish_memvalidasi_ulang_kuantitas_panen_yang_berubah(tenant, owner):

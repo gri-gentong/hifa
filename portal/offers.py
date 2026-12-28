@@ -2,7 +2,7 @@
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from production.models import HarvestRecord
@@ -24,8 +24,16 @@ def _lock_offer(offer_id):
     return PortalOffer.objects.select_for_update(of=("self",)).get(pk=offer_id)
 
 
-def _notify_buyers(offer):
+def _notify_buyers(offer, *, updated=False):
     """Buat satu notifikasi per akun buyer aktif dengan tautan ke tenant penawaran."""
+    message = (
+        f"{offer.offered_quantity_kg} kg @ Rp {offer.price_per_kg}/kg "
+        f"dari {offer.tenant.name}."
+    )
+    title = (
+        f"{'Penawaran diperbarui' if updated else 'Penawaran baru'} "
+        f"#{offer.pk} · {offer.tenant.name}"
+    )[:200]
     account_ids = list(
         PartnerLink.objects.filter(
             tenant_id=offer.tenant_id,
@@ -38,6 +46,13 @@ def _notify_buyers(offer):
     )
     if not account_ids:
         return
+    if updated:
+        PortalNotification.objects.filter(
+            tenant_id=offer.tenant_id,
+            kind=PortalNotification.Kind.OFFER_PUBLISHED,
+            offer_id=offer.pk,
+            account_id__in=account_ids,
+        ).update(title=title, message=message, read_at=None, created_at=timezone.now())
 
     already_notified = set(
         PortalNotification.objects.filter(
@@ -52,16 +67,12 @@ def _notify_buyers(offer):
         .exclude(pk__in=already_notified)
         .order_by("pk")
     )
-    message = (
-        f"{offer.offered_quantity_kg} kg @ Rp {offer.price_per_kg}/kg "
-        f"dari {offer.tenant.name}."
-    )
     for account in accounts:
         create_notification(
             account=account,
             tenant=offer.tenant,
             kind=PortalNotification.Kind.OFFER_PUBLISHED,
-            title=f"Penawaran baru #{offer.pk} · {offer.tenant.name}"[:200],
+            title=title,
             message=message,
             offer_id=offer.pk,
         )
@@ -125,6 +136,8 @@ def update_offer(
         locked.notes = notes or ""
         locked.full_clean()
         locked.save()
+        if locked.status == PortalOffer.Status.OPEN:
+            _notify_buyers(locked, updated=True)
     return locked
 
 
@@ -180,11 +193,17 @@ def buyer_visible_offers(account) -> QuerySet[PortalOffer]:
         role=PartnerLink.Role.BUYER,
         is_active=True,
     ).values("tenant_id")
+    today = timezone.localdate()
+    available_open_offer = (
+        Q(status=PortalOffer.Status.OPEN)
+        & (Q(available_from__isnull=True) | Q(available_from__lte=today))
+        & (Q(available_until__isnull=True) | Q(available_until__gte=today))
+    )
     return (
         PortalOffer.objects.filter(
             tenant_id__in=active_tenant_ids,
-            status__in=(PortalOffer.Status.OPEN, PortalOffer.Status.CLOSED),
         )
+        .filter(available_open_offer | Q(status=PortalOffer.Status.CLOSED))
         .select_related("tenant", "harvest", "harvest__variety")
         .order_by("-created_at", "-id")
     )

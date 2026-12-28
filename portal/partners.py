@@ -19,6 +19,14 @@ from .models import PartnerInvitation, PartnerLink, PortalAccount
 INVITATION_TTL = timedelta(days=7)
 
 
+class PartnerInvitationEmailError(RuntimeError):
+    """Email gagal dikirim setelah undangan tersimpan dan dapat dicoba ulang."""
+
+    def __init__(self, invitation_id):
+        self.invitation_id = invitation_id
+        super().__init__("Email undangan gagal dikirim.")
+
+
 def _normalize_email(email):
     normalized = (email or "").strip().lower()
     if not normalized:
@@ -90,6 +98,13 @@ def _send_invitation_email(invitation, accept_url):
     )
 
 
+def _deliver_invitation_email(invitation, accept_url):
+    try:
+        _send_invitation_email(invitation, _resolve_accept_url(accept_url, invitation))
+    except Exception as error:
+        raise PartnerInvitationEmailError(invitation.pk) from error
+
+
 def _has_active_link(*, tenant, role, email, customer, supplier):
     filters = {
         "tenant": tenant,
@@ -151,7 +166,7 @@ def invite_partner(
             invited_by=invited_by,
         )
 
-    _send_invitation_email(invitation, _resolve_accept_url(accept_url, invitation))
+    _deliver_invitation_email(invitation, accept_url)
     return invitation
 
 
@@ -197,7 +212,7 @@ def resend_partner_invitation(invitation, *, accept_url):
         locked.expires_at = timezone.now() + INVITATION_TTL
         locked.save(update_fields=["status", "token", "expires_at"])
 
-    _send_invitation_email(locked, _resolve_accept_url(accept_url, locked))
+    _deliver_invitation_email(locked, accept_url)
     invitation.refresh_from_db()
     return invitation
 

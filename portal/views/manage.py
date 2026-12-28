@@ -17,6 +17,7 @@ from portal.offers import (
     update_offer,
 )
 from portal.partners import (
+    PartnerInvitationEmailError,
     cancel_partner_invitation,
     invite_partner,
     reactivate_partner_link,
@@ -181,6 +182,12 @@ def partner_invite(request):
                 )
             except ValueError as error:
                 form.add_error(None, str(error))
+            except PartnerInvitationEmailError:
+                messages.error(
+                    request,
+                    "Email undangan gagal terkirim. Undangan tersimpan; kirim ulang dari daftar mitra.",
+                )
+                return redirect("portal-manage-partner-list")
             else:
                 messages.success(
                     request,
@@ -230,6 +237,11 @@ def partner_invite_resend(request, pk):
     try:
         resend_partner_invitation(
             invitation, accept_url=accept_url_builder(request)
+        )
+    except PartnerInvitationEmailError:
+        messages.error(
+            request,
+            "Email undangan gagal terkirim. Coba kirim ulang lagi dari daftar mitra.",
         )
     except ValueError as error:
         messages.error(request, str(error))
