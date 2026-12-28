@@ -13,6 +13,25 @@ OPEN_SUBSCRIPTION_STATUSES = (
     Subscription.Status.PAST_DUE,
 )
 
+ADDON_STATUS_LABELS = {
+    "active": "Aktif",
+    "scheduled": "Terjadwal",
+    "expired": "Kedaluwarsa",
+    "inactive": "Nonaktif",
+}
+
+
+def addon_status(grant, now=None):
+    """Klasifikasikan status efektif add-on terhadap waktu saat ini."""
+    if grant is None or not grant.is_enabled:
+        return "inactive"
+    now = now or timezone.now()
+    if grant.ends_at is not None and grant.ends_at <= now:
+        return "expired"
+    if grant.starts_at > now:
+        return "scheduled"
+    return "active"
+
 
 def nav_cache_key(user_id, tenant_id):
     return f"nav_features:{user_id}:{tenant_id}"

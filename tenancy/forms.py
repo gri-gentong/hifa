@@ -1,5 +1,8 @@
 """Form identitas, tenant, katalog fitur, dan paket langganan Hifa."""
 
+from datetime import date, datetime, time
+from decimal import Decimal
+
 from django import forms
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.forms import PasswordChangeForm, SetPasswordForm
@@ -7,10 +10,18 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.mail import EmailMessage
 from django.db import transaction
+from django.utils import timezone
 from django.utils.text import slugify
 
 from .auth_events import record_auth_event
-from .models import Feature, Membership, Plan, PlanFeature, Tenant
+from .models import (
+    Feature,
+    Membership,
+    Plan,
+    PlanFeature,
+    Subscription,
+    Tenant,
+)
 from .security import (
     LoginThrottleMixin,
     clear_failures,
@@ -20,6 +31,7 @@ from .security import (
     retry_after_seconds,
     throttle_entries,
 )
+from .services import OPEN_SUBSCRIPTION_STATUSES
 from .validators import validate_email_address
 
 
@@ -41,6 +53,143 @@ def _email_field(label="Email", **kwargs):
         validators=[validate_email_address],
         **kwargs,
     )
+
+
+def _local_day_start(value: date) -> datetime:
+    return timezone.make_aware(datetime.combine(value, time.min), timezone.get_current_timezone())
+
+
+def _local_day_end(value: date) -> datetime:
+    return timezone.make_aware(datetime.combine(value, time(23, 59, 59)), timezone.get_current_timezone())
+
+
+class SubscriptionForm(forms.Form):
+    plan = forms.ModelChoiceField(queryset=Plan.objects.none(), label="Paket")
+    status = forms.ChoiceField(
+        choices=Subscription.Status.choices, label="Status langganan"
+    )
+    expires_at = forms.DateField(
+        required=False,
+        label="Tanggal kedaluwarsa",
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        input_formats=["%Y-%m-%d"],
+    )
+    auto_renew = forms.BooleanField(required=False, label="Perpanjangan otomatis")
+
+    def __init__(self, *args, subscription=None, **kwargs):
+        self.subscription = subscription
+        self.open_subscription = None
+        if subscription is not None:
+            self.open_subscription = (
+                Subscription.objects.filter(
+                    tenant_id=subscription.tenant_id,
+                    status__in=OPEN_SUBSCRIPTION_STATUSES,
+                )
+                .order_by("-started_at", "-id")
+                .first()
+            )
+        effective = self.open_subscription or subscription
+        initial = {
+            "plan": effective.plan_id if effective else None,
+            "status": effective.status if effective else Subscription.Status.ACTIVE,
+            "expires_at": (
+                timezone.localtime(effective.expires_at).date()
+                if effective and effective.expires_at
+                else None
+            ),
+            "auto_renew": effective.auto_renew if effective else False,
+        }
+        initial.update(kwargs.pop("initial", {}))
+        kwargs["initial"] = initial
+        super().__init__(*args, **kwargs)
+        self.fields["plan"].queryset = Plan.objects.filter(is_active=True)
+        style_fields(self)
+
+    def clean_expires_at(self):
+        value = self.cleaned_data["expires_at"]
+        return _local_day_end(value) if value else None
+
+    def clean(self):
+        cleaned = super().clean()
+        expires_at = cleaned.get("expires_at")
+        plan = cleaned.get("plan")
+        status = cleaned.get("status")
+        if expires_at is None or plan is None:
+            return cleaned
+
+        expires_date = timezone.localtime(expires_at).date()
+        if self.open_subscription and self.open_subscription.plan_id == plan.pk:
+            start_date = timezone.localtime(self.open_subscription.started_at).date()
+        else:
+            start_date = timezone.localdate()
+        if expires_date < start_date:
+            self.add_error(
+                "expires_at",
+                "Tanggal kedaluwarsa tidak boleh mendahului tanggal mulai langganan.",
+            )
+        if status in OPEN_SUBSCRIPTION_STATUSES and expires_date < timezone.localdate():
+            self.add_error(
+                "expires_at",
+                "Langganan berstatus terbuka tidak boleh kedaluwarsa sebelum hari ini.",
+            )
+        return cleaned
+
+
+class AddonGrantForm(forms.Form):
+    is_enabled = forms.BooleanField(required=False, label="Aktif", initial=True)
+    starts_at = forms.DateField(
+        label="Tanggal mulai",
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        input_formats=["%Y-%m-%d"],
+        error_messages={"required": "Tanggal mulai wajib diisi."},
+    )
+    ends_at = forms.DateField(
+        required=False,
+        label="Tanggal berakhir",
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        input_formats=["%Y-%m-%d"],
+    )
+    price = forms.DecimalField(
+        label="Harga (Rp)", min_value=0, max_digits=15, decimal_places=2, initial=0
+    )
+
+    def __init__(self, *args, grant=None, **kwargs):
+        self.grant = grant
+        initial = {
+            "is_enabled": grant.is_enabled if grant else True,
+            "starts_at": (
+                timezone.localtime(grant.starts_at).date()
+                if grant
+                else timezone.localdate()
+            ),
+            "ends_at": (
+                timezone.localtime(grant.ends_at).date()
+                if grant and grant.ends_at
+                else None
+            ),
+            "price": grant.price if grant else Decimal("0"),
+        }
+        initial.update(kwargs.pop("initial", {}))
+        kwargs["initial"] = initial
+        super().__init__(*args, **kwargs)
+        style_fields(self)
+
+    def clean_starts_at(self):
+        return _local_day_start(self.cleaned_data["starts_at"])
+
+    def clean_ends_at(self):
+        value = self.cleaned_data["ends_at"]
+        return _local_day_end(value) if value else None
+
+    def clean(self):
+        cleaned = super().clean()
+        starts_at = cleaned.get("starts_at")
+        ends_at = cleaned.get("ends_at")
+        if starts_at and ends_at and ends_at < starts_at:
+            self.add_error(
+                "ends_at", "Tanggal berakhir tidak boleh mendahului tanggal mulai."
+            )
+        return cleaned
 
 
 class RegistrationForm(forms.Form):
