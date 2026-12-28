@@ -19,13 +19,30 @@ atau aksi.
 - **Kepadatan**: `<body>` memakai salah satu kelas `.density-compact`,
   `.density-standard` (default shell), atau `.density-field`. Kelas ini
   mengatur padding baris tabel dan tinggi kontrol lewat variabel
-  `--ledger-row-padding-y` dan `--ledger-control-min-h`.
+  `--ledger-row-padding-y` dan `--ledger-control-min-h`. Di tablet,
+  `density-field` aktif otomatis lewat `@media (pointer: coarse)`.
 - **Warna**: kanvas hangat-netral, hijau hutan primer, amber panen aksen,
   border tipis, dan bayangan minimal. Status selalu memakai ikon + label, bukan
   warna saja.
 - **Tema**: Theme Studio (`/settings/theme/`) adalah kustomisasi lanjutan;
   identitas utama tetap Hifa Ledger. Palet, skema terang/gelap, dan kontras
   tinggi didukung tanpa mengganti pola kerja.
+
+## Tier perangkat
+
+Hifa Ledger hanya dikontrak untuk **desktop dan tablet** (rincian di
+[`docs/DESIGN.md`](DESIGN.md) §4 dan §11):
+
+| Tier | Lebar | Perlakuan |
+| --- | ---: | --- |
+| Desktop | ≥1024px | Referensi utama; sidebar 16rem atau rail 76px (`.sidebar-mini`). |
+| Tablet | 640–1023px | Target kedua; sidebar rail ikon tetap, tabel tetap tabel, form 2 kolom, kontrol 44px. |
+| di luar kontrak | <640px | Tidak diaudit; ponsel memakai aplikasi Android native. |
+
+- Aturan `@media (max-width: 639px)` dan `(max-width: 767px)` yang masih ada
+  di `static/css/input.css` adalah sisa tier ponsel; jangan menjadikannya
+  rujukan audit.
+- Audit lebar memakai 1440/1024 dan 820/744, bukan 390.
 
 ## Struktur halaman standar
 
@@ -105,8 +122,9 @@ yang fiturnya aktif pada tenant yang dirender.
 - Satu halaman = satu aksi utama (`.btn-primary`). Bila halaman detail memiliki
   aksi utama proses (mis. Terima barang, Posting jurnal), tombol kembali menjadi
   sekunder.
-- Di mobile (< 640px), tombol primary pada `.page-actions` melebar penuh;
-  tombol sekunder tetap membungkus baris (`flex-wrap`) tanpa overflow.
+- Tombol sekunder pada `.page-actions` membungkus baris (`flex-wrap`) tanpa
+  overflow. Aturan tombol primary melebar penuh hanya berlaku di bawah 640px
+  (di luar kontrak) dan tidak perlu ditiru halaman baru.
 - Tombol aksi di dalam tabel atau modal memakai `.btn-sm` agar kepadatan visual
   konsisten.
 - Tombol tambah baris (`data-add-line`) pada repeater modal diletakkan di bawah
@@ -121,11 +139,26 @@ Pilih wadah sesuai kompleksitas, jangan menjadikan semua formulir modal:
 
 | Kompleksitas | Wadah |
 | --- | --- |
-| 1–4 field / konfirmasi | Modal (`<dialog>` / partial modal yang ada) |
-| 5–12 field / edit kontekstual | Drawer |
-| Dokumen multi-baris / multi-tahap | Halaman penuh (Form Page/Wizard) |
+| 1–4 field / konfirmasi | Modal 420–480px (`<dialog>`) |
+| 5–12 field / edit kontekstual | Drawer kanan 480–640px |
+| Dokumen multi-baris (repeater) / multi-tahap | Halaman penuh (Form Page/Wizard) |
 | Edit cepat yang aman | Inline |
 | Filter | Toolbar / panel filter |
+
+- Wadah ditulis eksplisit di template. Jangan mengandalkan pembungkus modal
+  otomatis berbasis JavaScript; `data-no-modal` hanya untuk pengecualian, bukan
+  cara memilih halaman penuh.
+- Varian yang tersedia: `.mp-form-dialog` (900px), `--compact` (640px),
+  `--wide` (1040px). Varian 420–480px dan drawer belum ada; jangan mengklaim
+  keduanya sebagai konvensi yang sudah berlaku.
+- Form berisi baris bertambah (`data-line-repeater`, mis. pembelian bahan,
+  bibit) wajib halaman penuh, bukan modal lebar.
+- Satu halaman memakai satu `<dialog>` bersama per fungsi (isi via `data-*`
+  atau HTMX); jangan merender dialog per baris tabel.
+- Dialog memakai `aria-labelledby` dan `aria-describedby` (kalimat dampak),
+  meringkas error di atas body sebagai tautan ke field, menampilkan state
+  memproses pada tombol submit, dan mengonfirmasi perubahan belum tersimpan.
+- Fokus kembali ke pemicu setelah dialog ditutup.
 
 ## Module tabs
 
@@ -138,7 +171,7 @@ Pilih wadah sesuai kompleksitas, jangan menjadikan semua formulir modal:
 | Platform | Admin Tenant · Paket Langganan · Katalog Fitur |
 
 `.module-tabs` memakai `overflow-x: auto` dan `max-width: 100%` sehingga dapat
-digeser horizontal di layar 390px tanpa menimbulkan overflow pada `<body>`.
+digeser horizontal pada lebar tablet tanpa menimbulkan overflow pada `<body>`.
 Tab aktif ditandai `aria-current="page"` dan kelas `.module-tabs__link--active`.
 Navigasi sidebar hanya menampilkan modul yang benar-benar tersedia pada paket
 tenant.
@@ -188,7 +221,7 @@ tenant.
   serta bagian "Perlu perhatian", "Persetujuan", "Alur produksi", dan "Aksi cepat".
 - **Dokumen & workbench** memakai `.status-path`, `.filter-details` untuk filter
   lanjutan, `.row-menu` untuk aksi baris `…`, dan `.record-table` yang berubah
-  menjadi kartu berlabel pada layar di bawah 768px.
+  menjadi kartu berlabel hanya di bawah 744px (target: tablet tetap tabel).
 - **Operator mode produksi** memakai `.operator-mode`, `.pipeline-lane--blocked`,
   `.pipeline-lane__blocked`, dan `.operator-toggle` untuk target sentuh lebih
   besar; Jejak Batch menampilkan reject, konsumsi bahan, dan tautan audit.
@@ -220,4 +253,5 @@ tenant.
   `status_badge.html`.
 - Setelah mengubah template atau CSS, jalankan `npm run build:css`, naikkan
   `STATIC_VERSION` di `config/settings.py` dan `.env`, lalu jalankan seluruh
-  tes pytest serta audit Playwright 390px.
+  tes pytest serta audit Playwright pada 1440/1024 (desktop) dan 820/744
+  (tablet). Lebar 390px tidak lagi menjadi kontrak web.

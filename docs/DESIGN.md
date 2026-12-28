@@ -4,6 +4,9 @@ Dokumen ini adalah sumber keputusan visual dan interaksi Hifa. Token teknis
 tetap dikelola theme engine (`docs/TEMA-UI.md`), sedangkan pola komponen
 operasional dijelaskan di `docs/KOMPONEN-UI.md`.
 
+Lingkup perangkat: **desktop dan tablet** (§4). Ponsel bukan target web; kanal
+ponsel adalah aplikasi Android native yang berdiri sendiri (§11).
+
 ## 1. Identitas
 
 Hifa adalah **buku kerja kebun**: tenang, padat, teliti, dan terasa seperti
@@ -48,7 +51,15 @@ status. Semua preset wajib lolos kontras WCAG AA.
 - Skala praktis: 12 / 13 / 14 / 16 / 20 / 24 / 30px.
 - Heading `h1` 30px, `h2` 16–20px, `h3` 14px; tidak melompati level heading.
 
-## 4. Density dan layout
+## 4. Density, layout, dan tier perangkat
+
+Hifa Ledger menargetkan **dua tier layar**:
+
+| Tier | Lebar | Perlakuan |
+|---|---:|---|
+| Desktop | ≥1024px | Referensi utama. Sidebar 16rem, dapat diciutkan ke rail 76px (`.sidebar-mini`). |
+| Tablet | 640–1023px | Target kedua. Sidebar rail ikon tetap, data tetap tabel, form 2 kolom, kontrol 44px. |
+| di luar kontrak | <640px | Tidak diaudit dan tidak dioptimalkan; ponsel memakai aplikasi native (§11). |
 
 Tiga density:
 
@@ -56,10 +67,17 @@ Tiga density:
 |---|---:|---|
 | Ringkas (`density-compact`) | 32px | Tabel administrasi dan data besar |
 | Standar (`density-standard`) | 40px | Default desktop |
-| Lapangan (`density-field`) | 44–48px | Tablet/ponsel operator |
+| Lapangan (`density-field`) | 44–48px | Tablet operator, orientasi sentuh |
 
 - Baris tabel, toolbar, pagination, dan bulk action mengikuti density yang sama.
-- Target sentuh minimum 44px pada mode lapangan.
+- Di tablet, `density-field` berlaku otomatis lewat `@media (pointer: coarse)`:
+  target sentuh minimum 44px dan tinggi kontrol mengikuti
+  `--ledger-control-min-h`.
+- Tablet memakai sidebar rail ikon tetap, bukan laci overlay; laci
+  (`.mobile-open`) hanya untuk lebar di luar kontrak.
+- Data di tablet tetap tabel. `.record-table` boleh berubah menjadi kartu
+  berlabel hanya di bawah 744px, sehingga iPad mini potret (744px) masih
+  menampilkan tabel; bila kolom tidak muat, `.table-wrap` menggulir horizontal.
 - AppShell: sidebar proses kerja + context bar. Sidebar hanya menampilkan
   modul yang benar-benar tersedia.
 - Pemilih periode bersifat kontekstual (keuangan/laporan), bukan global,
@@ -67,27 +85,48 @@ Tiga density:
 - Knot kanan untuk angka; kolom aksi tetap di kanan; aksi baris berlebih masuk
   menu `…`.
 
+Catatan implementasi: ambang shell saat ini masih `max-width: 1023px` untuk
+laci sidebar dan `max-width: 767px` untuk kartu tabel, dan belum ada
+`@media (pointer: coarse)`. Ketiganya sisa tier ponsel dan perlu disesuaikan.
+
 ## 5. Form sesuai proporsi
+
+Wadah dipilih menurut proporsi isi dan **ditulis eksplisit di template**. Modal
+adalah pengecualian, bukan default: tidak boleh ada pembungkus modal otomatis
+yang ditentukan JavaScript saat halaman dimuat.
 
 | Kebutuhan | Bentuk |
 |---|---|
 | 1–4 field atau konfirmasi | Modal 420–480px |
-| 5–12 field, butuh konteks tabel di belakang | Drawer 480–640px; full-screen di mobile |
-| Dokumen multi-baris, multi-tahap, impor | Halaman penuh |
+| 5–12 field, butuh konteks tabel di belakang | Drawer kanan 480–640px |
+| Dokumen multi-baris (repeater), multi-tahap, impor | Halaman penuh |
 | Perubahan satu field yang aman | Inline editing |
 | Filter/pencarian | Toolbar atau popover |
 
 Aturan:
 
 - Tidak ada modal di atas modal.
-- Modal tidak boleh memaksa scroll panjang di desktop; jika perlu, naikkan ke
-  drawer atau halaman penuh.
+- Modal tidak boleh memaksa scroll panjang: bila isi melewati satu layar atau
+  memuat baris yang bertambah (repeater), naikkan ke drawer atau halaman penuh.
+- Drawer adalah wadah edit kontekstual untuk desktop dan tablet; di tablet
+  lebarnya 480–640px, bukan layar penuh.
+- Satu halaman memakai satu `<dialog>` bersama per fungsi yang diisi lewat
+  `data-*` atau HTMX; jangan merender satu dialog untuk setiap baris tabel.
+- Header dialog memuat kalimat dampak singkat dan mengikatnya lewat
+  `aria-describedby`.
+- Tombol submit menampilkan state memproses (label berubah + disabled), bukan
+  hanya disabled.
+- Perubahan belum tersimpan dikonfirmasi sebelum overlay ditutup.
+- Validasi: ringkasan error di atas body sebagai daftar tautan ke field, plus
+  penanda inline; fokus pindah ke field invalid pertama.
 - Form halaman penuh memakai section, ringkasan biaya/validasi, dan footer aksi
   sticky.
-- Validasi inline + ringkasan error; fokus kembali ke pemicu setelah overlay
-  ditutup.
+- Fokus kembali ke pemicu setelah overlay ditutup.
 - Data posted terkunci dan ditandai jelas.
 - Aksi destruktif meminta alasan dan berada di `.danger-zone`, bukan di header.
+
+Catatan implementasi: varian modal saat ini hanya `--compact` (640px) dan
+`--wide` (1040px); belum ada varian 420–480px maupun komponen drawer.
 
 ## 6. Pola halaman
 
@@ -113,7 +152,7 @@ nilai, unit, dan tujuan. Tidak memakai kartu metrik besar.
 
 Rail tahapan `Mixing → Logging → Sterilisasi → Inokulasi → Lot`. Setiap tahap
 punya state (`done`, `active`, `blocked`, `upcoming`), nomor record, dan tautan
-ke tahap terkait. Horizontal di desktop, vertikal di mobile.
+ke tahap terkait. Horizontal pada 768px ke atas, vertikal di bawahnya.
 
 ### Ledger Workbench
 
@@ -133,7 +172,8 @@ tetap tenang.
   Timeline/Audit.
 - Record: RecordHeader, DetailGrid, Tabs, FormSection, StickyFormFooter,
   CostSummary.
-- Overlay: Dialog, Drawer, BottomSheet mobile, Popover, Menu.
+- Overlay: Dialog, Drawer, Popover, Menu. (BottomSheet tidak dipakai: kanal
+  ponsel adalah aplikasi native, §11.)
 - Feedback: InlineAlert, Toast, EmptyState, Skeleton, ErrorSummary.
 - Input: Input, Select, Combobox, DatePicker, NumberInput, FileUpload, Toggle.
 
@@ -147,8 +187,10 @@ loading, error, empty, dan read-only/draft.
 - Status tidak hanya dibedakan warna.
 - Transisi 120–160ms, hanya untuk perubahan state; `prefers-reduced-motion`
   dihormati.
-- Tabel penting tetap dapat digunakan pada 360px; mode lapangan mengutamakan
-  kartu record atau kolom prioritas.
+- Lebar uji: 1440 dan 1024 (desktop), 820 dan 744 (tablet). Di bawah 640px di
+  luar kontrak.
+- Di tablet, tabel tetap tabel dan kontrol memakai `density-field` (44px).
+  `.record-table` boleh menjadi kartu berlabel hanya di bawah 744px.
 
 ## 10. Kriteria selesai untuk layar baru
 
@@ -157,5 +199,17 @@ loading, error, empty, dan read-only/draft.
 - Tidak ada teks isi di bawah 12px.
 - Angka memakai `tabular-nums`; nomor record memakai monospace.
 - Form mengikuti tabel proporsi di atas.
-- Alur kritis dapat diselesaikan dengan keyboard dan pada lebar 360px.
+- Alur kritis dapat diselesaikan dengan keyboard pada lebar kontrak (≥744px).
 - Data posted/draft dan audit trail tidak berubah maknanya.
+
+## 11. Kanal ponsel dan batas implementasi
+
+- Ponsel Android **tidak** memakai web Hifa. Aplikasi native berdiri sendiri dan
+  memakai `/api/v1/` dengan autentikasi JWT.
+- Karena itu kontrak web berhenti di lebar tablet: tidak ada BottomSheet, tidak
+  ada `env(safe-area-inset-*)`, dan tidak ada penanganan keyboard virtual di
+  CSS.
+- Yang wajib disiapkan web untuk kanal native: kontrak endpoint per modul di
+  `/api/v1/`, token desain yang dapat dibaca mesin (palet, radius, density, dan
+  skema terang/gelap dari theme engine), serta kesepakatan identitas record
+  (nomor batch/lot/jurnal) agar sama di kedua kanal.
