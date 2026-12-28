@@ -1,6 +1,6 @@
 # Status Proyek — Hifa
 
-Diperbarui: 2026-12-27.
+Diperbarui: 2026-12-28.
 
 ## Tahap saat ini
 
@@ -13,6 +13,7 @@ Diperbarui: 2026-12-27.
 **Tambahan — Overhead Produksi dan Laporan HPP (selesai).**
 **Tambahan — Penjualan Order-to-Cash Tahap 1: Baglog (selesai).**
 **Tambahan — Portal Mitra dan Catatan Panen (selesai).**
+**Tambahan — Penjualan Bibit dan Bahan Baku tahap 2 (selesai).**
 
 Fondasi Tahap 0 tetap tersedia:
 
@@ -526,6 +527,33 @@ Yang ditambahkan pada Portal Mitra dan Catatan Panen (lihat
   ada kelas CSS/template baru yang memerlukan rebuild aset atau kenaikan
   `STATIC_VERSION`.
 
+Implementasi **Penjualan Bibit dan Bahan Baku (tahap 2)** selesai (lihat
+`docs/superpowers/specs/2026-12-28-penjualan-bibit-bahan-baku-design.md`):
+
+- Adapter produk `bibit` dan `material` berbasis stok `Material` (saldo
+  tersedia = `on_hand` dikurangi reservasi aktif tanpa mengurangi `sold`), dengan
+  produk bibit diturunkan dari `BibitProduct` dan produk bahan baku dari
+  `Material`. Satu `Material` boleh dipakai bersama oleh produk bibit dan bahan
+  baku; pemenuhan membuat satu mutasi keluar `MaterialMovement.Kind.SALE`
+  (`sale`, "Penjualan") per produk per tagihan tanpa jurnal sendiri dan
+  mengikuti tanggal tagihan. HPP tagihan berstatus `final` dari
+  `average_unit_cost` saat pemenuhan (biaya rata-rata 0 sah).
+- Gating fitur: `bibit` membutuhkan `sales` + `production-bibit`; `material`
+  membutuhkan `sales` + `stock-material`; `baglog` membutuhkan `sales`. Gating
+  hanya berlaku saat membuat harga/pesanan baru dan pilihan produk baru;
+  riwayat harga/tagihan dan transisi pesanan lama tetap berjalan. Jamur segar
+  (`mushroom`) masih ditolak dan menunggu desain stok/HPP panen.
+- Presisi kuantitas: bibit selalu `botol` dan bahan baku bersatuan diskret
+  (`pcs`, `pack`, `sak`, `paket`, `tabung`, `botol`) wajib bilangan bulat;
+  satuan bahan baku lain maksimal 4 angka desimal.
+- UI `/penjualan/` (dashboard stok multi-produk, harga jual, pesanan, detail
+  reservasi) dan laporan `/laporan/penjualan/` menampilkan jenis produk baglog,
+  bibit, dan bahan baku; tanpa perubahan skema dokumen penjualan, tanpa kelas CSS
+  baru/kenaikan `STATIC_VERSION`.
+- Tes adapter, layanan/gating, form/view, alur penuh pemenuhan bibit+bahan baku
+  (jurnal penjualan tunggal, mutasi `sale`, rollback stok kurang, riwayat saat
+  fitur/nonaktif), dan laporan penjualan multi-jenis.
+
 ## Tahap berikutnya
 
 Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
@@ -534,7 +562,7 @@ Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
 2. ~~Theme engine UI~~ (selesai — rincian di `docs/TEMA-UI.md`).
 3. ~~Modul inventori & keuangan inti~~ (selesai).
 4. ~~UI Produksi Baglog (Mixing, Logging, Sterilisasi, Inokulasi)~~ (selesai).
-5. ~~Overhead Produksi dan Laporan HPP~~ (selesai); ~~Penjualan Order-to-Cash tahap baglog~~ (selesai); lanjut adapter bibit/bahan baku/jamur, portal, platform admin lanjutan.
+5. ~~Overhead Produksi dan Laporan HPP~~ (selesai); ~~Penjualan Order-to-Cash tahap baglog~~ (selesai); ~~Penjualan bibit dan bahan baku tahap 2~~ (selesai); ~~Portal Mitra dan Catatan Panen~~ (selesai); jamur segar menunggu desain stok/HPP panen; lanjut platform admin lanjutan.
 6. Modul `reporting`: rekap produksi/panen/penjualan dan laporan lanjutan, ekspor PDF/Excel.
 7. Modul `hr`: pekerja, absensi BYOD, koreksi, kasbon, payroll (PPh 21/BPJS opsional).
 8. Modul `iot`: perangkat kumbung, ingest sensor, alert, jadwal penyiraman + override.

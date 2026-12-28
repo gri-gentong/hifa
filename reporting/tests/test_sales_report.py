@@ -8,7 +8,9 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.periods import month_label, month_value, shift_month
-from production.models import ProductionOverheadPeriod, Variety
+from inventory.models import Material, MaterialMovement
+from inventory.services import ensure_default_units, post_material_movement
+from production.models import BibitProduct, ProductionOverheadPeriod, Variety
 from reporting.sales import build_sales_report
 from reporting.tests.helpers import ChainFactory
 from sales.costs import invoice_totals, sales_month_metrics
@@ -19,6 +21,8 @@ from sales.services import (
     fulfill_sales_order,
     record_sales_payment,
     resolve_baglog_product,
+    resolve_bibit_product,
+    resolve_material_product,
     save_customer,
     save_sale_price,
 )
@@ -514,3 +518,115 @@ def test_sales_report_empty_month_shows_empty_states(client, tenant, owner):
     assert "Belum ada transaksi penjualan pada bulan ini." in html
     assert "Belum ada pembayaran pada bulan ini." in html
     assert "Belum ada tagihan dengan saldo pada akhir bulan ini." in html
+
+
+def test_sales_report_includes_bibit_and_material_product_types(
+    client, tenant, owner
+):
+    today = timezone.localdate()
+    month = today.replace(day=1)
+    variety = _variety(tenant, "Bibit Laporan")
+    bibit = BibitProduct.objects.get(
+        tenant=tenant, variety=variety, filial=BibitProduct.Filial.F0
+    )
+    bibit_product = resolve_bibit_product(tenant, bibit, user=owner)
+    save_sale_price(
+        tenant=tenant,
+        user=owner,
+        product_id=bibit_product.pk,
+        customer_id=None,
+        price_per_unit=Decimal("12000"),
+        effective_from=date(2020, 1, 1),
+    )
+    material = Material.objects.create(
+        tenant=tenant,
+        name="Bahan Laporan",
+        unit=ensure_default_units(tenant)["kg"],
+    )
+    material_product = resolve_material_product(tenant, material, user=owner)
+    save_sale_price(
+        tenant=tenant,
+        user=owner,
+        product_id=material_product.pk,
+        customer_id=None,
+        price_per_unit=Decimal("10000"),
+        effective_from=date(2020, 1, 1),
+    )
+    post_material_movement(
+        tenant=tenant,
+        material_id=bibit.material_id,
+        kind=MaterialMovement.Kind.OPENING,
+        quantity=Decimal("20"),
+        unit_cost=Decimal("5000"),
+        user=owner,
+    )
+    post_material_movement(
+        tenant=tenant,
+        material_id=material.pk,
+        kind=MaterialMovement.Kind.OPENING,
+        quantity=Decimal("100"),
+        unit_cost=Decimal("8000"),
+        user=owner,
+    )
+    customer = save_customer(
+        tenant=tenant, user=owner, name="Pelanggan Laporan Produk"
+    )
+    order = create_sales_order(
+        tenant=tenant,
+        customer_id=customer.pk,
+        user=owner,
+        order_date=today,
+        note="",
+        lines=[
+            {"product_id": bibit_product.pk, "quantity": Decimal("3")},
+            {"product_id": material_product.pk, "quantity": Decimal("2.5")},
+        ],
+    )
+    confirm_sales_order(tenant=tenant, order_id=order.pk, user=owner)
+    lines = list(order.lines.order_by("id"))
+    fulfill_sales_order(
+        tenant=tenant,
+        order_id=order.pk,
+        user=owner,
+        quantities={
+            lines[0].pk: Decimal("3"),
+            lines[1].pk: Decimal("2.5"),
+        },
+        invoice_date=today,
+    )
+
+    report = build_sales_report(tenant, month)
+    by_type = {row["product_type"]: row for row in report.by_product_type}
+    assert set(by_type) == {"bibit", "material"}
+    assert by_type["bibit"]["label"] == "Bibit"
+    assert by_type["bibit"]["revenue"] == Decimal("36000.00")
+    assert by_type["bibit"]["snapshot_cost"] == Decimal("15000.0000")
+    assert by_type["bibit"]["margin"] == Decimal("21000.00")
+    assert by_type["material"]["label"] == "Bahan baku"
+    assert by_type["material"]["revenue"] == Decimal("25000.00")
+    assert by_type["material"]["snapshot_cost"] == Decimal("20000.0000")
+    assert by_type["material"]["margin"] == Decimal("5000.00")
+
+    by_product = {
+        (row["product_type"], row["product_name"]): row
+        for row in report.by_product
+    }
+    assert ("bibit", bibit_product.name) in by_product
+    assert ("material", material_product.name) in by_product
+    assert by_product[("bibit", bibit_product.name)]["revenue"] == Decimal(
+        "36000.00"
+    )
+    assert by_product[("material", material_product.name)]["revenue"] == Decimal(
+        "25000.00"
+    )
+
+    client.force_login(owner)
+    response = client.get(
+        reverse("sales-report"), {"month": month_value(month)}
+    )
+    html = response.content.decode()
+    assert response.status_code == 200
+    assert "Bibit" in html
+    assert "Bahan baku" in html
+    assert bibit_product.name in html
+    assert material_product.name in html

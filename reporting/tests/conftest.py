@@ -25,6 +25,9 @@ def features():
     production = Feature.objects.create(
         code="production-baglog", name="Produksi Baglog", sort_order=30
     )
+    bib = Feature.objects.create(
+        code="production-bibit", name="Produksi Bibit", sort_order=37
+    )
     settings = Feature.objects.create(
         code="settings", name="Pengaturan", is_core=True, sort_order=90
     )
@@ -34,6 +37,7 @@ def features():
         "dashboard": dashboard,
         "stock": stock,
         "production-baglog": production,
+        "production-bibit": bib,
         "settings": settings,
         "finance": finance,
         "sales": sales,
