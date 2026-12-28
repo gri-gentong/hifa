@@ -5,6 +5,8 @@ from uuid import uuid4
 import pytest
 from django.utils import timezone
 
+from inventory.models import Material
+from inventory.services import ensure_default_units
 from production.models import BibitProduct, Variety
 from reporting.tests.helpers import ChainFactory
 from sales.models import (
@@ -20,10 +22,17 @@ from sales.models import (
     SalesReservationMovement,
 )
 from sales.services import (
+    allowed_sales_products,
     baglog_stock_rows,
     current_sales_price,
     customer_queryset,
+    enabled_sales_product_types,
+    parse_sales_product_choice,
+    price_product_choices,
     resolve_baglog_product,
+    resolve_bibit_product,
+    resolve_material_product,
+    resolve_sales_product_choice,
     sale_price_rows,
     sales_metrics,
     save_baglog_price,
@@ -31,6 +40,7 @@ from sales.services import (
     save_sale_price,
     stock_rows,
 )
+from tenancy.models import PlanFeature
 
 pytestmark = pytest.mark.django_db
 
@@ -62,6 +72,22 @@ def _bibit_product(tenant):
         name=f"Bibit {uuid4().hex[:6]}",
         unit_label="botol",
         bibit_product=bibit,
+    )
+
+
+def _mushroom_product(tenant):
+    return SalesProduct.objects.create(
+        tenant=tenant,
+        product_type=SalesProduct.ProductType.MUSHROOM,
+        name=f"Jamur {uuid4().hex[:6]}",
+        unit_label="kg",
+    )
+
+
+def _material(tenant, *, name=None):
+    unit = ensure_default_units(tenant)["kg"]
+    return Material.objects.create(
+        tenant=tenant, name=name or f"Material {uuid4().hex[:8]}", unit=unit
     )
 
 
@@ -449,12 +475,12 @@ def test_save_sale_price_validates_scope_active_state_support_and_duplicate(
             effective_from=date(2026, 12, 2),
         )
 
-    bibit_product = _bibit_product(tenant)
+    mushroom_product = _mushroom_product(tenant)
     with pytest.raises(ValueError, match="belum tersedia"):
         save_sale_price(
             tenant=tenant,
             user=owner,
-            product_id=bibit_product.pk,
+            product_id=mushroom_product.pk,
             customer_id=None,
             price_per_unit="10000",
             effective_from=date(2026, 12, 2),
@@ -923,3 +949,283 @@ def test_sales_metrics_computes_baglog_stock_orders_receivables_and_month(
     }
     assert submitted_order.status == SalesOrder.Status.SUBMITTED
     assert sales_metrics(tenant) == metrics
+
+
+def test_resolve_bibit_and_material_products_sync_master_and_isolate_tenant(
+    tenant, other_tenant
+):
+    other_tenant, _other_owner = other_tenant
+    variety = _variety(tenant, name="Tiram Resolver")
+    bibit = BibitProduct.objects.get(
+        tenant=tenant, variety=variety, filial=BibitProduct.Filial.F0
+    )
+
+    bibit_product = resolve_bibit_product(tenant, bibit)
+    again = resolve_bibit_product(tenant, bibit)
+    assert again.pk == bibit_product.pk
+    assert SalesProduct.objects.filter(
+        tenant=tenant, product_type=SalesProduct.ProductType.BIBIT, bibit_product=bibit
+    ).count() == 1
+    assert bibit_product.name == str(bibit)
+    assert bibit_product.unit_label == bibit.material.unit.name
+    assert bibit_product.is_active is True
+
+    variety.name = "Tiram Resolver Baru"
+    variety.save(update_fields=["name"])
+    bibit.refresh_from_db()
+    synced = resolve_bibit_product(tenant, bibit)
+    assert synced.name == str(bibit)
+    bibit.is_active = False
+    bibit.save(update_fields=["is_active"])
+    assert resolve_bibit_product(tenant, bibit).is_active is False
+
+    material = _material(tenant, name="Serbuk Kayu Resolver")
+    material_product = resolve_material_product(tenant, material)
+    assert resolve_material_product(tenant, material).pk == material_product.pk
+    assert material_product.name == material.name
+    assert material_product.unit_label == material.unit.name
+    assert material_product.is_active is True
+    material.is_active = False
+    material.save(update_fields=["is_active"])
+    assert resolve_material_product(tenant, material).is_active is False
+
+    other_variety = _variety(other_tenant)
+    other_bibit = BibitProduct.objects.get(
+        tenant=other_tenant, variety=other_variety, filial=BibitProduct.Filial.F0
+    )
+    other_material = _material(other_tenant)
+    with pytest.raises(ValueError, match="tenant yang sama"):
+        resolve_bibit_product(tenant, other_bibit)
+    with pytest.raises(ValueError, match="tenant yang sama"):
+        resolve_material_product(tenant, other_material)
+
+
+def test_enabled_sales_product_types_and_allowed_products_gate_features(
+    tenant, features, plan
+):
+    baglog_variety = _variety(tenant, name="Tiram Izin")
+    baglog_product = resolve_baglog_product(tenant, baglog_variety)
+    bibit_variety = _variety(tenant, name="Bibit Izin")
+    bibit = BibitProduct.objects.get(
+        tenant=tenant, variety=bibit_variety, filial=BibitProduct.Filial.F0
+    )
+    bibit_product = resolve_bibit_product(tenant, bibit)
+    material = _material(tenant, name="Material Izin")
+    material_product = resolve_material_product(tenant, material)
+    mushroom_product = _mushroom_product(tenant)
+
+    assert enabled_sales_product_types(tenant) == ("baglog", "bibit", "material")
+    allowed = list(allowed_sales_products(tenant))
+    assert baglog_product in allowed
+    assert bibit_product in allowed
+    assert material_product in allowed
+    assert mushroom_product not in allowed
+
+    PlanFeature.objects.filter(
+        plan=plan, feature=features["production-bibit"]
+    ).delete()
+    assert enabled_sales_product_types(tenant) == ("baglog", "material")
+    allowed = list(allowed_sales_products(tenant))
+    assert bibit_product not in allowed
+    assert material_product in allowed
+    assert baglog_product in allowed
+
+    material.is_active = False
+    material.save(update_fields=["is_active"])
+    allowed = list(allowed_sales_products(tenant))
+    assert material_product not in allowed
+    assert baglog_product in allowed
+
+    PlanFeature.objects.filter(plan=plan, feature=features["sales"]).delete()
+    assert enabled_sales_product_types(tenant) == ()
+    assert list(allowed_sales_products(tenant)) == []
+
+
+def test_price_product_choices_and_resolve_choice(tenant, features, plan):
+    variety = _variety(tenant, name="Tiram Pilihan")
+    baglog_product = resolve_baglog_product(tenant, variety)
+    bibit_variety = _variety(tenant, name="Bibit Pilihan")
+    bibit = BibitProduct.objects.get(
+        tenant=tenant, variety=bibit_variety, filial=BibitProduct.Filial.F0
+    )
+    material = _material(tenant, name="Bahan Pilihan")
+
+    choices = price_product_choices(tenant)
+    assert [label for label, _options in choices] == [
+        "Baglog",
+        "Bibit",
+        "Bahan baku",
+    ]
+    grouped = dict(choices)
+    assert (f"baglog:{variety.pk}", variety.name) in grouped["Baglog"]
+    assert all(value.startswith("baglog:") for value, _ in grouped["Baglog"])
+    assert (f"bibit:{bibit.pk}", str(bibit)) in grouped["Bibit"]
+    assert all(value.startswith("bibit:") for value, _ in grouped["Bibit"])
+    assert (
+        f"material:{material.pk}",
+        f"{material.name} ({material.unit.name})",
+    ) in grouped["Bahan baku"]
+    assert all(
+        value.startswith("material:") for value, _ in grouped["Bahan baku"]
+    )
+
+    assert parse_sales_product_choice("bibit:3") == ("bibit", 3)
+    for invalid in ("bibit", "bibit:abc", "mushroom:1", ":1", "bibit:0", "bibit:1:2", ""):
+        with pytest.raises(ValueError, match="tidak valid"):
+            parse_sales_product_choice(invalid)
+
+    resolved_bibit = resolve_sales_product_choice(tenant, f"bibit:{bibit.pk}")
+    assert resolved_bibit.pk == bibit_product_pk(tenant, bibit)
+    assert resolve_sales_product_choice(
+        tenant, f"material:{material.pk}"
+    ).pk == resolve_material_product(tenant, material).pk
+    assert resolve_sales_product_choice(
+        tenant, f"baglog:{variety.pk}"
+    ).pk == baglog_product.pk
+
+    inactive_material = _material(tenant, name="Material Mati")
+    inactive_material.is_active = False
+    inactive_material.save(update_fields=["is_active"])
+    with pytest.raises(ValueError, match="tidak aktif"):
+        resolve_sales_product_choice(tenant, f"material:{inactive_material.pk}")
+
+    PlanFeature.objects.filter(
+        plan=plan, feature=features["production-bibit"]
+    ).delete()
+    with pytest.raises(
+        ValueError, match="Fitur penjualan bibit belum aktif untuk tenant ini."
+    ):
+        resolve_sales_product_choice(tenant, f"bibit:{bibit.pk}")
+
+
+def bibit_product_pk(tenant, bibit):
+    return SalesProduct.objects.get(
+        tenant=tenant,
+        product_type=SalesProduct.ProductType.BIBIT,
+        bibit_product=bibit,
+    ).pk
+
+
+def test_resolve_choice_rejects_foreign_master(tenant, other_tenant):
+    other_tenant, _other_owner = other_tenant
+    other_material = _material(other_tenant)
+    with pytest.raises(ValueError, match="tidak ditemukan"):
+        resolve_sales_product_choice(
+            tenant, f"material:{other_material.pk}"
+        )
+
+
+def test_save_sale_price_bibit_material_and_feature_gate(
+    tenant, owner, features, plan
+):
+    bibit_variety = _variety(tenant, name="Bibit Harga")
+    bibit = BibitProduct.objects.get(
+        tenant=tenant, variety=bibit_variety, filial=BibitProduct.Filial.F0
+    )
+    bibit_product = resolve_bibit_product(tenant, bibit)
+    material = _material(tenant, name="Material Harga")
+    material_product = resolve_material_product(tenant, material)
+
+    bibit_price = save_sale_price(
+        tenant=tenant,
+        user=owner,
+        product_id=bibit_product.pk,
+        customer_id=None,
+        price_per_unit="12000",
+        effective_from=date(2026, 12, 1),
+    )
+    material_price = save_sale_price(
+        tenant=tenant,
+        user=owner,
+        product_id=material_product.pk,
+        customer_id=None,
+        price_per_unit="9000",
+        effective_from=date(2026, 12, 1),
+    )
+    assert bibit_price.product_id == bibit_product.pk
+    assert material_price.product_id == material_product.pk
+
+    PlanFeature.objects.filter(
+        plan=plan, feature=features["production-bibit"]
+    ).delete()
+    with pytest.raises(
+        ValueError, match="Fitur penjualan bibit belum aktif untuk tenant ini."
+    ):
+        save_sale_price(
+            tenant=tenant,
+            user=owner,
+            product_id=bibit_product.pk,
+            customer_id=None,
+            price_per_unit="13000",
+            effective_from=date(2026, 12, 2),
+        )
+
+    features["stock"].is_active = False
+    features["stock"].save(update_fields=["is_active"])
+    with pytest.raises(
+        ValueError,
+        match="Fitur penjualan bahan baku belum aktif untuk tenant ini.",
+    ):
+        save_sale_price(
+            tenant=tenant,
+            user=owner,
+            product_id=material_product.pk,
+            customer_id=None,
+            price_per_unit="9500",
+            effective_from=date(2026, 12, 2),
+        )
+
+    with pytest.raises(ValueError, match="belum tersedia"):
+        save_sale_price(
+            tenant=tenant,
+            user=owner,
+            product_id=_mushroom_product(tenant).pk,
+            customer_id=None,
+            price_per_unit="10000",
+            effective_from=date(2026, 12, 2),
+        )
+
+
+def test_sale_price_rows_filter_product_id_and_type_keeps_history_after_feature_disabled(
+    tenant, owner, features, plan
+):
+    variety = _variety(tenant, name="Tiram Riwayat")
+    baglog_product = resolve_baglog_product(tenant, variety)
+    bibit_variety = _variety(tenant, name="Bibit Riwayat")
+    bibit = BibitProduct.objects.get(
+        tenant=tenant, variety=bibit_variety, filial=BibitProduct.Filial.F0
+    )
+    bibit_product = resolve_bibit_product(tenant, bibit)
+    material = _material(tenant, name="Material Riwayat")
+    material_product = resolve_material_product(tenant, material)
+    for product, amount in (
+        (baglog_product, "10000"),
+        (bibit_product, "12000"),
+        (material_product, "9000"),
+    ):
+        save_sale_price(
+            tenant=tenant,
+            user=owner,
+            product_id=product.pk,
+            customer_id=None,
+            price_per_unit=amount,
+            effective_from=date(2026, 12, 1),
+        )
+
+    by_product = sale_price_rows(
+        tenant, product_id=material_product.pk, on_date=date(2026, 12, 10)
+    )
+    assert [row["product"].pk for row in by_product] == [material_product.pk]
+    by_type = sale_price_rows(
+        tenant,
+        product_type=SalesProduct.ProductType.BIBIT,
+        on_date=date(2026, 12, 10),
+    )
+    assert [row["product"].pk for row in by_type] == [bibit_product.pk]
+
+    PlanFeature.objects.filter(
+        plan=plan, feature=features["production-bibit"]
+    ).delete()
+    history = sale_price_rows(tenant, on_date=date(2026, 12, 10))
+    assert bibit_product.pk in {row["product"].pk for row in history}
+    assert material_product.pk in {row["product"].pk for row in history}

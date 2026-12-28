@@ -20,6 +20,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from tenancy.models import Tenant
+from tenancy.services import feature_enabled
 from tenancy.validators import validate_email_address
 
 from .models import (
@@ -220,6 +221,267 @@ def resolve_baglog_product(tenant, variety, *, user=None):
         return product
 
 
+def resolve_bibit_product(tenant, bibit_product, *, user=None):
+    """Sediakan SalesProduct bibit per tenant+BibitProduct dan sinkronkan master."""
+    from production.models import BibitProduct
+
+    tenant_id = _require_tenant_id(tenant)
+    if bibit_product is None or not getattr(bibit_product, "pk", None):
+        raise ValueError("Produk bibit wajib diisi.")
+    master = (
+        BibitProduct.objects.select_related("variety", "material__unit")
+        .filter(pk=bibit_product.pk)
+        .first()
+    )
+    if master is None or master.tenant_id != tenant_id:
+        raise ValueError("Produk bibit harus berasal dari tenant yang sama.")
+
+    with transaction.atomic():
+        _lock_tenant(tenant)
+        name = str(master)
+        unit_label = master.material.unit.name
+        is_active = bool(
+            master.is_active and master.material.is_active and master.variety.is_active
+        )
+        product, _created = SalesProduct.objects.get_or_create(
+            tenant_id=tenant_id,
+            product_type=SalesProduct.ProductType.BIBIT,
+            bibit_product=master,
+            defaults={
+                "name": name,
+                "unit_label": unit_label,
+                "is_active": is_active,
+            },
+        )
+        product.name = name
+        product.unit_label = unit_label
+        product.is_active = is_active
+        product.save(update_fields=["name", "unit_label", "is_active", "updated_at"])
+        return product
+
+
+def resolve_material_product(tenant, material, *, user=None):
+    """Sediakan SalesProduct bahan baku per tenant+Material dan sinkronkan master."""
+    from inventory.models import Material
+
+    tenant_id = _require_tenant_id(tenant)
+    if material is None or not getattr(material, "pk", None):
+        raise ValueError("Material wajib diisi.")
+    master = (
+        Material.objects.select_related("unit")
+        .filter(pk=material.pk)
+        .first()
+    )
+    if master is None or master.tenant_id != tenant_id:
+        raise ValueError("Material harus berasal dari tenant yang sama.")
+
+    with transaction.atomic():
+        _lock_tenant(tenant)
+        name = (master.name or "").strip()
+        unit_label = master.unit.name
+        is_active = bool(master.is_active)
+        product, _created = SalesProduct.objects.get_or_create(
+            tenant_id=tenant_id,
+            product_type=SalesProduct.ProductType.MATERIAL,
+            material=master,
+            defaults={
+                "name": name,
+                "unit_label": unit_label,
+                "is_active": is_active,
+            },
+        )
+        product.name = name
+        product.unit_label = unit_label
+        product.is_active = is_active
+        product.save(update_fields=["name", "unit_label", "is_active", "updated_at"])
+        return product
+
+
+def enabled_sales_product_types(tenant):
+    """Jenis produk yang boleh dijual tenant berdasarkan fitur aktif."""
+    if tenant is None or not getattr(tenant, "pk", None):
+        return ()
+    if not feature_enabled(tenant, "sales"):
+        return ()
+    types = ["baglog"]
+    if feature_enabled(tenant, "production-bibit"):
+        types.append("bibit")
+    if feature_enabled(tenant, "stock-material"):
+        types.append("material")
+    return tuple(types)
+
+
+def allowed_sales_products(tenant):
+    """Produk aktif tenant dari jenis yang fiturnya aktif dan master aktif."""
+    tenant_id = getattr(tenant, "pk", None)
+    if not tenant_id:
+        return SalesProduct.objects.none()
+    types = enabled_sales_product_types(tenant)
+    if not types:
+        return SalesProduct.objects.none()
+    return (
+        SalesProduct.objects.filter(
+            tenant_id=tenant_id,
+            product_type__in=types,
+            is_active=True,
+        )
+        .select_related(
+            "variety",
+            "bibit_product__variety",
+            "bibit_product__material__unit",
+            "material__unit",
+        )
+        .filter(
+            Q(
+                product_type=SalesProduct.ProductType.BAGLOG,
+                variety__is_active=True,
+            )
+            | Q(
+                product_type=SalesProduct.ProductType.BIBIT,
+                bibit_product__is_active=True,
+                bibit_product__variety__is_active=True,
+                bibit_product__material__is_active=True,
+            )
+            | Q(
+                product_type=SalesProduct.ProductType.MATERIAL,
+                material__is_active=True,
+            )
+        )
+        .order_by("product_type", "name", "id")
+    )
+
+
+_PRODUCT_TYPE_FEATURE_MESSAGES = {
+    SalesProduct.ProductType.BIBIT: "Fitur penjualan bibit belum aktif untuk tenant ini.",
+    SalesProduct.ProductType.MATERIAL: (
+        "Fitur penjualan bahan baku belum aktif untuk tenant ini."
+    ),
+}
+
+
+def _ensure_sales_product_type_enabled(tenant, product_type):
+    if product_type in enabled_sales_product_types(tenant):
+        return
+    message = _PRODUCT_TYPE_FEATURE_MESSAGES.get(product_type)
+    if message is None:
+        message = "Fitur penjualan belum aktif untuk tenant ini."
+    raise ValueError(message)
+
+
+def price_product_choices(tenant):
+    """Pilihan master produk untuk form harga, dikelompokkan per jenis produk."""
+    from inventory.models import Material
+    from production.models import BibitProduct, Variety
+
+    tenant_id = getattr(tenant, "pk", None)
+    if not tenant_id:
+        return []
+    enabled = enabled_sales_product_types(tenant)
+    choices = []
+    if SalesProduct.ProductType.BAGLOG in enabled:
+        options = [
+            (f"{SalesProduct.ProductType.BAGLOG}:{variety.pk}", variety.name)
+            for variety in Variety.objects.filter(
+                tenant_id=tenant_id, is_active=True
+            ).order_by("name", "id")
+        ]
+        if options:
+            choices.append(("Baglog", options))
+    if SalesProduct.ProductType.BIBIT in enabled:
+        options = [
+            (f"{SalesProduct.ProductType.BIBIT}:{bibit.pk}", str(bibit))
+            for bibit in BibitProduct.objects.filter(
+                tenant_id=tenant_id,
+                is_active=True,
+                variety__is_active=True,
+                material__is_active=True,
+            )
+            .select_related("variety", "material")
+            .order_by("variety__name", "filial", "id")
+        ]
+        if options:
+            choices.append(("Bibit", options))
+    if SalesProduct.ProductType.MATERIAL in enabled:
+        options = [
+            (
+                f"{SalesProduct.ProductType.MATERIAL}:{material.pk}",
+                f"{material.name} ({material.unit.name})",
+            )
+            for material in Material.objects.filter(
+                tenant_id=tenant_id, is_active=True
+            )
+            .select_related("unit")
+            .order_by("name", "id")
+        ]
+        if options:
+            choices.append(("Bahan baku", options))
+    return choices
+
+
+def parse_sales_product_choice(value):
+    """Ubah nilai '<jenis>:<pk>' menjadi tuple jenis produk dan pk master."""
+    if not isinstance(value, str):
+        raise ValueError("Produk yang dipilih tidak valid.")
+    parts = value.strip().split(":")
+    if len(parts) != 2:
+        raise ValueError("Produk yang dipilih tidak valid.")
+    product_type, raw_pk = parts
+    if product_type not in (
+        SalesProduct.ProductType.BAGLOG,
+        SalesProduct.ProductType.BIBIT,
+        SalesProduct.ProductType.MATERIAL,
+    ):
+        raise ValueError("Produk yang dipilih tidak valid.")
+    if not raw_pk.isascii() or not raw_pk.isdigit() or int(raw_pk) <= 0:
+        raise ValueError("Produk yang dipilih tidak valid.")
+    return product_type, int(raw_pk)
+
+
+def resolve_sales_product_choice(tenant, value, *, user=None):
+    """Resolve pilihan form harga menjadi SalesProduct dan pastikan masih sah."""
+    from inventory.models import Material
+    from production.models import BibitProduct, Variety
+
+    tenant_id = _require_tenant_id(tenant)
+    product_type, pk = parse_sales_product_choice(value)
+    _ensure_sales_product_type_enabled(tenant, product_type)
+
+    if product_type == SalesProduct.ProductType.BAGLOG:
+        master = Variety.objects.filter(pk=pk, tenant_id=tenant_id).first()
+        if master is None:
+            raise ValueError("Sumber produk penjualan tidak ditemukan pada tenant ini.")
+        if not master.is_active:
+            raise ValueError("Sumber produk penjualan tidak aktif.")
+        return resolve_baglog_product(tenant, master, user=user)
+
+    if product_type == SalesProduct.ProductType.BIBIT:
+        master = (
+            BibitProduct.objects.select_related("variety", "material")
+            .filter(pk=pk, tenant_id=tenant_id)
+            .first()
+        )
+        if master is None:
+            raise ValueError("Sumber produk penjualan tidak ditemukan pada tenant ini.")
+        if not (
+            master.is_active
+            and master.variety.is_active
+            and master.material.is_active
+        ):
+            raise ValueError("Sumber produk penjualan tidak aktif.")
+        return resolve_bibit_product(tenant, master, user=user)
+
+    master = (
+        Material.objects.select_related("unit")
+        .filter(pk=pk, tenant_id=tenant_id)
+        .first()
+    )
+    if master is None:
+        raise ValueError("Sumber produk penjualan tidak ditemukan pada tenant ini.")
+    if not master.is_active:
+        raise ValueError("Sumber produk penjualan tidak aktif.")
+    return resolve_material_product(tenant, master, user=user)
+
+
 def _require_tenant_id(tenant):
     tenant_id = getattr(tenant, "pk", None)
     if not tenant_id:
@@ -320,6 +582,7 @@ def save_sale_price(
         if product is None:
             raise ValueError("Produk penjualan tidak ditemukan pada tenant ini.")
         adapter = require_supported_adapter(product)
+        _ensure_sales_product_type_enabled(tenant, product.product_type)
         if not product.is_active:
             raise ValueError("Produk penjualan tidak aktif.")
         if not adapter.is_source_active(product):
@@ -397,6 +660,7 @@ def sale_price_rows(
     tenant,
     *,
     product_type=None,
+    product_id=None,
     variety_id=None,
     customer_id=None,
     on_date=None,
@@ -411,11 +675,19 @@ def sale_price_rows(
 
     queryset = (
         SalesPrice.objects.filter(tenant_id=tenant_id)
-        .select_related("product", "product__variety", "customer")
+        .select_related(
+            "product",
+            "product__variety",
+            "product__bibit_product",
+            "product__material",
+            "customer",
+        )
         .order_by("-effective_from", "-id")
     )
     if product_type:
         queryset = queryset.filter(product__product_type=product_type)
+    if product_id not in (None, ""):
+        queryset = queryset.filter(product_id=_as_pk(product_id, "Produk penjualan"))
     if variety_id not in (None, ""):
         queryset = queryset.filter(product__variety_id=_as_pk(variety_id, "Varietas"))
     if customer_id not in (None, ""):
@@ -440,6 +712,7 @@ def sale_price_rows(
                 "id": price.pk,
                 "product": price.product,
                 "product_type": price.product.product_type,
+                "product_type_label": price.product.get_product_type_display(),
                 "product_name": price.product.name,
                 "unit_label": price.product.unit_label,
                 "variety": price.product.variety,
@@ -685,6 +958,7 @@ def create_sales_order(*, tenant, customer_id, user, order_date, note="", lines)
                 "Produk penjualan",
             )
             adapter = require_supported_adapter(product)
+            _ensure_sales_product_type_enabled(tenant, product.product_type)
             if not product.is_active:
                 raise ValueError("Produk penjualan tidak aktif.")
             if not adapter.is_source_active(product):

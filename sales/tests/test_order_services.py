@@ -5,6 +5,8 @@ from uuid import uuid4
 import pytest
 from django.utils import timezone
 
+from inventory.models import Material, MaterialBalance
+from inventory.services import ensure_default_units
 from production.models import BibitProduct, Variety
 from reporting.tests.helpers import ChainFactory
 from sales.models import (
@@ -25,6 +27,8 @@ from sales.services import (
     reject_or_cancel_sales_order,
     reserve_new_sales_stock,
     resolve_baglog_product,
+    resolve_bibit_product,
+    resolve_material_product,
     save_customer,
     save_sale_price,
 )
@@ -372,21 +376,14 @@ def test_create_sales_order_rejects_invalid_lines_customer_dates_and_products(
     with pytest.raises(ValueError, match="Sumber produk penjualan tidak aktif"):
         make([{"product_id": stale_product.pk, "quantity": "1"}])
 
-    bibit_variety = _variety(tenant)
-    bibit = BibitProduct.objects.get(
+    mushroom_product = SalesProduct.objects.create(
         tenant=tenant,
-        variety=bibit_variety,
-        filial=BibitProduct.Filial.F0,
-    )
-    bibit_product = SalesProduct.objects.create(
-        tenant=tenant,
-        product_type=SalesProduct.ProductType.BIBIT,
-        name="Bibit Belum Didukung",
-        unit_label="botol",
-        bibit_product=bibit,
+        product_type=SalesProduct.ProductType.MUSHROOM,
+        name="Jamur Belum Didukung",
+        unit_label="kg",
     )
     with pytest.raises(ValueError, match="belum tersedia"):
-        make([{"product_id": bibit_product.pk, "quantity": "1"}])
+        make([{"product_id": mushroom_product.pk, "quantity": "1"}])
 
     other_variety = _variety(other_tenant)
     other_product = resolve_baglog_product(other_tenant, other_variety, user=other_owner)
@@ -1091,3 +1088,119 @@ def test_order_queryset_filters_search_prefetch_pagination_and_isolates_tenant(
         )
     ) == [order_b]
     assert list(order_queryset(None)) == []
+
+
+def _material_master(tenant, name, unit_code="kg"):
+    return Material.objects.create(
+        tenant=tenant,
+        name=name,
+        unit=ensure_default_units(tenant)[unit_code],
+    )
+
+
+def test_create_sales_order_bibit_material_quantity_rules_and_feature_gate(
+    tenant, owner, features, plan
+):
+    today = timezone.localdate()
+    bibit_variety = _variety(tenant, name="Bibit Pesanan")
+    bibit = BibitProduct.objects.get(
+        tenant=tenant, variety=bibit_variety, filial=BibitProduct.Filial.F0
+    )
+    bibit_product = resolve_bibit_product(tenant, bibit, user=owner)
+    material = _material_master(tenant, "Serbuk Pesanan")
+    material_product = resolve_material_product(tenant, material, user=owner)
+    pcs_material = _material_master(tenant, "Plastik Pesanan", "pcs")
+    pcs_product = resolve_material_product(tenant, pcs_material, user=owner)
+    for product, amount in (
+        (bibit_product, "12000"),
+        (material_product, "9000"),
+        (pcs_product, "1000"),
+    ):
+        save_sale_price(
+            tenant=tenant,
+            user=owner,
+            product_id=product.pk,
+            customer_id=None,
+            price_per_unit=amount,
+            effective_from=today - timedelta(days=20),
+        )
+    customer = _customer(tenant, owner, name="Toko Pesanan Bibit Material")
+
+    order = create_sales_order(
+        tenant=tenant,
+        customer_id=customer.pk,
+        user=owner,
+        order_date=today,
+        note="",
+        lines=[
+            {"product_id": bibit_product.pk, "quantity": "3"},
+            {"product_id": material_product.pk, "quantity": "2.5"},
+        ],
+    )
+    lines = list(order.lines.order_by("id"))
+    assert [line.quantity for line in lines] == [
+        Decimal("3.0000"),
+        Decimal("2.5000"),
+    ]
+    assert [line.unit_label for line in lines] == [
+        bibit.material.unit.name,
+        material.unit.name,
+    ]
+
+    def make(lines):
+        return create_sales_order(
+            tenant=tenant,
+            customer_id=customer.pk,
+            user=owner,
+            order_date=today,
+            note="",
+            lines=lines,
+        )
+
+    with pytest.raises(ValueError, match="bilangan bulat"):
+        make([{"product_id": bibit_product.pk, "quantity": "2.5"}])
+    with pytest.raises(ValueError, match="harus bilangan bulat"):
+        make([{"product_id": pcs_product.pk, "quantity": "1.5"}])
+    with pytest.raises(ValueError, match="maksimal memiliki 4 angka desimal"):
+        make([{"product_id": material_product.pk, "quantity": "1.23456"}])
+
+    MaterialBalance.objects.update_or_create(
+        material=bibit.material,
+        defaults={
+            "on_hand": Decimal("10"),
+            "inventory_value": Decimal("50000"),
+            "average_unit_cost": Decimal("5000"),
+        },
+    )
+    MaterialBalance.objects.update_or_create(
+        material=material,
+        defaults={
+            "on_hand": Decimal("10"),
+            "inventory_value": Decimal("40000"),
+            "average_unit_cost": Decimal("4000"),
+        },
+    )
+
+    # Pesanan lama tetap dapat dikonfirmasi walau fitur sumber dimatikan.
+    PlanFeature.objects.filter(
+        plan=plan, feature=features["production-bibit"]
+    ).delete()
+    features["stock"].is_active = False
+    features["stock"].save(update_fields=["is_active"])
+    with pytest.raises(
+        ValueError, match="Fitur penjualan bibit belum aktif untuk tenant ini."
+    ):
+        make([{"product_id": bibit_product.pk, "quantity": "1"}])
+    with pytest.raises(
+        ValueError,
+        match="Fitur penjualan bahan baku belum aktif untuk tenant ini.",
+    ):
+        make([{"product_id": material_product.pk, "quantity": "1"}])
+
+    confirmed = confirm_sales_order(
+        tenant=tenant, order_id=order.pk, user=owner
+    )
+    assert confirmed.status == SalesOrder.Status.APPROVED
+    assert SalesReservation.objects.filter(
+        order_line__order=order, material__isnull=False
+    ).count() == 2
