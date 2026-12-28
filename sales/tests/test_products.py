@@ -6,7 +6,8 @@ from uuid import uuid4
 import pytest
 from django.utils import timezone
 
-from inventory.models import Material
+from finance.models import JournalEntry
+from inventory.models import Material, MaterialBalance
 from inventory.services import ensure_default_units
 from production.models import BibitProduct, ProductionOverheadPeriod, Variety
 from reporting.tests.helpers import ChainFactory
@@ -208,8 +209,12 @@ def _setup_baglog(
     )
 
 
-def test_supported_product_types_only_baglog():
-    assert SUPPORTED_PRODUCT_TYPES == {SalesProduct.ProductType.BAGLOG}
+def test_supported_product_types_baglog_bibit_and_material():
+    assert SUPPORTED_PRODUCT_TYPES == {
+        SalesProduct.ProductType.BAGLOG,
+        SalesProduct.ProductType.BIBIT,
+        SalesProduct.ProductType.MATERIAL,
+    }
 
 
 def test_registry_baglog_and_unknown_product_types(tenant, owner):
@@ -226,6 +231,10 @@ def test_registry_baglog_and_unknown_product_types(tenant, owner):
     assert isinstance(get_adapter("bibit"), BibitAdapter)
     assert isinstance(get_adapter("material"), MaterialAdapter)
     assert isinstance(get_adapter("mushroom"), MushroomAdapter)
+    bibit_product = _bibit_product(tenant)
+    material_product = _material_product(tenant)
+    assert isinstance(require_supported_adapter(bibit_product), BibitAdapter)
+    assert isinstance(require_supported_adapter(material_product), MaterialAdapter)
 
     with pytest.raises(ValueError, match="tidak dikenal"):
         get_adapter("tidak-ada")
@@ -235,75 +244,46 @@ def test_registry_baglog_and_unknown_product_types(tenant, owner):
         require_supported_adapter("tidak-ada")
 
 
-def test_contract_adapters_are_unsupported_and_reject_operations(tenant):
-    products = {
-        "bibit": _bibit_product(tenant),
-        "material": _material_product(tenant),
-        "mushroom": _mushroom_product(tenant),
+def test_contract_mushroom_adapter_is_unsupported_and_rejects_operations(tenant):
+    product = _mushroom_product(tenant)
+    adapter = get_adapter(product)
+    assert isinstance(adapter, MushroomAdapter)
+    assert isinstance(adapter, BaseProductAdapter)
+    assert adapter.is_supported is False
+    assert adapter.supports_late_cost is False
+    assert adapter.journal_accounts() == {
+        "revenue_key": "SALES_REVENUE_MUSHROOM",
+        "cogs_key": "COGS_MUSHROOM",
+        "inventory_key": "MUSHROOM_INVENTORY",
     }
-    expectations = {
-        "bibit": (
-            BibitAdapter,
-            {
-                "revenue_key": "SALES_REVENUE_BIBIT",
-                "cogs_key": "COGS_BIBIT",
-                "inventory_key": "RAW_MATERIAL_INVENTORY",
-            },
-        ),
-        "material": (
-            MaterialAdapter,
-            {
-                "revenue_key": "SALES_REVENUE_MATERIAL",
-                "cogs_key": "COGS_MATERIAL",
-                "inventory_key": "RAW_MATERIAL_INVENTORY",
-            },
-        ),
-        "mushroom": (
-            MushroomAdapter,
-            {
-                "revenue_key": "SALES_REVENUE_MUSHROOM",
-                "cogs_key": "COGS_MUSHROOM",
-                "inventory_key": "MUSHROOM_INVENTORY",
-            },
-        ),
-    }
+    with pytest.raises(
+        ValueError,
+        match="Penjualan jenis mushroom belum tersedia pada tahap ini.",
+    ):
+        require_supported_adapter(product)
 
-    for product_type, (adapter_class, accounts) in expectations.items():
-        product = products[product_type]
-        adapter = get_adapter(product)
-        assert isinstance(adapter, adapter_class)
-        assert isinstance(adapter, BaseProductAdapter)
-        assert adapter.is_supported is False
-        assert adapter.supports_late_cost is False
-        assert adapter.journal_accounts() == accounts
-        with pytest.raises(
-            ValueError,
-            match=f"Penjualan jenis {product_type} belum tersedia pada tahap ini.",
-        ):
-            require_supported_adapter(product)
-
-        with pytest.raises(ValueError, match="belum tersedia pada tahap ini"):
-            adapter.validate_quantity(product, Decimal("1"))
-        with pytest.raises(ValueError, match="belum tersedia pada tahap ini"):
-            adapter.is_source_active(product)
-        with pytest.raises(ValueError, match="belum tersedia pada tahap ini"):
-            adapter.stock_rows(tenant, product)
-        with pytest.raises(ValueError, match="belum tersedia pada tahap ini"):
-            adapter.make_reservation(
-                product=product,
-                order_line=None,
-                quantity=Decimal("1"),
-                stock_row=None,
-                user=None,
-            )
-        with pytest.raises(ValueError, match="belum tersedia pada tahap ini"):
-            adapter.cost_snapshot(stock_row=None, quantity=Decimal("1"))
-        assert (
-            adapter.after_fulfill(
-                tenant=tenant, product=product, invoice_lines=[], user=None
-            )
-            is None
+    with pytest.raises(ValueError, match="belum tersedia pada tahap ini"):
+        adapter.validate_quantity(product, Decimal("1"))
+    with pytest.raises(ValueError, match="belum tersedia pada tahap ini"):
+        adapter.is_source_active(product)
+    with pytest.raises(ValueError, match="belum tersedia pada tahap ini"):
+        adapter.stock_rows(tenant, product)
+    with pytest.raises(ValueError, match="belum tersedia pada tahap ini"):
+        adapter.make_reservation(
+            product=product,
+            order_line=None,
+            quantity=Decimal("1"),
+            stock_row=None,
+            user=None,
         )
+    with pytest.raises(ValueError, match="belum tersedia pada tahap ini"):
+        adapter.cost_snapshot(stock_row=None, quantity=Decimal("1"))
+    assert (
+        adapter.after_fulfill(
+            tenant=tenant, product=product, invoice_lines=[], user=None
+        )
+        is None
+    )
 
 
 def test_baglog_journal_accounts_and_late_cost_support():
@@ -622,3 +602,318 @@ def test_baglog_cost_snapshot_provisional_and_final(tenant, owner):
     assert final["cost_total"] == Decimal("5000.0000")
     assert final["cost_status"] == "final"
     assert final["cost_finalized_at"] is not None
+
+
+def _set_balance(material, *, on_hand="100", average="4000", value=None):
+    from inventory.models import MaterialBalance
+
+    on_hand = Decimal(on_hand)
+    average = Decimal(average)
+    value = Decimal(value) if value is not None else on_hand * average
+    balance, _ = MaterialBalance.objects.update_or_create(
+        material=material,
+        defaults={
+            "on_hand": on_hand,
+            "inventory_value": value,
+            "average_unit_cost": average,
+        },
+    )
+    return balance
+
+
+def _material_invoice_line(
+    tenant, owner, line, material, *, quantity, invoice_date=None, invoice=None
+):
+    product = line.product
+    quantity_decimal = Decimal(quantity)
+    if invoice is None:
+        invoice = SalesInvoice.objects.create(
+            tenant=tenant,
+            order=line.order,
+            customer=line.order.customer,
+            invoice_date=invoice_date or timezone.localdate(),
+            total=Decimal("0"),
+            created_by=owner,
+        )
+    unit_price = line.unit_price
+    unit_cost = Decimal("5000")
+    return SalesInvoiceLine.objects.create(
+        invoice=invoice,
+        order_line=line,
+        product=product,
+        product_type=line.product_type,
+        product_name=line.product_name,
+        unit_label=line.unit_label,
+        material=material,
+        quantity=quantity_decimal,
+        unit_price=unit_price,
+        line_total=_money(unit_price * quantity_decimal),
+        unit_cost=unit_cost,
+        cost_total=_cost(unit_cost * quantity_decimal),
+    )
+
+
+def test_material_adapter_validate_quantity_by_unit(tenant):
+    bibit_product = _bibit_product(tenant)
+    material_product = _material_product(tenant)
+    bibit_adapter = BibitAdapter()
+    material_adapter = MaterialAdapter()
+
+    assert bibit_adapter.validate_quantity(bibit_product, Decimal("2")) == Decimal(
+        "2.0000"
+    )
+    with pytest.raises(ValueError, match="Jumlah bibit harus bilangan bulat."):
+        bibit_adapter.validate_quantity(bibit_product, Decimal("2.5"))
+    assert material_adapter.validate_quantity(
+        material_product, Decimal("2.5")
+    ) == Decimal("2.5000")
+    with pytest.raises(
+        ValueError, match="Jumlah maksimal memiliki 4 angka desimal."
+    ):
+        material_adapter.validate_quantity(material_product, Decimal("2.50001"))
+    with pytest.raises(ValueError, match="Jumlah harus lebih besar dari nol."):
+        material_adapter.validate_quantity(material_product, Decimal("0"))
+    with pytest.raises(ValueError, match="Jumlah harus lebih besar dari nol."):
+        material_adapter.validate_quantity(material_product, Decimal("-1"))
+
+    pcs_unit = ensure_default_units(tenant)["pcs"]
+    pcs_material = Material.objects.create(
+        tenant=tenant, name="Plastik Pcs", unit=pcs_unit
+    )
+    pcs_product = SalesProduct.objects.create(
+        tenant=tenant,
+        product_type=SalesProduct.ProductType.MATERIAL,
+        name=pcs_material.name,
+        unit_label="pcs",
+        material=pcs_material,
+    )
+    with pytest.raises(ValueError, match="harus bilangan bulat"):
+        material_adapter.validate_quantity(pcs_product, Decimal("1.5"))
+    assert material_adapter.validate_quantity(
+        pcs_product, Decimal("2")
+    ) == Decimal("2.0000")
+
+
+def test_material_adapter_source_active_checks_masters(tenant):
+    bibit_product = _bibit_product(tenant)
+    material_product = _material_product(tenant)
+    bibit_adapter = BibitAdapter()
+    material_adapter = MaterialAdapter()
+
+    def fresh_bibit():
+        return SalesProduct.objects.select_related(
+            "bibit_product__variety", "bibit_product__material"
+        ).get(pk=bibit_product.pk)
+
+    def fresh_material():
+        return SalesProduct.objects.select_related("material").get(
+            pk=material_product.pk
+        )
+
+    assert bibit_adapter.is_source_active(fresh_bibit()) is True
+    assert material_adapter.is_source_active(fresh_material()) is True
+
+    bibit = bibit_product.bibit_product
+    bibit.is_active = False
+    bibit.save(update_fields=["is_active"])
+    assert bibit_adapter.is_source_active(fresh_bibit()) is False
+    bibit.is_active = True
+    bibit.save(update_fields=["is_active"])
+
+    bibit.material.is_active = False
+    bibit.material.save(update_fields=["is_active"])
+    assert bibit_adapter.is_source_active(fresh_bibit()) is False
+    bibit.material.is_active = True
+    bibit.material.save(update_fields=["is_active"])
+
+    bibit.variety.is_active = False
+    bibit.variety.save(update_fields=["is_active"])
+    assert bibit_adapter.is_source_active(fresh_bibit()) is False
+    bibit.variety.is_active = True
+    bibit.variety.save(update_fields=["is_active"])
+    assert bibit_adapter.is_source_active(fresh_bibit()) is True
+
+    material = material_product.material
+    material.is_active = False
+    material.save(update_fields=["is_active"])
+    assert material_adapter.is_source_active(fresh_material()) is False
+    material.is_active = True
+    material.save(update_fields=["is_active"])
+    assert material_adapter.is_source_active(fresh_material()) is True
+
+
+def test_material_adapter_stock_rows_reserved_not_double_deducted(tenant, owner):
+    from sales.models import material_available
+
+    product = _material_product(tenant)
+    material = product.material
+    customer = _customer(tenant)
+    order = _order(tenant, owner, customer)
+    line = _order_line(order, product, quantity="100")
+    _set_balance(material, on_hand="100", average="4000")
+
+    reservation = SalesReservation.objects.create(
+        order_line=line,
+        product=product,
+        material=material,
+        quantity=Decimal("10"),
+        created_by=owner,
+    )
+    SalesReservationMovement.objects.create(
+        reservation=reservation,
+        quantity_delta=Decimal("10"),
+        created_by=owner,
+    )
+    _material_invoice_line(
+        tenant, owner, line, material, quantity="20"
+    )
+
+    rows = MaterialAdapter().stock_rows(tenant, product)
+    assert len(rows) == 1
+    assert rows[0].source == material
+    assert rows[0].available == Decimal("90.0000")
+    assert rows[0].lot_number == ""
+    assert rows[0].process_date is None
+    assert material_available(material) == Decimal("90.0000")
+
+
+def test_material_adapter_reservation_creates_material_reservation(
+    tenant, owner, other_tenant
+):
+    other_tenant, _ = other_tenant
+    product = _material_product(tenant)
+    material = product.material
+    customer = _customer(tenant)
+    order = _order(tenant, owner, customer)
+    line = _order_line(order, product, quantity="20")
+    _set_balance(material, on_hand="20", average="4000")
+    adapter = MaterialAdapter()
+    row = adapter.stock_rows(tenant, product)[0]
+
+    reservation = adapter.make_reservation(
+        product, line, Decimal("5"), row, owner
+    )
+    assert reservation.order_line_id == line.pk
+    assert reservation.product_id == product.pk
+    assert reservation.material_id == material.pk
+    assert reservation.allocation_id is None
+    assert reservation.quantity == Decimal("5.0000")
+    movement = reservation.movements.get()
+    assert movement.quantity_delta == Decimal("5.0000")
+    assert order.order_number in movement.note
+
+    before = SalesReservation.objects.count()
+    with pytest.raises(ValueError, match="melebihi"):
+        adapter.make_reservation(
+            tenant=tenant,
+            product=product,
+            order_line=line,
+            quantity=Decimal("16"),
+            stock_row=row,
+            user=owner,
+        )
+    assert SalesReservation.objects.count() == before
+
+    foreign_unit = ensure_default_units(other_tenant)["kg"]
+    foreign_material = Material.objects.create(
+        tenant=other_tenant, name="Material Asing", unit=foreign_unit
+    )
+    with pytest.raises(ValueError, match="tidak sesuai"):
+        adapter.make_reservation(
+            tenant=tenant,
+            product=product,
+            order_line=line,
+            quantity=Decimal("1"),
+            stock_row=StockRow(source=foreign_material, available=Decimal("10")),
+            user=owner,
+        )
+    with pytest.raises(ValueError, match="tenant yang sama"):
+        adapter.make_reservation(
+            tenant=other_tenant,
+            product=product,
+            order_line=line,
+            quantity=Decimal("1"),
+            stock_row=row,
+            user=owner,
+        )
+    assert SalesReservation.objects.count() == before
+
+
+def test_material_adapter_cost_snapshot_final_and_zero_cost(tenant):
+    product = _material_product(tenant)
+    material = product.material
+    _set_balance(material, on_hand="10", average="8000", value="80000")
+    adapter = MaterialAdapter()
+    row = StockRow(source=material, available=Decimal("10"))
+    snapshot = adapter.cost_snapshot(stock_row=row, quantity=Decimal("2.5"))
+    assert snapshot["allocation"] is None
+    assert snapshot["material"] == material
+    assert snapshot["unit_cost"] == Decimal("8000.00000000")
+    assert snapshot["cost_total"] == Decimal("20000.0000")
+    assert snapshot["cost_status"] == "final"
+    assert snapshot["cost_finalized_at"] is not None
+
+    _set_balance(material, on_hand="10", average="0", value="0")
+    zero = adapter.cost_snapshot(stock_row=row, quantity=Decimal("2.5"))
+    assert zero["unit_cost"] == Decimal("0")
+    assert zero["cost_total"] == Decimal("0.0000")
+    assert zero["cost_status"] == "final"
+
+
+def test_material_adapter_after_fulfill_creates_sale_movement_backdated_and_snapshot(
+    tenant, owner
+):
+    from inventory.models import MaterialMovement
+    from inventory.services import post_material_movement
+    from pricing.models import PriceSnapshot
+
+    product = _material_product(tenant)
+    material = product.material
+    post_material_movement(
+        tenant=tenant,
+        material_id=material.pk,
+        kind=MaterialMovement.Kind.PURCHASE,
+        quantity=Decimal("10"),
+        unit_cost=Decimal("5000"),
+        user=owner,
+    )
+    customer = _customer(tenant)
+    order = _order(tenant, owner, customer)
+    line = _order_line(order, product, quantity="10")
+    past_date = timezone.localdate() - timedelta(days=3)
+    line_one = _material_invoice_line(
+        tenant, owner, line, material, quantity="2", invoice_date=past_date
+    )
+    invoice = line_one.invoice
+    line_two = _material_invoice_line(
+        tenant,
+        owner,
+        line,
+        material,
+        quantity="1.5",
+        invoice=invoice,
+    )
+    journals_before = JournalEntry.objects.count()
+
+    movement = MaterialAdapter().after_fulfill(
+        tenant=tenant,
+        product=product,
+        invoice_lines=[line_one, line_two],
+        user=owner,
+    )
+
+    assert movement.kind == "sale"
+    assert movement.quantity_delta == Decimal("-3.5000")
+    assert movement.finance_journal_id is None
+    assert timezone.localdate(movement.recorded_at) == invoice.invoice_date
+    assert invoice.invoice_number in movement.note
+    balance = MaterialBalance.objects.get(material=material)
+    assert balance.on_hand == Decimal("6.5000")
+    snapshot = PriceSnapshot.objects.get(
+        tenant=tenant,
+        event_type=PriceSnapshot.EventType.SALE,
+        source_type="material_movement",
+        source_id=str(movement.pk),
+    )
+    assert snapshot is not None
+    assert JournalEntry.objects.count() == journals_before

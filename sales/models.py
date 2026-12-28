@@ -581,7 +581,12 @@ def _allocation_available(allocation):
     return Decimal(allocation.good_count) - sold - reserved
 
 
-def _material_available(material):
+def material_available(material):
+    """Stok material yang belum direservasi.
+
+    Mutasi keluar penjualan (`sale`) sudah mengurangi `on_hand`, sehingga baris
+    tagihan tidak dikurangkan lagi di sini.
+    """
     from inventory.models import MaterialBalance
 
     on_hand = (
@@ -590,14 +595,11 @@ def _material_available(material):
         .first()
     )
     on_hand = on_hand or ZERO
-    sold = _aggregate_total(
-        SalesInvoiceLine.objects.filter(material_id=material.pk), "quantity"
-    )
     reserved = _aggregate_total(
         SalesReservationMovement.objects.filter(reservation__material_id=material.pk),
         "quantity_delta",
     )
-    return on_hand - sold - reserved
+    return on_hand - reserved
 
 
 class SalesReservation(models.Model):
@@ -749,7 +751,7 @@ class SalesReservation(models.Model):
                     raise ValueError(
                         "Material harus sesuai dengan produk bibit."
                     )
-                available = _material_available(material)
+                available = material_available(material)
             else:
                 raise ValueError("Penjualan jamur segar belum didukung.")
             if _as_decimal(self.quantity) > available:
