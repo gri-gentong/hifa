@@ -6,6 +6,21 @@
 
 {% include 'tenancy/partials/module_tabs.html' with module='production' %}
 
+<div class="mt-4 flex flex-wrap gap-2">
+  <a class="btn-secondary btn-sm" href="{% url 'production-incubation-racks' %}">Rak Inkubasi</a>
+  <a class="btn-secondary btn-sm" href="{% url 'production-kumbung-list' %}">Kumbung dan Rak</a>
+</div>
+{% if ready_transfer_notifications %}
+<section class="mt-4 rounded-xl border border-success/30 bg-success-soft p-4" aria-labelledby="rack-ready-heading">
+  <h2 id="rack-ready-heading" class="font-semibold">Rak inkubasi siap transfer</h2>
+  <ul class="mt-2 space-y-1 text-sm">
+    {% for notification in ready_transfer_notifications %}
+      <li><a class="font-medium underline" href="{% url 'production-incubation-rack-detail' notification.rack.qr_code %}">{{ notification.rack.name }}</a> memenuhi kriteria transfer ke Kumbung.</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 <div class="{% if operator_mode %}operator-mode{% endif %}" data-operator-mode="{{ operator_mode|yesno:'true,false' }}">
   <div class="page-actions">
     <div class="page-actions__group page-actions__group--end operator-toggle" role="group" aria-label="Mode tampilan produksi">

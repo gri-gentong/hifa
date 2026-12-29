@@ -18,6 +18,7 @@
 {% if can_manage %}
 <div class="page-actions">
   <div class="page-actions__group page-actions__group--end">
+    <button type="button" class="btn-secondary" data-modal-open="bibit-recipe-modal">Kelola resep</button>
     <button type="button" class="btn-primary" data-modal-open="bibit-modal">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Buat batch bibit</button>
   </div>
 </div>
@@ -60,6 +61,8 @@
           <th>Nomor batch</th>
           <th>Tanggal</th>
           <th>Jenis jamur / target</th>
+          <th>Resep Persiapan Bahan</th>
+          <th>Inkubasi</th>
           <th>Induk → hasil</th>
           <th>Botol</th>
           <th>Reject (S/I/I)</th>
@@ -93,7 +96,8 @@
               <div class="flex flex-wrap items-center gap-2">
                 {% if can_manage and batch.status == 'draft' %}
                   <a class="font-semibold text-primary hover:underline" href="{% url 'production-bibit-edit' batch.id %}">Edit</a>
-                  <form method="post" action="{% url 'production-bibit-start' batch.id %}" data-no-modal>{% csrf_token %}
+                  <form method="post" action="{% url 'production-bibit-start' batch.id %}" class="flex flex-wrap items-end gap-2" data-no-modal>{% csrf_token %}
+                    <label class="text-xs text-fg-muted">Mulai inkubasi<input class="form-field" type="date" name="incubation_start" value="{% now 'Y-m-d' %}"></label>
                     <button type="submit" class="btn-primary btn-sm">Mulai Berjalan</button>
                   </form>
                   <form method="post" action="{% url 'production-bibit-delete' batch.id %}" data-no-modal>{% csrf_token %}
@@ -108,6 +112,13 @@
                 {% endif %}
               </div>
               {% if can_manage and batch.status == 'running' %}
+                <form method="post" action="{% url 'production-bibit-reject' batch.id %}" class="mt-3 flex flex-wrap items-end gap-2" data-no-modal>{% csrf_token %}
+                  <label class="form-field">Tahap<select class="form-field" name="stage" required><option value="sterilization">Sterilisasi</option><option value="inoculation">Inokulasi</option><option value="incubation">Inkubasi</option></select></label>
+                  <label class="form-field">Jumlah reject<input class="form-field" name="quantity" type="number" min="1" max="{{ batch.good_count }}" required></label>
+                  <label class="form-field">Alasan<input class="form-field" name="reason" maxlength="240"></label>
+                  <button type="submit" class="btn-secondary btn-sm">Catat reject</button>
+                </form>
+                {% if batch.reject_entries.all %}<details class="mt-2"><summary class="cursor-pointer text-xs text-primary">Riwayat reject ({{ batch.reject_entries.all|length }})</summary><ul class="mt-2 space-y-1 text-xs">{% for entry in batch.reject_entries.all %}<li>{{ entry.get_stage_display }} · {{ entry.quantity }} botol · {{ entry.rejected_at|date:'d M Y H:i' }} · {{ entry.reason|default:'Tanpa alasan' }}</li>{% endfor %}</ul></details>{% endif %}
                 <dialog id="bibit-complete-{{ batch.id }}" class="mp-form-dialog" aria-labelledby="bibit-complete-title-{{ batch.id }}">
                   <form method="post" action="{% url 'production-bibit-complete' batch.id %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
                     <div class="mp-form-dialog__header" data-modal-header>
@@ -116,9 +127,7 @@
                     </div>
                     <div class="mp-form-dialog__scroll-body">
                       <div class="form-grid">
-                        <div class="form-grid__cell form-grid__cell--third"><label class="mb-1.5 block text-xs font-semibold text-fg-muted" for="reject-sterilization-{{ batch.id }}">Reject Sterilisasi</label><input id="reject-sterilization-{{ batch.id }}" name="reject_sterilization" type="number" min="0" value="{{ batch.reject_sterilization }}" class="form-field"></div>
-                        <div class="form-grid__cell form-grid__cell--third"><label class="mb-1.5 block text-xs font-semibold text-fg-muted" for="reject-inoculation-{{ batch.id }}">Reject Inokulasi</label><input id="reject-inoculation-{{ batch.id }}" name="reject_inoculation" type="number" min="0" value="{{ batch.reject_inoculation }}" class="form-field"></div>
-                        <div class="form-grid__cell form-grid__cell--third"><label class="mb-1.5 block text-xs font-semibold text-fg-muted" for="reject-incubation-{{ batch.id }}">Reject Inkubasi</label><input id="reject-incubation-{{ batch.id }}" name="reject_incubation" type="number" min="0" value="{{ batch.reject_incubation }}" class="form-field"></div>
+                        <div class="form-grid__cell form-grid__cell--half"><label class="mb-1.5 block text-xs font-semibold text-fg-muted" for="incubation-end-{{ batch.id }}">Tanggal selesai inkubasi</label><input id="incubation-end-{{ batch.id }}" name="incubation_end" type="date" value="{% now 'Y-m-d' %}" min="{{ batch.incubation_start|date:'Y-m-d' }}" required class="form-field"></div>
                         <div class="form-grid__cell form-grid__cell--full"><label class="mb-1.5 block text-xs font-semibold text-fg-muted" for="note-{{ batch.id }}">Catatan</label><input id="note-{{ batch.id }}" name="note" type="text" maxlength="240" value="{{ batch.note }}" class="form-field"></div>
                       </div>
                     </div>
@@ -155,6 +164,39 @@
 </section>
 
 {% if can_manage %}
+<dialog id="bibit-recipe-modal" class="mp-form-dialog mp-form-dialog--wide" aria-labelledby="bibit-recipe-title"{% if recipe_modal_open %} data-open-on-load="true"{% endif %}>
+  <form method="post" action="{% url 'production-bibit-recipe-create' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
+    <div class="mp-form-dialog__header" data-modal-header>
+      <div><h2 id="bibit-recipe-title" class="text-lg font-bold">Resep Persiapan Bahan Bibit</h2><p class="mt-1 text-sm text-fg-muted">Simpan satu komposisi resep yang dapat dipilih oleh satu batch. Mixing dan pengisian botol berada dalam kelompok Persiapan Bahan.</p></div>
+      <button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+    </div>
+    <div class="mp-form-dialog__scroll-body">
+      {% if recipe_form.non_field_errors %}<div class="form-alert mb-4" role="alert">{% for error in recipe_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+      <div class="form-grid">{% include 'tenancy/partials/form_field.html' with field=recipe_form.name %}</div>
+      <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ recipe_next_line_index }}">
+        <div class="mb-2"><h3 class="text-sm font-semibold">Komposisi resep</h3><p class="mt-1 text-xs text-fg-muted">Kelompok Persiapan Bahan mencakup Mixing dan Logging; tahapan Sterilisasi dan Inokulasi tetap dapat memiliki bahan pendukung.</p></div>
+        <div class="space-y-3" data-repeater-rows>
+          {% for line_form in recipe_line_forms %}{% include 'production/partials/bibit_material_row.html' with line_form=line_form %}{% endfor %}
+        </div>
+        <template data-line-template>{% include 'production/partials/bibit_material_row.html' with line_form=recipe_line_form_template %}</template>
+        {% include 'tenancy/partials/repeater_add_button.html' with label='bahan resep' %}
+      </div>
+    </div>
+    <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Simpan resep</button></div>
+  </form>
+</dialog>
+<section class="mt-6">
+  <div class="mb-3"><h2 class="text-base font-bold">Resep Persiapan Bahan</h2><p class="mt-1 text-xs text-fg-muted">Setiap batch wajib memilih tepat satu resep. Resep yang sudah dipakai tetap tersimpan untuk menjaga riwayat batch.</p></div>
+  <div class="table-wrap"><table class="data-table">
+    <thead><tr><th>Nama resep</th><th>Komposisi</th><th>Status</th><th>Aksi</th></tr></thead>
+    <tbody>
+      {% for recipe in bibit_recipes %}
+        <tr><td class="font-semibold">{{ recipe.name }}</td><td>{% for line in recipe.lines.all %}<span class="block text-xs">{{ line.get_phase_display }} · {{ line.material.name }}: {{ line.quantity|angka_ringkas }} {{ line.material.unit.name }}</span>{% endfor %}</td><td>{% if recipe.is_active %}Aktif{% else %}Nonaktif{% endif %}</td><td><form method="post" action="{% url 'production-bibit-recipe-toggle' recipe.id %}">{% csrf_token %}<button type="submit" class="btn-secondary btn-sm">{% if recipe.is_active %}Nonaktifkan{% else %}Aktifkan{% endif %}</button></form></td></tr>
+      {% empty %}<tr><td colspan="4" class="text-sm text-fg-muted">Belum ada resep. Buat resep sebelum mencatat batch bibit.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
 <dialog id="bibit-modal" class="mp-form-dialog mp-form-dialog--wide" aria-labelledby="bibit-title"{% if modal_open %} data-open-on-load="true"{% endif %}>
   <form method="post" action="{% url 'production-bibit-create' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
     <div class="mp-form-dialog__header" data-modal-header>
@@ -164,16 +206,7 @@
     <div class="mp-form-dialog__scroll-body">
       {% if form.non_field_errors %}<div class="form-alert mb-4" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
       <div class="form-grid">{% for field in form %}{% include 'tenancy/partials/form_field.html' with field=field %}{% endfor %}</div>
-      <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ next_line_index }}">
-        <div class="mb-2">
-          <h3 class="text-sm font-semibold">Bahan produksi (opsional)</h3><p class="mt-1 text-xs text-fg-muted">Pilih bahan penggunaan Bibit/Keduanya sesuai fasenya. Bibit induk dikonsumsi otomatis.</p>
-        </div>
-        <div class="space-y-3" data-repeater-rows>
-          {% for line_form in line_forms %}{% include 'production/partials/bibit_material_row.html' with line_form=line_form %}{% endfor %}
-        </div>
-        <template data-line-template>{% include 'production/partials/bibit_material_row.html' with line_form=line_form_template %}</template>
-        {% include 'tenancy/partials/repeater_add_button.html' with label='bahan' %}
-      </div>
+      <p class="mt-3 text-xs text-fg-muted">Satu batch menggunakan tepat satu resep Persiapan Bahan. Bibit induk dikonsumsi otomatis sesuai target F1/F2.</p>
     </div>
     <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Simpan draft</button></div>
   </form>
@@ -183,24 +216,12 @@
 <dialog id="bibit-edit-modal" class="mp-form-dialog mp-form-dialog--wide" aria-labelledby="bibit-edit-title"{% if edit_modal_open %} data-open-on-load="true"{% endif %}>
   <form method="post" action="{% url 'production-bibit-edit' edit_batch.id %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
     <div class="mp-form-dialog__header" data-modal-header>
-      <div><h2 id="bibit-edit-title" class="text-lg font-bold">Ubah {{ edit_batch.batch_number }}</h2><p class="mt-1 text-sm text-fg-muted">{% if edit_batch.status == 'draft' %}Draft bebas diubah tanpa mengubah stok.{% else %}Bahan, jumlah botol, induk, dan biaya terkunci; hanya tanggal, reject, dan catatan yang dapat diubah.{% endif %}</p></div>
+      <div><h2 id="bibit-edit-title" class="text-lg font-bold">Ubah {{ edit_batch.batch_number }}</h2><p class="mt-1 text-sm text-fg-muted">{% if edit_batch.status == 'draft' %}Draft bebas diubah tanpa mengubah stok.{% else %}Bahan, jumlah botol, induk, dan biaya terkunci; hanya tanggal dan catatan yang dapat diubah; reject dicatat sebagai kejadian permanen.{% endif %}</p></div>
       <button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
     </div>
     <div class="mp-form-dialog__scroll-body">
       {% if edit_form.non_field_errors %}<div class="form-alert mb-4" role="alert">{% for error in edit_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
       <div class="form-grid">{% for field in edit_form %}{% include 'tenancy/partials/form_field.html' with field=field %}{% endfor %}</div>
-      {% if edit_batch.status == 'draft' %}
-      <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ edit_next_line_index }}">
-        <div class="mb-2">
-          <h3 class="text-sm font-semibold">Bahan produksi</h3>
-        </div>
-        <div class="space-y-3" data-repeater-rows>
-          {% for line_form in edit_line_forms %}{% include 'production/partials/bibit_material_row.html' with line_form=line_form %}{% endfor %}
-        </div>
-        <template data-line-template>{% include 'production/partials/bibit_material_row.html' with line_form=edit_line_form_template %}</template>
-        {% include 'tenancy/partials/repeater_add_button.html' with label='bahan' %}
-      </div>
-      {% endif %}
     </div>
     <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Simpan perubahan</button></div>
   </form>

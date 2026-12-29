@@ -22,7 +22,7 @@ from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q, Sum
 from django.http import HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
@@ -562,7 +562,11 @@ def dashboard(request):
         sterilization_remaining = metrics["sterilization_remaining"]
         ready_mixing = (
             MixingBatch.objects.filter(tenant=tenant)
-            .exclude(logging_record__isnull=False)
+            .annotate(logged_count=Sum("logging_records__baglog_count"))
+            .filter(
+                Q(logged_count__isnull=True)
+                | Q(logged_count__lt=F("estimated_baglog_count"))
+            )
             .count()
         )
         stage_enabled = {

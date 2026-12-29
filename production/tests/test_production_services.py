@@ -438,15 +438,24 @@ def test_validasi_tahap_dan_isolasi_tenant(tenant, owner, other_tenant):
         baglog_count=5,
         material_lines=[],
     )
-    with pytest.raises(ValueError, match="sudah dicatat"):
+    second_logging = create_baglog_logging(
+        tenant=tenant,
+        user=owner,
+        process_date=today,
+        mixing_batch_id=batch.pk,
+        baglog_count=5,
+        material_lines=[],
+    )
+    with pytest.raises(ValueError, match="sisa batch Mixing"):
         create_baglog_logging(
             tenant=tenant,
             user=owner,
             process_date=today,
             mixing_batch_id=batch.pk,
-            baglog_count=5,
+            baglog_count=1,
             material_lines=[],
         )
+    assert second_logging.mixing_cost + logging_record.mixing_cost == batch.total_cost
     assert available_logging_queue(other) == []
 
     with pytest.raises(ValueError, match="tidak tersedia"):
@@ -898,4 +907,40 @@ def test_resep_mixing_menyimpan_versi_bahan_estimasi_dan_isolasi_tenant(
             process_date=today,
             recipe_version_id=version.pk,
             material_lines=[(serbuk, Decimal("1"))],
+        )
+
+
+
+def test_mixing_batch_dapat_dipecah_ke_beberapa_logging_dengan_alokasi_biaya(
+    tenant, owner
+):
+    serbuk = _material(
+        tenant, "Serbuk Split", production_phase=Material.ProductionPhase.MIXING,
+        usage=Material.Usage.BAGLOG,
+    )
+    _stock(tenant, owner, serbuk, "10", "10000")
+    today = timezone.localdate()
+    batch = create_mixing_batch(
+        tenant=tenant, user=owner, process_date=today,
+        estimated_baglog_count=100, material_lines=[(serbuk, Decimal("10"))],
+    )
+    initial_stock = serbuk.current_stock
+    first = create_baglog_logging(
+        tenant=tenant, user=owner, process_date=today, mixing_batch_id=batch.pk,
+        baglog_count=40, material_lines=[],
+    )
+    second = create_baglog_logging(
+        tenant=tenant, user=owner, process_date=today, mixing_batch_id=batch.pk,
+        baglog_count=60, material_lines=[],
+    )
+    assert first.mixing_cost == Decimal("40000.0000")
+    assert second.mixing_cost == Decimal("60000.0000")
+    assert first.mixing_cost + second.mixing_cost == batch.total_cost
+    assert batch.logging_records.count() == 2
+    serbuk.refresh_from_db()
+    assert serbuk.current_stock == initial_stock
+    with pytest.raises(ValueError, match="melebihi sisa"):
+        create_baglog_logging(
+            tenant=tenant, user=owner, process_date=today, mixing_batch_id=batch.pk,
+            baglog_count=1, material_lines=[],
         )

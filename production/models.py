@@ -1,5 +1,6 @@
 """Model produksi baglog: jenis jamur, Mixing, Logging, Sterilisasi, dan Inokulasi."""
 
+import uuid
 from decimal import Decimal
 
 from django.conf import settings
@@ -248,6 +249,11 @@ class MixingBatch(models.Model):
     def __str__(self):
         return self.batch_number or f"Batch Mixing #{self.pk}"
 
+    @property
+    def logging_record(self):
+        """Compatibilidad de lectura: primer Logging asociado al Mixing."""
+        return next(iter(self.logging_records.all()), None)
+
 
 class MixingBatchMaterial(models.Model):
     batch = models.ForeignKey(
@@ -283,8 +289,8 @@ class BaglogLogging(models.Model):
     )
     log_number = models.CharField("nomor Logging", max_length=32, blank=True, editable=False)
     process_date = models.DateField("tanggal proses", default=timezone.localdate)
-    mixing_batch = models.OneToOneField(
-        MixingBatch, on_delete=models.PROTECT, related_name="logging_record"
+    mixing_batch = models.ForeignKey(
+        MixingBatch, on_delete=models.PROTECT, related_name="logging_records"
     )
     baglog_count = models.PositiveIntegerField(
         "jumlah baglog", validators=[MinValueValidator(1)]
@@ -965,6 +971,71 @@ class BibitProduct(models.Model):
             raise ValidationError(errors)
 
 
+class BibitRecipe(models.Model):
+    """Resep Persiapan Bahan Produksi Bibit untuk satu batch."""
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant", on_delete=models.CASCADE, related_name="bibit_recipes"
+    )
+    name = models.CharField("nama resep", max_length=120)
+    is_active = models.BooleanField("aktif", default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="bibit_recipes_created",
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["name", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "name"], name="uniq_prod_bibit_recipe_name")
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        self.name = (self.name or "").strip()
+        if not self.name:
+            raise ValueError("Nama resep bibit wajib diisi.")
+        super().save(*args, **kwargs)
+
+
+class BibitRecipeLine(models.Model):
+    """Takaran bahan pada resep bibit, termasuk fase penggunaan."""
+
+    recipe = models.ForeignKey(BibitRecipe, on_delete=models.CASCADE, related_name="lines")
+    phase = models.CharField(
+        "fase", max_length=20, choices=Material.ProductionPhase.choices
+    )
+    material = models.ForeignKey(
+        "inventory.Material", on_delete=models.PROTECT, related_name="bibit_recipe_lines"
+    )
+    quantity = models.DecimalField(
+        "jumlah",
+        max_digits=15,
+        decimal_places=4,
+        validators=[MinValueValidator(Decimal("0.0001"))],
+    )
+
+    class Meta:
+        ordering = ["phase", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["recipe", "material", "phase"],
+                name="uniq_prod_bibit_recipe_material_phase",
+            ),
+            models.CheckConstraint(condition=models.Q(quantity__gt=0), name="prod_bibit_recipe_line_qty_pos"),
+        ]
+
+    def clean(self):
+        if self.recipe_id and self.material_id:
+            if self.material.tenant_id != self.recipe.tenant_id:
+                raise ValidationError({"material": "Bahan resep harus berasal dari tenant yang sama."})
+            if not self.material.is_active:
+                raise ValidationError({"material": "Bahan resep harus aktif."})
+
+
 class BibitBatch(models.Model):
     """Satu batch Produksi Bibit yang menyelesaikan seluruh fase sekaligus."""
 
@@ -987,6 +1058,10 @@ class BibitBatch(models.Model):
     process_date = models.DateField("tanggal proses", default=timezone.localdate)
     variety = models.ForeignKey(
         Variety, on_delete=models.PROTECT, related_name="bibit_batches"
+    )
+    recipe = models.ForeignKey(
+        BibitRecipe, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="batches", verbose_name="resep Persiapan Bahan",
     )
     target_filial = models.CharField(
         "target filial", max_length=2, choices=TargetFilial.choices
@@ -1036,6 +1111,8 @@ class BibitBatch(models.Model):
         "nilai write-off", max_digits=19, decimal_places=4, default=Decimal("0")
     )
     note = models.CharField("catatan", max_length=240, blank=True)
+    incubation_start = models.DateField("mulai inkubasi", null=True, blank=True)
+    incubation_end = models.DateField("selesai inkubasi", null=True, blank=True)
     started_at = models.DateTimeField("mulai berjalan", null=True, blank=True)
     completed_at = models.DateTimeField("selesai", null=True, blank=True)
     cancelled_at = models.DateTimeField("dibatalkan", null=True, blank=True)
@@ -1183,8 +1260,39 @@ class BibitBatchMaterial(models.Model):
         return f"{self.batch} · {self.material}"
 
 
+class BibitRejectEntry(models.Model):
+    """Ledger reject Produksi Bibit yang tidak dapat dihapus atau dipakai ulang."""
+
+    class Stage(models.TextChoices):
+        STERILIZATION = "sterilization", "Sterilisasi"
+        INOCULATION = "inoculation", "Inokulasi"
+        INCUBATION = "incubation", "Inkubasi"
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant", on_delete=models.CASCADE, related_name="bibit_reject_entries"
+    )
+    batch = models.ForeignKey(BibitBatch, on_delete=models.PROTECT, related_name="reject_entries")
+    stage = models.CharField("tahap", max_length=16, choices=Stage.choices)
+    quantity = models.PositiveIntegerField("jumlah reject")
+    rejected_at = models.DateTimeField(default=timezone.now)
+    reason = models.CharField("alasan", max_length=240, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL
+    )
+
+    class Meta:
+        ordering = ["rejected_at", "id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(quantity__gt=0), name="prod_bibit_reject_qty_positive"),
+        ]
+
+    def clean(self):
+        if self.batch_id and self.tenant_id and self.batch.tenant_id != self.tenant_id:
+            raise ValidationError({"batch": "Batch bibit harus berasal dari tenant yang sama."})
+
+
 class HarvestRecord(models.Model):
-    """Catatan panen minimal tenant; tidak mengubah stok, HPP, atau jurnal."""
+    """Catatan panen agregat per rak dan varietas; tidak mengubah stok bahan, HPP, atau jurnal."""
 
     tenant = models.ForeignKey(
         "tenancy.Tenant",
@@ -1192,6 +1300,11 @@ class HarvestRecord(models.Model):
         related_name="harvest_records",
     )
     harvest_date = models.DateField("tanggal panen", default=timezone.localdate)
+    harvested_at = models.DateTimeField("waktu pencatatan", null=True, blank=True)
+    kumbung_rack = models.ForeignKey(
+        "KumbungRack", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="harvest_records", verbose_name="rak Kumbung"
+    )
     variety = models.ForeignKey(
         Variety,
         on_delete=models.PROTECT,
@@ -1254,4 +1367,210 @@ class HarvestRecord(models.Model):
         if self.variety_id and self.tenant_id:
             if self.variety.tenant_id != self.tenant_id:
                 raise ValueError("Varietas harus berasal dari tenant yang sama.")
+        if self.kumbung_rack_id and self.tenant_id and self.kumbung_rack.tenant_id != self.tenant_id:
+            raise ValueError("Rak Kumbung harus berasal dari tenant yang sama.")
         super().save(*args, **kwargs)
+
+
+class IncubationRack(models.Model):
+    """Rak inkubasi tenant dengan QR unik dan kapasitas opsional."""
+
+    tenant = models.ForeignKey("tenancy.Tenant", on_delete=models.CASCADE, related_name="incubation_racks")
+    name = models.CharField("nama/kode rak", max_length=80)
+    qr_code = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    capacity = models.PositiveIntegerField("kapasitas baglog", null=True, blank=True)
+    is_active = models.BooleanField("aktif", default=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["name", "id"]
+        constraints = [models.UniqueConstraint(fields=["tenant", "name"], name="uniq_prod_inc_rack_name")]
+
+    def __str__(self):
+        return self.name
+
+
+class IncubationRackLot(models.Model):
+    """Penempatan sebagian hasil satu alokasi Inokulasi ke satu rak inkubasi."""
+
+    class Status(models.TextChoices):
+        INCUBATING = "incubating", "Inkubasi"
+        COMPLETED = "completed", "Selesai"
+        CLOSED = "closed", "Kosong/ditutup"
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant", on_delete=models.CASCADE, related_name="incubation_rack_lots"
+    )
+    rack = models.ForeignKey(IncubationRack, on_delete=models.PROTECT, related_name="lots")
+    inoculation_allocation = models.ForeignKey(
+        InoculationAllocation, on_delete=models.PROTECT, related_name="incubation_placements"
+    )
+    quantity = models.PositiveIntegerField("jumlah awal")
+    reject_count = models.PositiveIntegerField("total reject", default=0)
+    transferred_count = models.PositiveIntegerField("jumlah dipindahkan", default=0)
+    incubation_start = models.DateField("mulai inkubasi")
+    incubation_end = models.DateField("selesai inkubasi", null=True, blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.INCUBATING)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["incubation_start", "id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(quantity__gt=0), name="prod_inc_lot_qty_positive"),
+            models.CheckConstraint(
+                condition=models.Q(reject_count__lte=models.F("quantity")),
+                name="prod_inc_lot_reject_lte_qty",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    transferred_count__lte=models.F("quantity") - models.F("reject_count")
+                ),
+                name="prod_inc_lot_transfer_lte_balance",
+            ),
+            models.UniqueConstraint(
+                fields=["rack", "inoculation_allocation"], name="uniq_prod_inc_rack_allocation"
+            ),
+        ]
+        indexes = [models.Index(fields=["tenant", "rack", "status"], name="prod_inc_lot_rack_status")]
+
+    @property
+    def available_count(self):
+        return max(self.quantity - self.reject_count - self.transferred_count, 0)
+
+    def clean(self):
+        if self.rack_id and self.tenant_id and self.rack.tenant_id != self.tenant_id:
+            raise ValidationError({"rack": "Rak inkubasi harus berasal dari tenant yang sama."})
+        if (
+            self.inoculation_allocation_id
+            and self.tenant_id
+            and self.inoculation_allocation.run.tenant_id != self.tenant_id
+        ):
+            raise ValidationError(
+                {"inoculation_allocation": "Lot inokulasi harus berasal dari tenant yang sama."}
+            )
+        if self.incubation_end and self.incubation_end < self.incubation_start:
+            raise ValidationError({"incubation_end": "Tanggal selesai tidak boleh sebelum tanggal mulai."})
+
+
+class IncubationRejectEntry(models.Model):
+    """Ledger reject inkubasi; setiap kejadian dicatat permanen dan terpisah."""
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant", on_delete=models.CASCADE, related_name="incubation_reject_entries"
+    )
+    rack_lot = models.ForeignKey(IncubationRackLot, on_delete=models.PROTECT, related_name="reject_entries")
+    quantity = models.PositiveIntegerField("jumlah reject")
+    rejected_at = models.DateTimeField(default=timezone.now)
+    reason = models.CharField("alasan", max_length=240, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL
+    )
+
+    class Meta:
+        ordering = ["rejected_at", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity__gt=0), name="prod_inc_reject_qty_positive"
+            )
+        ]
+
+
+class Kumbung(models.Model):
+    tenant = models.ForeignKey("tenancy.Tenant", on_delete=models.CASCADE, related_name="production_kumbungs")
+    name = models.CharField("nama Kumbung", max_length=80)
+    is_active = models.BooleanField("aktif", default=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["name", "id"]
+        constraints = [models.UniqueConstraint(fields=["tenant", "name"], name="uniq_prod_kumbung_name")]
+
+    def __str__(self):
+        return self.name
+
+
+class KumbungRack(models.Model):
+    tenant = models.ForeignKey("tenancy.Tenant", on_delete=models.CASCADE, related_name="kumbung_racks")
+    kumbung = models.ForeignKey(Kumbung, on_delete=models.PROTECT, related_name="racks")
+    name = models.CharField("nama/kode rak", max_length=80)
+    qr_code = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    capacity = models.PositiveIntegerField("kapasitas baglog", validators=[MinValueValidator(1)])
+    is_active = models.BooleanField("aktif", default=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["kumbung__name", "name", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["kumbung", "name"], name="uniq_prod_kumbung_rack_name")
+        ]
+
+    def clean(self):
+        if self.kumbung_id and self.tenant_id and self.kumbung.tenant_id != self.tenant_id:
+            raise ValidationError({"kumbung": "Kumbung harus berasal dari tenant yang sama."})
+
+    def __str__(self):
+        return f"{self.kumbung} · {self.name}"
+
+
+class KumbungRackLot(models.Model):
+    """Saldo baglog per batch/varietas yang ditransfer ke rak Kumbung."""
+
+    tenant = models.ForeignKey("tenancy.Tenant", on_delete=models.CASCADE, related_name="kumbung_rack_lots")
+    rack = models.ForeignKey(KumbungRack, on_delete=models.PROTECT, related_name="stock_lots")
+    incubation_lot = models.ForeignKey(
+        IncubationRackLot, on_delete=models.PROTECT, related_name="kumbung_placements"
+    )
+    quantity = models.PositiveIntegerField("jumlah masuk")
+    remaining_count = models.PositiveIntegerField("saldo aktif")
+    transferred_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["transferred_at", "id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(quantity__gt=0), name="prod_kumbung_lot_qty_positive"),
+            models.CheckConstraint(
+                condition=models.Q(remaining_count__lte=models.F("quantity")),
+                name="prod_kumbung_lot_balance_lte_qty",
+            ),
+        ]
+
+
+class AfkirRecord(models.Model):
+    """Pengeluaran permanen baglog tidak produktif dari rak Kumbung."""
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant", on_delete=models.CASCADE, related_name="baglog_afkir_records"
+    )
+    rack_lot = models.ForeignKey(KumbungRackLot, on_delete=models.PROTECT, related_name="afkir_records")
+    quantity = models.PositiveIntegerField("jumlah afkir")
+    afkir_date = models.DateField("tanggal afkir", default=timezone.localdate)
+    reason = models.CharField("alasan", max_length=240, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-afkir_date", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(quantity__gt=0), name="prod_afkir_qty_positive")
+        ]
+
+
+class RackTransferReadyNotification(models.Model):
+    """Notifikasi in-app ketika seluruh lot pada rak memenuhi syarat transfer."""
+
+    tenant = models.ForeignKey(
+        "tenancy.Tenant", on_delete=models.CASCADE, related_name="rack_transfer_notifications"
+    )
+    rack = models.ForeignKey(IncubationRack, on_delete=models.CASCADE, related_name="ready_notifications")
+    created_at = models.DateTimeField(default=timezone.now)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["rack"], condition=models.Q(read_at__isnull=True),
+                name="uniq_prod_unread_rack_ready",
+            )
+        ]

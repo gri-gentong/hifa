@@ -1,7 +1,7 @@
 from django.urls import path
 from django.views.generic import RedirectView
 
-from . import harvest_views, views
+from . import harvest_views, views, workflow_views
 
 urlpatterns = [
     path("", views.production_dashboard, name="production-dashboard"),
@@ -50,6 +50,54 @@ urlpatterns = [
         harvest_views.harvest_update,
         name="production-harvest-update",
     ),
+    path("inkubasi/rak/", workflow_views.incubation_rack_list, name="production-incubation-racks"),
+    path(
+        "inkubasi/rak/baru/", workflow_views.incubation_rack_create,
+        name="production-incubation-rack-create",
+    ),
+    path(
+        "inkubasi/rak/<uuid:qr_code>/", workflow_views.incubation_rack_detail,
+        name="production-incubation-rack-detail",
+    ),
+    path(
+        "inkubasi/rak/<uuid:qr_code>/qr.svg", workflow_views.incubation_rack_qr,
+        name="production-incubation-rack-qr",
+    ),
+    path("inkubasi/penempatan/", workflow_views.incubation_place, name="production-incubation-place"),
+    path(
+        "inkubasi/lot/<int:lot_id>/reject/", workflow_views.incubation_reject,
+        name="production-incubation-reject",
+    ),
+    path(
+        "inkubasi/lot/<int:lot_id>/selesai/", workflow_views.incubation_complete,
+        name="production-incubation-complete",
+    ),
+    path(
+        "inkubasi/lot/<int:lot_id>/transfer/", workflow_views.incubation_transfer,
+        name="production-incubation-transfer",
+    ),
+    path("kumbung/", workflow_views.kumbung_list, name="production-kumbung-list"),
+    path("kumbung/baru/", workflow_views.kumbung_create, name="production-kumbung-create"),
+    path(
+        "kumbung/<int:kumbung_id>/rak/baru/", workflow_views.kumbung_rack_create,
+        name="production-kumbung-rack-create",
+    ),
+    path(
+        "kumbung/rak/<uuid:qr_code>/", workflow_views.kumbung_rack_detail,
+        name="production-kumbung-rack-detail",
+    ),
+    path(
+        "kumbung/rak/<uuid:qr_code>/qr.svg", workflow_views.kumbung_rack_qr,
+        name="production-kumbung-rack-qr",
+    ),
+    path(
+        "kumbung/rak/<uuid:qr_code>/panen/", workflow_views.kumbung_harvest,
+        name="production-kumbung-harvest",
+    ),
+    path(
+        "kumbung/lot/<int:rack_lot_id>/afkir/", workflow_views.kumbung_afkir,
+        name="production-kumbung-afkir",
+    ),
     path("overhead/", views.production_overhead, name="production-overhead"),
     path(
         "overhead/tutup/",
@@ -57,6 +105,16 @@ urlpatterns = [
         name="production-overhead-close",
     ),
     path("bibit/", views.production_bibit_list, name="production-bibit"),
+    path(
+        "bibit/resep/baru/",
+        views.production_bibit_recipe_create,
+        name="production-bibit-recipe-create",
+    ),
+    path(
+        "bibit/resep/<int:recipe_id>/status/",
+        views.production_bibit_recipe_toggle,
+        name="production-bibit-recipe-toggle",
+    ),
     path(
         "bibit/baru/",
         views.production_bibit_create,
@@ -81,6 +139,11 @@ urlpatterns = [
         "bibit/<int:batch_id>/selesai/",
         views.production_bibit_complete,
         name="production-bibit-complete",
+    ),
+    path(
+        "bibit/<int:batch_id>/reject/",
+        views.production_bibit_reject,
+        name="production-bibit-reject",
     ),
     path(
         "bibit/<int:batch_id>/batal/",
