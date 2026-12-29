@@ -69,6 +69,10 @@ def test_tenant_detail_menampilkan_profil_riwayat_addon_anggota_dan_audit(
     assert 'data-label="Harga"' in html
     assert 'data-label="Pelaku"' in html
     assert html.index("Basic") < html.index("Pro")
+    assert (
+        f'<p class="page-header__description">{tenant.name} ({tenant.slug})</p>'
+        in html
+    )
     assert response.context["latest_subscription"].plan == basic
 
 

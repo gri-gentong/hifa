@@ -2,7 +2,7 @@
 {% load number_format %}
 {% block title %}Detail Tenant {{ tenant_item.name }} · Hifa{% endblock %}
 {% block content %}
-{% include 'tenancy/partials/page_header.html' with eyebrow='Admin Tenant / '|add:tenant_item.name title='Detail Tenant' description=tenant_item.name %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Admin Tenant / '|add:tenant_item.name title='Detail Tenant' description=tenant_item.name|add:' ('|add:tenant_item.slug|add:')' %}
 {% include 'tenancy/partials/module_tabs.html' with module='platform' %}
 <div class="page-actions mt-4 flex flex-wrap gap-2">
   <a class="btn-secondary" href="{% url 'tenant-admin' %}">Kembali ke Admin Tenant</a>

@@ -78,6 +78,31 @@ def test_addon_rentang_terbalik_ditolak_dan_dialog_dibuka(
     assert not TenantFeatureAddon.objects.filter(tenant=tenant, feature=features["iot"]).exists()
 
 
+def test_addon_invalid_di_halaman_lanjut_menampilkan_modal_target(
+    client, staff_user, tenant, features
+):
+    for index in range(10):
+        Feature.objects.create(
+            code=f"aaa-addon-{index:02d}",
+            name=f"AAA Add-on {index:02d}",
+            is_addon=True,
+            sort_order=0,
+        )
+    client.force_login(staff_user)
+
+    response = client.post(
+        reverse("tenant-features", args=[tenant.pk]),
+        {"feature_id": features["iot"].pk},
+    )
+    html = response.content.decode()
+
+    assert response.status_code == 200
+    assert response.context["page_obj"].number == 2
+    assert f'id="addon-modal-{features["iot"].pk}"' in html
+    assert 'data-open-on-load="true"' in html
+    assert "wajib diisi" in html.lower()
+
+
 def test_addon_status_efektif_tampil_dan_gating_mengikuti_tanggal(
     client, staff_user, tenant, features
 ):

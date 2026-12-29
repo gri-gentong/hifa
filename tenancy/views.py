@@ -1582,6 +1582,15 @@ def _tenant_admin_context(
         "subscriptions__plan", "feature_addons", "memberships__user"
     ).order_by("name")
     page_obj = paginate(queryset, request, page_size=12)
+    focus_tenant_id = subscription_tenant_id or review_tenant_id or edit_tenant_id
+    if focus_tenant_id and not any(
+        tenant.pk == focus_tenant_id for tenant in page_obj.object_list
+    ):
+        ordered_ids = list(queryset.values_list("pk", flat=True))
+        if focus_tenant_id in ordered_ids:
+            page_obj = Paginator(queryset, 12).get_page(
+                ordered_ids.index(focus_tenant_id) // 12 + 1
+            )
     tenants = list(page_obj.object_list)
     for tenant in tenants:
         latest = tenant.latest_subscription
@@ -1745,6 +1754,9 @@ def tenant_edit(request, tenant_id):
 @require_POST
 def subscription_update(request, tenant_id):
     tenant = get_object_or_404(Tenant, pk=tenant_id)
+    if tenant.status != Tenant.Status.ACTIVE:
+        messages.error(request, "Langganan hanya dapat diperbarui untuk tenant aktif.")
+        return redirect("tenant-admin")
     latest = tenant.latest_subscription
     form = SubscriptionForm(
         request.POST,
@@ -1804,6 +1816,14 @@ def _tenant_features_context(
         for feature in feature_query
     ]
     page_obj = paginate(catalog, request, page_size=10)
+    if addon_feature_id and not any(
+        row["feature"].pk == addon_feature_id for row in page_obj.object_list
+    ):
+        feature_ids = [row["feature"].pk for row in catalog]
+        if addon_feature_id in feature_ids:
+            page_obj = Paginator(catalog, 10).get_page(
+                feature_ids.index(addon_feature_id) // 10 + 1
+            )
     now = timezone.now()
     for row in page_obj.object_list:
         status = addon_status(row["grant"], now)
