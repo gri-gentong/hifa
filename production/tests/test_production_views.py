@@ -170,7 +170,7 @@ def test_dropdown_bahan_dalam_repeater_ditandai_unik_dan_utilitas_global_dimuat(
             "alloc-0-seed_material",
             "lines-0-material",
         ),
-        "production-bibit": ("lines-0-material",),
+        "production-bibit": ("recipe-lines-0-material",),
     }
     for url_name, names in checks.items():
         response = client.get(reverse(url_name))

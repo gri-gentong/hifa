@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
@@ -10,6 +11,7 @@ from production.models import (
     BaglogLogging,
     BibitBatch,
     BibitProduct,
+    BibitRejectEntry,
     MixingBatch,
     SterilizationRun,
     Variety,
@@ -18,7 +20,9 @@ from production.services import (
     cancel_bibit_batch,
     complete_bibit_batch,
     create_bibit_batch,
+    create_bibit_recipe,
     create_inoculation_run,
+    record_bibit_reject,
     start_bibit_batch,
 )
 from tenancy.models import TenantAuditLog
@@ -146,14 +150,15 @@ def test_selesai_inkubasi_menghitung_hpp_dan_output_f1(tenant, owner):
     batch.refresh_from_db()
     assert batch.total_cost == Decimal("8000.0000")
 
-    batch = complete_bibit_batch(
-        tenant=tenant,
-        user=owner,
-        batch_id=batch.pk,
-        reject_sterilization=1,
-        reject_inoculation=0,
-        reject_incubation=1,
+    record_bibit_reject(
+        tenant=tenant, batch_id=batch.pk,
+        stage=BibitRejectEntry.Stage.STERILIZATION, quantity=1, user=owner,
     )
+    record_bibit_reject(
+        tenant=tenant, batch_id=batch.pk,
+        stage=BibitRejectEntry.Stage.INCUBATION, quantity=1, user=owner,
+    )
+    batch = complete_bibit_batch(tenant=tenant, user=owner, batch_id=batch.pk)
     assert batch.status == BibitBatch.Status.COMPLETED
     assert batch.completed_at is not None
     assert batch.good_count == 8
@@ -196,14 +201,19 @@ def test_selesai_tanpa_bibit_baik_write_off_tanpa_output_stok(tenant, owner):
     )
     start_bibit_batch(tenant=tenant, user=owner, batch_id=batch.pk)
     batch.refresh_from_db()
-    batch = complete_bibit_batch(
-        tenant=tenant,
-        user=owner,
-        batch_id=batch.pk,
-        reject_sterilization=2,
-        reject_inoculation=2,
-        reject_incubation=1,
+    record_bibit_reject(
+        tenant=tenant, batch_id=batch.pk,
+        stage=BibitRejectEntry.Stage.STERILIZATION, quantity=2, user=owner,
     )
+    record_bibit_reject(
+        tenant=tenant, batch_id=batch.pk,
+        stage=BibitRejectEntry.Stage.INOCULATION, quantity=2, user=owner,
+    )
+    record_bibit_reject(
+        tenant=tenant, batch_id=batch.pk,
+        stage=BibitRejectEntry.Stage.INCUBATION, quantity=1, user=owner,
+    )
+    batch = complete_bibit_batch(tenant=tenant, user=owner, batch_id=batch.pk)
     assert batch.status == BibitBatch.Status.COMPLETED
     assert batch.good_count == 0
     assert batch.cost_per_bottle == Decimal("0")
@@ -360,3 +370,55 @@ def test_inokulasi_baglog_hanya_menerima_f2_varietas_sama(tenant, owner):
         _run_with(other_products["F2"].material, variety)
     created = _run_with(products["F2"].material, variety)
     assert created.good_count == 2
+
+def test_satu_batch_memakai_satu_resep_dan_mencatat_tanggal_inkubasi(tenant, owner):
+    variety = _variety(tenant)
+    products = {
+        product.filial: product
+        for product in BibitProduct.objects.filter(tenant=tenant, variety=variety)
+    }
+    _stock(tenant, owner, products["F0"].material, "5", "2000")
+    media = _bibit_material(tenant, "Media Resep", phase=Material.ProductionPhase.MIXING)
+    _stock(tenant, owner, media, "10", "3000")
+    recipe = create_bibit_recipe(
+        tenant=tenant,
+        user=owner,
+        name="Resep Bibit Standar",
+        material_lines=[{
+            "phase": Material.ProductionPhase.MIXING,
+            "material": media,
+            "quantity": Decimal("2"),
+        }],
+    )
+    batch = create_bibit_batch(
+        tenant=tenant,
+        user=owner,
+        process_date=timezone.localdate(),
+        variety_id=variety.pk,
+        recipe_id=recipe.pk,
+        target_filial=BibitProduct.Filial.F1,
+        source_quantity=Decimal("1"),
+        bottle_count=10,
+    )
+    assert batch.recipe_id == recipe.pk
+    assert list(batch.materials.values_list("material_id", flat=True)) == [media.pk]
+
+    start_date = timezone.localdate() - timedelta(days=8)
+    batch = start_bibit_batch(
+        tenant=tenant, user=owner, batch_id=batch.pk, incubation_start=start_date
+    )
+    assert batch.incubation_start == start_date
+
+    with pytest.raises(ValueError, match="sebelum tanggal mulai"):
+        complete_bibit_batch(
+            tenant=tenant, user=owner, batch_id=batch.pk,
+            incubation_end=start_date - timedelta(days=1),
+        )
+
+    end_date = start_date + timedelta(days=12)
+    batch = complete_bibit_batch(
+        tenant=tenant, user=owner, batch_id=batch.pk, incubation_end=end_date
+    )
+    assert batch.incubation_start == start_date
+    assert batch.incubation_end == end_date
+

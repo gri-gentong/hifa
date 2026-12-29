@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load number_format %}
+{% load static number_format %}
 {% block title %}Hari ini · Hifa{% endblock %}
 {% block content %}
 <header class="page-header">
@@ -10,11 +10,34 @@
   </div>
 </header>
 
-{% include 'tenancy/partials/signal_strip.html' with signals=signals %}
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    <button type="button" class="btn-secondary" data-workspace-open aria-haspopup="dialog">Atur workspace</button>
+  </div>
+</div>
 
-<section class="mt-6 grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(18rem,0.75fr)]">
-  <div class="space-y-4">
-    <article class="ledger-panel" id="perlu-perhatian">
+
+<dialog class="mp-form-dialog" data-workspace-dialog aria-labelledby="workspace-dialog-title">
+  <div class="mp-form-dialog__body">
+    <div class="mp-form-dialog__header" data-modal-header>
+      <div><h2 id="workspace-dialog-title" class="text-lg font-bold">Atur workspace</h2><p class="mt-1 text-sm text-fg-muted">Pilih panel yang ingin ditampilkan dan atur urutannya untuk akun ini.</p></div>
+      <button type="button" class="mp-form-dialog__close" data-workspace-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+    </div>
+    <div class="mp-form-dialog__scroll-body">
+      <ol class="workspace-panel-settings" data-workspace-controls aria-label="Panel workspace"></ol>
+    </div>
+    <div class="mp-form-dialog__footer" data-modal-footer>
+      <button type="button" class="btn-ghost" data-workspace-reset>Reset ke tata letak awal</button>
+      <button type="button" class="btn-primary" data-workspace-done>Selesai</button>
+    </div>
+  </div>
+</dialog>
+
+<section class="workspace-board mt-6" data-workspace-board data-workspace-user="{{ request.user.pk }}" aria-label="Panel workspace">
+    <div class="workspace-panel workspace-panel--wide" data-workspace-panel data-panel-id="signals" data-panel-label="Sinyal">
+      {% include 'tenancy/partials/signal_strip.html' with signals=signals %}
+    </div>
+    <article class="ledger-panel workspace-panel" id="perlu-perhatian" data-workspace-panel data-panel-id="attention" data-panel-label="Perlu perhatian">
       <div class="ledger-panel__header">
         <div>
           <p class="ledger-panel__eyebrow">Antrean kerja</p>
@@ -51,7 +74,7 @@
     </article>
 
     {% if can_approve %}
-    <article class="ledger-panel" id="persetujuan">
+    <article class="ledger-panel workspace-panel" id="persetujuan" data-workspace-panel data-panel-id="approvals" data-panel-label="Persetujuan">
       <div class="ledger-panel__header">
         <div>
           <p class="ledger-panel__eyebrow">Menunggu keputusan</p>
@@ -83,7 +106,7 @@
     {% endif %}
 
     {% if production_available %}
-    <article class="ledger-panel" id="alur-produksi">
+    <article class="ledger-panel workspace-panel" id="alur-produksi" data-workspace-panel data-panel-id="production" data-panel-label="Alur produksi">
       <div class="ledger-panel__header">
         <div>
           <p class="ledger-panel__eyebrow">Pipeline</p>
@@ -116,10 +139,8 @@
       </div>
     </article>
     {% endif %}
-  </div>
 
-  <aside class="space-y-4">
-    <article class="ledger-panel" data-home-quick-actions>
+    <article class="ledger-panel workspace-panel" data-home-quick-actions data-workspace-panel data-panel-id="quick-actions" data-panel-label="Aksi cepat">
       <div class="ledger-panel__header">
         <div>
           <p class="ledger-panel__eyebrow">Pintasan modul</p>
@@ -139,10 +160,10 @@
         {% endfor %}
       </div>
     </article>
-  </aside>
 </section>
 
 <footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-xs text-fg-subtle sm:flex-row">
   <span>© {% now 'Y' %} Hifa · Manajemen budidaya jamur</span><span>Workspace {{ tenant.slug }}</span>
 </footer>
 {% endblock %}
+{% block scripts %}<script defer src="{% static 'js/workspace-layout.js' %}?v={{ STATIC_VERSION }}"></script>{% endblock %}

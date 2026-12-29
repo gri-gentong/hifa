@@ -2170,3 +2170,65 @@ a.signal-item:hover {
     display: none !important;
   }
 }
+
+
+@layer components {
+  .workspace-board {
+    @apply grid grid-cols-1 gap-4 xl:grid-cols-2;
+  }
+
+  .workspace-panel {
+    @apply relative min-w-0 overflow-hidden shadow-sm;
+    @apply rounded-xl;
+  }
+
+  .workspace-panel::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: calc(3px * var(--hifa-density));
+    background: var(--primary);
+    pointer-events: none;
+  }
+
+  .workspace-panel[data-panel-id="signals"],
+  .workspace-panel[data-panel-id="attention"] {
+    @apply xl:col-span-2;
+  }
+
+  .workspace-panel[data-panel-id="attention"]::before {
+    background: var(--danger);
+  }
+
+  .workspace-panel[data-panel-id="production"]::before {
+    background: var(--primary-hover);
+  }
+
+  .workspace-panel .ledger-panel__header {
+    border-bottom: var(--hifa-border-width) solid var(--line);
+  }
+
+  .workspace-panel[hidden] {
+    display: none !important;
+  }
+
+  .workspace-panel-settings__row {
+    @apply flex flex-col gap-3 border-b border-line py-3 sm:flex-row sm:items-center sm:justify-between;
+  }
+
+  .workspace-panel-settings__visibility {
+    @apply flex items-center gap-3 text-sm font-medium;
+  }
+
+  .workspace-panel-settings__visibility input {
+    @apply h-4 w-4 accent-primary;
+  }
+
+  .workspace-panel-settings__order {
+    @apply flex gap-2;
+  }
+
+  .workspace-panel-settings__order button {
+    @apply rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-fg-muted transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-40;
+  }
+}
