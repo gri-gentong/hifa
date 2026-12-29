@@ -2179,7 +2179,7 @@ a.signal-item:hover {
 
   .workspace-panel {
     @apply relative min-w-0 overflow-hidden shadow-sm;
-    border-radius: var(--radius-card);
+    @apply rounded-xl;
   }
 
   .workspace-panel::before {
