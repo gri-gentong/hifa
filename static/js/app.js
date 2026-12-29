@@ -13,6 +13,7 @@ function appShell() {
     commandIndex: 0,
     commandReturnFocus: null,
     init() {
+      this.setupNavAccordions();
       window.addEventListener('keydown', (event) => {
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
           event.preventDefault();
@@ -125,6 +126,38 @@ function appShell() {
         localStorage.setItem('hifa-theme', nextDark ? 'dark' : 'light');
       } catch (e) {}
       this.dark = nextDark;
+    },
+    setupNavAccordions() {
+      const STORAGE_KEY = 'hifa-nav-accordion:v1';
+      let saved = null;
+      try {
+        saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      } catch {
+        saved = null;
+      }
+
+      const groups = [...document.querySelectorAll('details.nav-workflow-group[data-nav-group]')];
+      if (saved && typeof saved === 'object') {
+        groups.forEach((group) => {
+          const key = group.dataset.navGroup;
+          if (Object.prototype.hasOwnProperty.call(saved, key)) {
+            group.open = saved[key] === true;
+          }
+        });
+      }
+
+      const persist = () => {
+        const state = Object.fromEntries(
+          groups.map((group) => [group.dataset.navGroup, group.open]),
+        );
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch {
+          // State accordion tetap berfungsi tanpa persistence.
+        }
+      };
+
+      groups.forEach((group) => group.addEventListener('toggle', persist));
     },
   };
 }
