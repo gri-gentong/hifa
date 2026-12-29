@@ -201,3 +201,8 @@ npm run test:theme        # tes unit engine (Node test runner)
 .venv/bin/python -m pytest tenancy/tests/test_tenant_platform.py -k theme
 npm run build:css         # pastikan app.css tidak drift
 ```
+
+
+## Preferensi panel workspace
+
+Urutan dan visibilitas panel dashboard bukan bagian dari state tema. Preferensi workspace disimpan dengan key per pengguna di browser dan tidak mengubah preset, token, atau pilihan mode terang/gelap.
