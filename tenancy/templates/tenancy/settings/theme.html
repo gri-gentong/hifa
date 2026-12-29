@@ -2,11 +2,11 @@
 {% load static %}
 {% block title %}Tema Tampilan · Hifa{% endblock %}
 {% block content %}
-{% include 'tenancy/partials/page_header.html' with eyebrow='Pengaturan workspace · kustomisasi lanjutan' title='Tema Tampilan' description='Kustomisasi palet, skema, dan preferensi tampilan workspace. Hifa Command menjadi tema ERP default; perubahan tersimpan di browser ini.' %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Pengaturan workspace · kustomisasi lanjutan' title='Tema Tampilan' description='Kustomisasi palet, skema, dan preferensi tampilan workspace. Studio Mobile menjadi tema default; perubahan tersimpan di browser ini.' %}
 
 <div class="page-actions">
   <div class="page-actions__group page-actions__group--end">
-    <button type="button" class="btn-secondary" data-studio-reset>Reset ke Hifa Command</button>
+    <button type="button" class="btn-secondary" data-studio-reset>Reset ke Studio Mobile</button>
   </div>
 </div>
 
@@ -16,7 +16,7 @@
       <div class="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 class="text-base font-bold">Palet warna</h2>
-          <p class="mt-1 text-xs text-fg-muted">Tujuh palet siap pakai dengan seed terang dan gelap. Semua turunan token dihitung ulang dalam OKLCH.</p>
+          <p class="mt-1 text-xs text-fg-muted">Delapan palet siap pakai dengan seed terang dan gelap. Semua turunan token dihitung ulang dalam OKLCH.</p>
         </div>
         <span class="rounded-full bg-surface-muted px-2.5 py-1 font-mono text-xs text-fg-subtle" data-studio-palette-name>—</span>
       </div>
@@ -66,7 +66,7 @@
       <div class="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 class="text-base font-bold">Pratinjau langsung</h2>
-          <p class="mt-0.5 text-xs text-fg-muted" data-studio-meta>Hifa Command · Terang</p>
+          <p class="mt-0.5 text-xs text-fg-muted" data-studio-meta>Studio Mobile · Gelap</p>
         </div>
         <span class="rounded-full px-2.5 py-1 text-xs font-semibold" data-studio-aa>Memeriksa kontras…</span>
       </div>
@@ -127,7 +127,7 @@
         <button type="button" class="btn-secondary btn-sm" data-studio-download>Unduh berkas</button>
       </div>
       <label for="theme-import" class="mt-4 block text-xs font-semibold text-fg-muted">Impor JSON tema</label>
-      <textarea id="theme-import" data-studio-import class="form-field mt-1.5 font-mono text-xs" rows="5" placeholder='{"version":1,"palette":"forest","style":"soft-organic","scheme":"light","modifiers":{}}'></textarea>
+      <textarea id="theme-import" data-studio-import class="form-field mt-1.5 font-mono text-xs" rows="5" placeholder='{"version":1,"palette":"studio-mobile","style":"studio-rack","scheme":"dark","modifiers":{}}'></textarea>
       <div class="mt-2 flex flex-wrap items-center gap-2">
         <button type="button" class="btn-primary btn-sm" data-studio-apply-import>Terapkan impor</button>
         <span class="text-xs text-danger" data-studio-import-error role="alert"></span>

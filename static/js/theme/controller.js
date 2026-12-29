@@ -20,7 +20,7 @@ import {
   serializeState,
 } from './engine.js';
 
-export const BOOT_CSS_KEY = 'hifa-theme:css:v4';
+export const BOOT_CSS_KEY = 'hifa-theme:css:v5';
 const LEGACY_SCHEME_KEY = 'hifa-theme';
 
 let currentState = defaultState();
@@ -54,8 +54,9 @@ function readStoredState() {
       const parsed = JSON.parse(raw);
       return resolveState(parsed);
     }
-    if (window.localStorage.getItem(LEGACY_SCHEME_KEY) === 'dark') {
-      return resolveState({ ...DEFAULT_STATE, scheme: 'dark' });
+    const legacy = window.localStorage.getItem(LEGACY_SCHEME_KEY);
+    if (legacy === 'dark' || legacy === 'light') {
+      return resolveState({ ...DEFAULT_STATE, scheme: legacy });
     }
   } catch {
     /* localStorage diblokir atau isinya rusak: pakai default. */
@@ -173,7 +174,7 @@ export function resetModifiers() {
   return applyTheme({ ...currentState, modifiers: {} });
 }
 
-/** Kembalikan seluruh tema ke default Hifa Command. */
+/** Kembalikan seluruh tema ke default Studio Mobile. */
 export function resetTheme() {
   return applyTheme(defaultState());
 }

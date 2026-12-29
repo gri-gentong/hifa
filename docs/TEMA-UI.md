@@ -5,14 +5,13 @@ gaya bawaan, sumbu pengaturan (modifier), penjagaan kontras WCAG AA, persistensi
 serta cara menambah palet/gaya baru.
 
 Cakupan saat ini: **shell workspace terautentikasi**. Halaman publik, autentikasi
-(login/registrasi/reset), dan cetak/PDF selalu memakai tema default **Hifa
-Command** (palet `forest` + gaya `soft-organic`) agar tampilan konsisten dan
-tidak bergantung pada preferensi browser.
+(login/registrasi/reset) selalu memakai tema default **Studio Mobile** (palet
+`studio-mobile` + gaya `studio-rack`, skema gelap) sehingga tidak bergantung pada
+preferensi browser. Cetak selalu memakai varian terang palet tersebut.
 
 Hifa Ledger adalah sistem desain utama Hifa (tipografi Plus Jakarta Sans,
-kepadatan, SignalStrip, Jejak Batch, dan Ledger Workbench). Palet default Hifa
-Command memakai teal kontras tinggi, aksen koral, tipografi nila, dan kanvas
-terang bernuansa lavender; Theme
+kepadatan, SignalStrip, Jejak Batch, dan Ledger Workbench). Palet default Studio
+Mobile memakai panel abu-biru gelap, aksen oranye dan hijau; Theme
 Studio berperan sebagai kustomisasi lanjutan untuk palet dan
 skema warna; pola kerja, tipografi, dan semantik status tidak berubah.
 
@@ -72,7 +71,8 @@ Lapisan token:
 
 | ID | Nama | Nuansa |
 | --- | --- | --- |
-| `forest` | Hifa Command (default) | Teal kontras tinggi, koral aksi, tipografi nila, kanvas lavender terang. |
+| `studio-mobile` | Studio Mobile (default) | Panel abu-biru gelap, oranye dan hijau ala DAW seluler. |
+| `forest` | Hifa Command | Teal kontras tinggi, koral aksi, tipografi nila, kanvas lavender terang. |
 | `muted-earth` | Muted Earth | Tanah, kayu, kertas alami. |
 | `aurora-mesh` | Aurora Mesh | Ungu-biru elektrik dengan gradien kutub. |
 | `coastal-mist` | Coastal Mist | Teal pesisir yang sejuk. |
@@ -87,7 +87,8 @@ turunan token untuk kedua skema.
 
 | ID | Nama | Modifier awal | Catatan |
 | --- | --- | --- | --- |
-| `soft-organic` | ERP Clear (default) | Radius 0.7, shadow 0.4, latar `soft` | Permukaan ringkas dengan pemisah yang tegas. |
+| `studio-rack` | Studio Rack (default) | Radius 0.55, shadow 0.8, latar `plain`, skema gelap | Panel rata, tombol timbul, indikator menyala. |
+| `soft-organic` | ERP Clear | Radius 0.7, shadow 0.4, latar `soft` | Permukaan ringkas dengan pemisah yang tegas. |
 | `liquid-glass` | Liquid Glass | Radius 1.55, opacity 0.68, blur 18px, latar `mesh` | Permukaan kaca transparan + backdrop blur. |
 | `aurora-dark` | Aurora Dark | Latar `aurora`, blur 12px, disarankan skema gelap | Memilih skema gelap otomatis saat dipilih. |
 | `bento-clean` | Bento Clean | Radius 0.9, shadow 0.25, latar `plain` | Kartu rapi, bayangan minimal. |
@@ -124,11 +125,13 @@ disesuaikan seperlunya (chroma dan hue dipertahankan sebisa mungkin):
 | --- | --- |
 | `fg` / `surface`, `fg` / `surface-raised`, `fg-muted` / `surface`, `fg-subtle` / `surface` | ≥ 4.5:1 |
 | `primary` / `surface`, `on-primary` / `primary`, `primary` / `primary-soft` | ≥ 4.5:1 |
+| `fg`, `fg-muted`, `fg-subtle`, `primary` di atas `surface-raised/muted/input` | ≥ 4.5:1 |
+| teks status di atas `*-soft`, `on-*` di atas warna solidnya | ≥ 4.5:1 |
 | `accent` / `surface` | ≥ 3:1 |
 | `line-strong` / `surface` | ≥ 3:1 (kontras komponen non-teks) |
 
 Theme Studio menampilkan seluruh rasio beserta status Lolos/Gagal. Tes Node
-memverifikasi semua kombinasi 7 palet × 2 skema × 7 gaya dan modifier ekstrem
+memverifikasi semua kombinasi 8 palet × 2 skema × 8 gaya dan modifier ekstrem
 selalu lolos AA.
 
 ## Persistensi & anti-FOUC
@@ -136,7 +139,7 @@ selalu lolos AA.
 - State aktif disimpan di `localStorage` dengan kunci `hifa-theme:v1` berisi
   JSON `{version, palette, style, scheme, modifiers}`. `modifiers` hanya menyimpan
   override eksplisit pengguna, sehingga pembaruan preset tetap terbaca.
-- `localStorage` kunci `hifa-theme:css:v3` menyimpan skema bersama deklarasi CSS
+- `localStorage` kunci `hifa-theme:css:v5` menyimpan skema bersama deklarasi CSS
   hasil hitung terakhir. Skrip `theme_boot.html` hanya menyuntikkan cache bila
   skemanya cocok dengan pilihan aktif, mencegah token gelap muncul sesaat pada
   halaman terang saat navigasi.
@@ -166,7 +169,7 @@ terang/gelap di menu pengguna.
 Rute `/settings/theme/` (butuh login; tautan tersedia di sidebar dan menu
 pengguna). Fitur:
 
-- pemilihan 7 palet, 7 gaya, skema terang/gelap/sistem, dan latar halaman;
+- pemilihan 8 palet, 8 gaya, skema terang/gelap/sistem, dan latar halaman;
 - slider 9 modifier dengan nilai langsung;
 - pratinjau komponen (input, tombol, badge status, tabel mini, swatch token);
 - laporan kontras WCAG AA;
@@ -184,9 +187,10 @@ Semua aksi memberi umpan balik lewat toast global dan pengumuman `aria-live`
    `DEFAULT_MODIFIERS`, opsional `preferredScheme`.
 2. Bila gaya memerlukan aturan visual khusus, tambahkan selektor
    `html[data-hifa-style="<id>"]` di `static/css/theme/components.css`.
-3. Bila ingin mengubah default CSS fallback, hasilkan ulang
-   `static/css/theme/tokens.css` dengan `computeTheme(defaultState())` dari
-   engine dan perbarui blok `html.dark`.
+3. Palet boleh menambah `elevation.dark` (selisih lightness `raised`, `muted`,
+   `input`) dan `status.<skema>` (seed status pengganti).
+   Setelah mengubah tema default, jalankan `npm run build:tokens`; jangan
+   menyunting `tokens.css` manual.
 4. Jalankan `npm run test:theme` dan `npm run build:css`; commit
    `static/css/app.css` bersama perubahan.
 

@@ -170,14 +170,19 @@ export function oklchToHex(color) {
 
 /* ===== Operasi OKLCH ===== */
 
+/* Campuran di ruang OKLab: interpolasi hue membuat warna status berbelok ke
+   hue permukaan (mis. hijau menjadi ungu di atas kanvas lavender). */
 function mix(first, second, weightSecond) {
   const t = clamp01(weightSecond);
-  const hueDelta = ((second.h - first.h + 540) % 360) - 180;
-  const hue = (((first.h + hueDelta * t) % 360) + 360) % 360;
+  const toAB = ({ c, h }) => [c * Math.cos((h * Math.PI) / 180), c * Math.sin((h * Math.PI) / 180)];
+  const [a1, b1] = toAB(first);
+  const [a2, b2] = toAB(second);
+  const a = a1 + (a2 - a1) * t;
+  const b = b1 + (b2 - b1) * t;
   return {
     l: first.l + (second.l - first.l) * t,
-    c: first.c + (second.c - first.c) * t,
-    h: hue,
+    c: Math.hypot(a, b),
+    h: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360,
   };
 }
 
@@ -234,7 +239,21 @@ export function ensureContrast(foreground, background, minRatio, direction = 'au
 function pickOnColor(background) {
   const white = { l: 1, c: 0, h: 0 };
   const ink = { l: 0.16, c: 0.012, h: background.h };
-  return contrastRatio(background, white) >= contrastRatio(background, ink) ? white : ink;
+  const best = contrastRatio(background, white) >= contrastRatio(background, ink) ? white : ink;
+  // Nada tengah: tinta gelap belum cukup, pakai hitam murni.
+  return contrastRatio(background, best) >= 4.5 ? best : { l: 0, c: 0, h: 0 };
+}
+
+/** Jaga kontras terhadap beberapa latar sekaligus (arah penyesuaian sama). */
+function ensureAgainst(color, backgrounds, minRatio, direction) {
+  let result = color;
+  let adjusted = false;
+  for (const background of backgrounds) {
+    const step = ensureContrast(result, background, minRatio, direction);
+    result = step.color;
+    adjusted ||= step.adjusted;
+  }
+  return { color: result, adjusted };
 }
 
 /* ===== Resolusi state ===== */
@@ -305,16 +324,19 @@ const STATUS_SEEDS = {
   },
 };
 
-function deriveStatus(name, seeds, scheme, surface, modifiers) {
-  const base = applyModifiers(seeds[name], modifiers);
-  const solid = ensureContrast(base, surface, scheme === 'dark' ? 5 : 3.2, scheme === 'dark' ? 'lighten' : 'darken');
-  const onSolid = pickOnColor(solid.color);
-  const soft = mix(solid.color, surface, 0.86);
-  return {
-    solid: solid.color,
-    onSolid,
-    soft,
-  };
+function deriveStatus(seed, scheme, surfaces, modifiers) {
+  const surface = surfaces[0];
+  const direction = scheme === 'dark' ? 'lighten' : 'darken';
+  let solid = ensureContrast(applyModifiers(seed, modifiers), surface, scheme === 'dark' ? 5 : 4.6, direction).color;
+  // Permukaan dinetralkan dulu agar tint tetap terbaca sebagai warna status.
+  const neutral = lowerChroma(surface, 0.012);
+  let soft = mix(solid, neutral, 0.84);
+  // Badge memakai warna solid sebagai teks di atas soft.
+  for (let pass = 0; pass < 3; pass += 1) {
+    solid = ensureContrast(solid, soft, 4.55, direction).color;
+    soft = mix(solid, neutral, 0.84);
+  }
+  return { solid, soft, onSolid: pickOnColor(solid) };
 }
 
 /**
@@ -351,10 +373,11 @@ export function computeTheme(inputState, options = {}) {
     surfaceMuted = lowerChroma(shiftLightness(surface, -0.035), 0.05);
     surfaceInput = lowerChroma(shiftLightness(surface, -0.02), 0.045);
   } else {
+    const elevation = { raised: 0.045, muted: 0.07, input: 0.1, ...palette.elevation?.dark };
     surface = lowerChroma(seedBase, 0.07);
-    surfaceRaised = lowerChroma(shiftLightness(surface, 0.045), 0.055);
-    surfaceMuted = lowerChroma(shiftLightness(surface, 0.07), 0.06);
-    surfaceInput = lowerChroma(shiftLightness(surface, 0.1), 0.06);
+    surfaceRaised = lowerChroma(shiftLightness(surface, elevation.raised), 0.055);
+    surfaceMuted = lowerChroma(shiftLightness(surface, elevation.muted), 0.06);
+    surfaceInput = lowerChroma(shiftLightness(surface, elevation.input), 0.06);
   }
   surface = clampL(surface);
   surfaceRaised = clampL(surfaceRaised);
@@ -362,6 +385,8 @@ export function computeTheme(inputState, options = {}) {
   surfaceInput = clampL(surfaceInput);
 
   const prefer = resolvedScheme === 'dark' ? 'lighten' : 'darken';
+  // Teks dipakai di semua lapisan, jadi kontras dijaga terhadap semuanya.
+  const surfaces = [surface, surfaceRaised, surfaceMuted, surfaceInput];
 
   // Teks utama & turunannya; hierarki dijaga lewat target kontras berbeda.
   const fgResult = ensureContrast(seedFg, surface, resolvedScheme === 'dark' ? 11 : 9, prefer);
@@ -369,12 +394,12 @@ export function computeTheme(inputState, options = {}) {
   if (fgResult.adjusted) adjustments += 1;
 
   const mutedTarget = resolvedScheme === 'dark' ? 7 : 6.2;
-  const mutedResult = ensureContrast(mix(fg, surface, 0.32), surface, mutedTarget, prefer);
+  const mutedBase = ensureContrast(mix(fg, surface, 0.32), surface, mutedTarget, prefer);
+  const mutedResult = ensureAgainst(mutedBase.color, surfaces, 4.6, prefer);
   fgMuted = lowerChroma(mutedResult.color, 0.06);
-  if (mutedResult.adjusted) adjustments += 1;
+  if (mutedBase.adjusted || mutedResult.adjusted) adjustments += 1;
 
-  const subtleTarget = resolvedScheme === 'dark' ? 4.8 : 4.6;
-  const subtleResult = ensureContrast(mix(fg, surface, 0.5), surface, subtleTarget, prefer);
+  const subtleResult = ensureAgainst(mix(fg, surface, 0.5), surfaces, 4.6, prefer);
   fgSubtle = lowerChroma(subtleResult.color, 0.05);
   if (subtleResult.adjusted) adjustments += 1;
 
@@ -389,23 +414,15 @@ export function computeTheme(inputState, options = {}) {
   if (strongResult.adjusted) adjustments += 1;
 
   // Warna utama + turunannya.
-  let primaryResult = ensureContrast(lowerChroma(seedPrimary, 0.24), surface, 4.6, prefer);
+  const primaryResult = ensureAgainst(lowerChroma(seedPrimary, 0.24), surfaces, 4.6, prefer);
   let primary = lowerChroma(primaryResult.color, 0.24);
   if (primaryResult.adjusted) adjustments += 1;
 
-  let primarySoft = mix(primary, surface, resolvedScheme === 'dark' ? 0.84 : 0.89);
-  let softPair = ensureContrast(primary, primarySoft, 4.6, prefer);
-  if (!softPair.adjusted && contrastRatio(primary, primarySoft) < 4.6) {
-    primaryResult = ensureContrast(primary, surface, 5.6, prefer);
-    primary = lowerChroma(primaryResult.color, 0.24);
-    primarySoft = mix(primary, surface, resolvedScheme === 'dark' ? 0.84 : 0.89);
-    adjustments += 1;
-  }
-  while (contrastRatio(primary, primarySoft) < 4.6) {
+  const softWeight = resolvedScheme === 'dark' ? 0.84 : 0.89;
+  let primarySoft = mix(primary, surface, softWeight);
+  for (let pass = 0; pass < 3; pass += 1) {
     primary = ensureContrast(primary, primarySoft, 4.6, prefer).color;
-    primarySoft = mix(primary, surface, resolvedScheme === 'dark' ? 0.84 : 0.89);
-    adjustments += 1;
-    break;
+    primarySoft = mix(primary, surface, softWeight);
   }
   const primaryLines = lowerChroma(mix(primary, surface, 0.58), 0.14);
   const primaryLine = ensureContrast(primaryLines, surface, 1.7, prefer).color;
@@ -431,11 +448,10 @@ export function computeTheme(inputState, options = {}) {
   const onAccent = pickOnColor(accent);
 
   // Token status.
-  const statusSeeds = STATUS_SEEDS[resolvedScheme];
+  const statusSeeds = { ...STATUS_SEEDS[resolvedScheme], ...palette.status?.[resolvedScheme] };
   const status = {};
-  for (const name of Object.keys(statusSeeds)) {
-    const derived = deriveStatus(name, statusSeeds, resolvedScheme, surface, mods);
-    status[name] = derived;
+  for (const [name, seed] of Object.entries(statusSeeds)) {
+    status[name] = deriveStatus(seed, resolvedScheme, surfaces, mods);
   }
 
   const surfaceOpacity = clamp01(mods.surfaceOpacity);
@@ -498,6 +514,18 @@ export function computeTheme(inputState, options = {}) {
     'accent/surface': [accent, surface, 3],
     'line-strong/surface': [lineStrong, surface, 3],
   };
+  for (const [name, value] of Object.entries(status)) {
+    pairs[`${name}/${name}-soft`] = [value.solid, value.soft, 4.5];
+    pairs[`on-${name}/${name}`] = [value.onSolid, value.solid, 4.5];
+  }
+  for (const [name, background] of [['raised', surfaceRaised], ['muted', surfaceMuted], ['input', surfaceInput]]) {
+    pairs[`fg/surface-${name}`] = [fg, background, 4.5];
+    pairs[`fg-muted/surface-${name}`] = [fgMuted, background, 4.5];
+    pairs[`fg-subtle/surface-${name}`] = [fgSubtle, background, 4.5];
+    pairs[`primary/surface-${name}`] = [primary, background, 4.5];
+  }
+  pairs['on-primary/primary-hover'] = [onPrimary, primaryHover, 4.5];
+  pairs['on-accent/accent'] = [onAccent, accent, 4.5];
   const contrast = {};
   let aa = true;
   for (const [label, [foreground, background, minimum]] of Object.entries(pairs)) {

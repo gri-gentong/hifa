@@ -183,7 +183,7 @@ def test_header_aksi_tab_dan_filter_pada_workspace_dan_platform(client, tenant, 
     _assert_settings_subnav(theme_html, "Tema Tampilan")
     assert "module-tabs" not in theme_html
     assert 'class="page-actions"' in theme_html
-    assert "Reset ke Hifa Command" in theme_html
+    assert "Reset ke Studio Mobile" in theme_html
 
     client.logout()
     client.force_login(staff_user)

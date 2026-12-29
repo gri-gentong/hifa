@@ -2,6 +2,7 @@
   "name": "hifa",
   "private": true,
   "scripts": {
+    "build:tokens": "node scripts/build-tokens.mjs",
     "build:css": "tailwindcss -i ./static/css/input.css -o ./static/css/app.css --minify",
     "watch:css": "tailwindcss -i ./static/css/input.css -o ./static/css/app.css --watch",
     "test:theme": "node --test static/js/theme/engine.test.mjs",

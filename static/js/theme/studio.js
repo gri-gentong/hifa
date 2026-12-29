@@ -111,6 +111,7 @@ function initStudio(root) {
         el('span', {
           className: 'theme-swatch theme-swatch-sm',
           style: { backgroundColor: palette.light[key] },
+          dataset: { palette: palette.id, seed: key },
           'aria-hidden': 'true',
         }),
       ),
@@ -342,6 +343,10 @@ function initStudio(root) {
   function render(theme) {
     currentTheme = theme;
     const state = theme.state;
+    for (const swatch of els.palettes?.querySelectorAll('[data-seed]') || []) {
+      const { palette, seed } = swatch.dataset;
+      swatch.style.backgroundColor = PALETTES[palette][theme.resolvedScheme][seed];
+    }
     for (const [id, button] of paletteButtons) toggleButton(button, state.palette === id);
     for (const [id, button] of styleButtons) toggleButton(button, state.style === id);
     for (const [value, button] of schemeButtons) {
@@ -364,7 +369,7 @@ function initStudio(root) {
     if (els.meta) {
       const schemeText =
         state.scheme === 'system'
-          ? `${SCHEME_LABELS.light}/{SCHEME_LABELS.dark} (sistem: ${SCHEME_LABELS[theme.resolvedScheme]})`
+          ? `Sistem (${SCHEME_LABELS[theme.resolvedScheme]})`
           : SCHEME_LABELS[theme.resolvedScheme];
       els.meta.textContent = `${theme.meta.paletteName} · ${theme.meta.styleName} · ${schemeText}`;
     }

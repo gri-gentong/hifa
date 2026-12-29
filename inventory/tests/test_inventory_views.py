@@ -107,24 +107,24 @@ def test_filter_penggunaan_dan_fase_produksi_di_daftar_material(client, tenant, 
 
     response = client.get(reverse("material-list"))
     html = response.content.decode()
-    assert "Sekam" in html
-    assert "Bibit F1" in html
-    assert "Air" in html
+    assert 'data-label="Material">Sekam</td>' in html
+    assert 'data-label="Material">Bibit F1</td>' in html
+    assert 'data-label="Material">Air</td>' in html
     assert "Mixing" in html
     assert "Inokulasi" in html
     assert "Semua Fase" in html
 
     by_usage = client.get(reverse("material-list"), {"penggunaan": "bibit"})
     html = by_usage.content.decode()
-    assert "Bibit F1" in html
-    assert "Sekam" not in html
-    assert "Air" not in html
+    assert 'data-label="Material">Bibit F1</td>' in html
+    assert 'data-label="Material">Sekam</td>' not in html
+    assert 'data-label="Material">Air</td>' not in html
 
     by_phase = client.get(reverse("material-list"), {"fase": "mixing"})
     html = by_phase.content.decode()
-    assert "Sekam" in html
-    assert "Bibit F1" not in html
-    assert "Air" not in html
+    assert 'data-label="Material">Sekam</td>' in html
+    assert 'data-label="Material">Bibit F1</td>' not in html
+    assert 'data-label="Material">Air</td>' not in html
 
     filtered = client.get(
         reverse("material-list"), {"penggunaan": "bibit", "fase": "inoculation"}

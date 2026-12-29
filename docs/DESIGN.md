@@ -23,8 +23,8 @@ alat kerja harian—bukan dashboard SaaS administratif.
 
 ## 2. Bahasa visual Hifa Ledger
 
-- Kanvas terang bernuansa lavender, permukaan putih, tinta nila, teal sebagai primary,
-  dan koral sebagai aksen tindakan.
+- Kanvas abu-biru gelap bernuansa studio, panel sedikit lebih terang, input
+  cekung, oranye sebagai primary, dan hijau sebagai aksen.
 - Komposisi warna sekitar **80% netral, 10% primary, 5% aksen, 5% status**.
 - Border lebih utama daripada bayangan. Bayangan hanya untuk overlay.
 - Radius kecil–sedang: 4px badge, 6px kontrol, 10px panel.
@@ -32,8 +32,8 @@ alat kerja harian—bukan dashboard SaaS administratif.
   di halaman kerja.
 - Status selalu memakai **ikon + label**, bukan warna saja.
 
-Palet default adalah **Hifa Command** (id `forest`) dengan skema terang dan
-gelap. Mode kontras tinggi mengikuti `prefers-contrast` dan memperkuat border,
+Palet default adalah **Studio Mobile** (id `studio-mobile`), skema gelap; varian
+terang tersedia. Mode kontras tinggi mengikuti `prefers-contrast` dan memperkuat border,
 fokus, serta permukaan opak.
 
 ### Batas kustomisasi
