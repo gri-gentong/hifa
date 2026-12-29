@@ -330,6 +330,9 @@ def test_shell_sidebar_alur_kerja_dan_context_bar_global(client, tenant, user):
     for label in ("Hari ini", "Pengadaan", "Persediaan", "Pengaturan"):
         assert label in sidebar, label
     assert 'class="nav-group"' not in sidebar
+    assert 'data-nav-group="pengaturan"' in sidebar
+    assert "nav-workflow-group__trigger" in sidebar
+    assert 'aria-label="Kelompok Pengaturan"' in sidebar
     assert f'href="{reverse("material-purchases")}"' in sidebar
     assert f'href="{reverse("material-list")}"' in sidebar
 
@@ -572,3 +575,8 @@ def test_css_workspace_panel_memuaskan_hierarki_visual():
         ".workspace-panel .ledger-panel__header",
     ):
         assert token in css, token
+
+    assert ".nav-workflow-group__trigger" in css
+    assert ".nav-workflow-group__items" in css
+    assert ".sidebar-mini .nav-workflow-group__items" in css
+    assert ".app-sidebar" in css

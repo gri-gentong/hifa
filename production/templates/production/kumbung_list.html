@@ -3,8 +3,113 @@
 {% block content %}
 {% include 'tenancy/partials/page_header.html' with eyebrow='Produksi baglog · Budidaya' title='Kumbung dan Rak' description='Atur Kumbung, kapasitas rak, QR, dan pelacakan batch yang ditempatkan.' %}
 {% include 'tenancy/partials/module_tabs.html' with module='production' %}
-{% if can_manage %}<form method="post" action="{% url 'production-kumbung-create' %}" class="filter-panel mt-5 flex gap-3 items-end">{% csrf_token %}<label class="form-field flex-1">Nama Kumbung<input class="form-field" name="name" required placeholder="Contoh: Kumbung A"></label><button class="btn-primary">Tambah Kumbung</button></form>{% endif %}
-<section class="mt-6 space-y-4">{% for kumbung in kumbungs %}<article class="rounded-xl border border-line p-4"><div class="flex justify-between items-center"><h2 class="font-semibold">{{ kumbung.name }}</h2><span class="text-xs text-fg-muted">{{ kumbung.racks.all|length }} rak</span></div>
-{% if can_manage %}<form method="post" action="{% url 'production-kumbung-rack-create' kumbung.pk %}" class="mt-3 flex flex-wrap gap-3 items-end">{% csrf_token %}<label class="form-field">Nama rak<input class="form-field" name="name" required></label><label class="form-field">Kapasitas baglog<input class="form-field" name="capacity" type="number" min="1" required></label><button class="btn-secondary">Tambah Rak</button></form>{% endif %}
-<div class="mt-4 grid gap-2 md:grid-cols-2">{% for rack in kumbung.racks.all %}<a class="rounded-lg bg-surface-muted p-3" href="{% url 'production-kumbung-rack-detail' rack.qr_code %}"><span class="font-semibold">{{ rack.name }}</span><span class="block text-xs text-fg-muted">Kapasitas {{ rack.capacity }} · QR {{ rack.qr_code }}</span></a>{% empty %}<p class="text-sm text-fg-muted">Belum ada rak.</p>{% endfor %}</div></article>{% empty %}<p class="text-sm text-fg-muted">Belum ada Kumbung.</p>{% endfor %}</section>
+{% if can_manage %}
+<div class="page-actions">
+	<div class="page-actions__group page-actions__group--end">
+		<button type="button" class="btn-primary" data-modal-open="kumbung-create-modal">
+			{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah Kumbung
+		</button>
+	</div>
+</div>
+{% endif %}
+<section class="mt-6 space-y-4" aria-label="Daftar Kumbung">
+	{% for kumbung in kumbungs %}
+	<article class="ledger-panel">
+		<div class="ledger-panel__header">
+			<div>
+				<p class="ledger-panel__eyebrow">Area budidaya</p>
+				<h2 class="ledger-panel__title">{{ kumbung.name }}</h2>
+				<p class="ledger-panel__description">{{ kumbung.racks.all|length }} rak terdaftar</p>
+			</div>
+			{% if can_manage %}
+			<button type="button" class="btn-secondary btn-sm" data-modal-open="kumbung-rack-modal-{{ kumbung.pk }}">
+				{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah rak
+			</button>
+			{% endif %}
+		</div>
+		<div class="ledger-panel__body">
+			<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+				{% for rack in kumbung.racks.all %}
+				<a class="flex min-w-0 items-start gap-3 rounded-md border border-line bg-surface-muted p-3 transition-colors hover:border-primary-line hover:bg-primary-soft" href="{% url 'production-kumbung-rack-detail' rack.qr_code %}">
+					<span class="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-accent-soft text-accent" aria-hidden="true">
+						{% include 'tenancy/partials/icon.html' with name='warehouse' size='h-4 w-4' %}
+					</span>
+					<span class="min-w-0">
+						<span class="block truncate text-sm font-semibold text-fg">{{ rack.name }}</span>
+						<span class="mt-1 block text-xs text-fg-muted">Kapasitas {{ rack.capacity }} baglog</span>
+						<span class="mt-1 block truncate font-mono text-xs text-fg-subtle">QR {{ rack.qr_code }}</span>
+					</span>
+				</a>
+				{% empty %}
+				<p class="text-sm text-fg-muted">Belum ada rak di Kumbung ini.</p>
+				{% endfor %}
+			</div>
+		</div>
+	</article>
+	{% if can_manage %}
+	<dialog id="kumbung-rack-modal-{{ kumbung.pk }}" class="mp-form-dialog" aria-labelledby="kumbung-rack-title-{{ kumbung.pk }}">
+		<form method="post" action="{% url 'production-kumbung-rack-create' kumbung.pk %}" class="mp-form-dialog__body">
+			{% csrf_token %}
+			<div class="mp-form-dialog__header" data-modal-header>
+				<div>
+					<h2 id="kumbung-rack-title-{{ kumbung.pk }}" class="text-lg font-bold">Tambah rak</h2>
+					<p class="mt-1 text-sm text-fg-muted">Lokasi Kumbung: {{ kumbung.name }}</p>
+				</div>
+				<button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">
+					{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}
+				</button>
+			</div>
+			<div class="mp-form-dialog__scroll-body">
+				<div class="form-grid">
+					<div class="form-grid__cell form-grid__cell--full">
+						<label for="kumbung-rack-name-{{ kumbung.pk }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Nama/kode rak <span class="text-danger">*</span></label>
+						<input id="kumbung-rack-name-{{ kumbung.pk }}" name="name" required maxlength="80" placeholder="Contoh: Rak A-01" class="form-field">
+					</div>
+					<div class="form-grid__cell form-grid__cell--full">
+						<label for="kumbung-rack-capacity-{{ kumbung.pk }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Kapasitas baglog <span class="text-danger">*</span></label>
+						<input id="kumbung-rack-capacity-{{ kumbung.pk }}" name="capacity" type="number" min="1" step="1" required placeholder="Jumlah maksimum baglog" class="form-field">
+					</div>
+				</div>
+			</div>
+			<div class="mp-form-dialog__footer" data-modal-footer>
+				<button type="button" class="btn-secondary" data-modal-close>Batal</button>
+				<button type="submit" class="btn-primary">Simpan rak</button>
+			</div>
+		</form>
+	</dialog>
+	{% endif %}
+	{% empty %}
+	<div class="ledger-panel">
+		{% include 'tenancy/partials/empty_state.html' with title='Belum ada Kumbung' description='Tambahkan Kumbung untuk mulai mengatur kapasitas dan penempatan baglog.' %}
+	</div>
+	{% endfor %}
+</section>
+{% if can_manage %}
+<dialog id="kumbung-create-modal" class="mp-form-dialog" aria-labelledby="kumbung-create-title">
+	<form method="post" action="{% url 'production-kumbung-create' %}" class="mp-form-dialog__body">
+		{% csrf_token %}
+		<div class="mp-form-dialog__header" data-modal-header>
+			<div>
+				<h2 id="kumbung-create-title" class="text-lg font-bold">Tambah Kumbung</h2>
+				<p class="mt-1 text-sm text-fg-muted">Buat area budidaya sebelum menambahkan rak.</p>
+			</div>
+			<button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">
+				{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}
+			</button>
+		</div>
+		<div class="mp-form-dialog__scroll-body">
+			<div class="form-grid">
+				<div class="form-grid__cell form-grid__cell--full">
+					<label for="kumbung-name" class="mb-1.5 block text-xs font-semibold text-fg-muted">Nama Kumbung <span class="text-danger">*</span></label>
+					<input id="kumbung-name" name="name" required maxlength="80" placeholder="Contoh: Kumbung A" class="form-field">
+				</div>
+			</div>
+		</div>
+		<div class="mp-form-dialog__footer" data-modal-footer>
+			<button type="button" class="btn-secondary" data-modal-close>Batal</button>
+			<button type="submit" class="btn-primary">Simpan Kumbung</button>
+		</div>
+	</form>
+</dialog>
+{% endif %}
 {% endblock %}

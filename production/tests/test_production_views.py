@@ -13,6 +13,7 @@ from production.models import (
     BibitProduct,
     InoculationAllocation,
     InoculationRun,
+    Kumbung,
     MixingBatch,
     MixingRecipe,
     MixingRecipeVersion,
@@ -118,6 +119,10 @@ def test_dashboard_dan_modul_tabs_produksi(client, tenant, owner):
     assert "Logging" in html
     assert "Sterilisasi" in html
     assert "Inokulasi" in html
+    assert "Tahap 5 · Inkubasi" in html
+    assert "Tahap 6 · Budidaya" in html
+    assert reverse("production-incubation-racks") in html
+    assert reverse("production-kumbung-list") in html
     assert "Kelola jenis jamur" in html
 
     response = client.get(reverse("dashboard"))
@@ -125,6 +130,35 @@ def test_dashboard_dan_modul_tabs_produksi(client, tenant, owner):
     html = response.content.decode()
     assert reverse("production-dashboard") in html
     assert "Produksi baglog" in html
+
+
+def test_modal_tambah_rak_inkubasi_memakai_field_yang_benar(client, tenant, owner):
+    client.force_login(owner)
+
+    response = client.get(reverse("production-incubation-racks"))
+
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert 'data-modal-open="incubation-rack-modal"' in html
+    assert f'action="{reverse("production-incubation-rack-create")}"' in html
+    assert 'id="incubation-rack-name" name="name" required maxlength="80"' in html
+    assert 'id="incubation-rack-capacity" name="capacity" type="number" min="1" step="1"' in html
+
+
+def test_modal_tambah_kumbung_dan_rak_memakai_action_terpisah(client, tenant, owner):
+    kumbung = Kumbung.objects.create(tenant=tenant, name="Kumbung Utara")
+    client.force_login(owner)
+
+    response = client.get(reverse("production-kumbung-list"))
+
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert 'data-modal-open="kumbung-create-modal"' in html
+    assert f'action="{reverse("production-kumbung-create")}"' in html
+    assert f'data-modal-open="kumbung-rack-modal-{kumbung.pk}"' in html
+    assert f'action="{reverse("production-kumbung-rack-create", args=[kumbung.pk])}"' in html
+    assert f'Lokasi Kumbung: {kumbung.name}' in html
+    assert 'name="capacity" type="number" min="1" step="1" required' in html
 
 
 def _assert_add_line_buttons_at_bottom_left(html):

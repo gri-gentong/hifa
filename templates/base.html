@@ -35,7 +35,7 @@
     <nav class="flex-1 space-y-4 overflow-y-auto px-3 py-3" aria-label="Navigasi alur kerja">
       {% for group in nav_groups %}
         <details class="nav-workflow-group" data-nav-group="{{ group.key }}"{% if group.expanded %} open{% endif %}>
-          <summary class="nav-workflow-group__trigger" title="{{ group.label }}">
+          <summary class="nav-workflow-group__trigger" title="{{ group.label }}" aria-label="Kelompok {{ group.label }}">
             <span class="nav-workflow-group__icon">{% include 'tenancy/partials/icon.html' with name=group.icon size='h-4 w-4' %}</span>
             <span class="sidebar-label">{{ group.label }}</span>
             <span class="nav-workflow-group__chevron sidebar-label">{% include 'tenancy/partials/icon.html' with name='chevron-down' size='h-4 w-4' %}</span>
