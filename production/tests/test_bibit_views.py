@@ -5,9 +5,10 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
-from inventory.models import MaterialMovement
-from inventory.services import post_material_movement
+from inventory.models import Material, MaterialMovement
+from inventory.services import ensure_default_units, post_material_movement
 from production.models import BibitBatch, BibitProduct, Variety
+from production.services import create_bibit_recipe
 from tenancy.models import Membership, TenantAuditLog
 
 pytestmark = pytest.mark.django_db
@@ -31,6 +32,30 @@ def _stock(tenant, user, material, qty, cost):
     )
 
 
+
+def _recipe(tenant, user):
+    unit = ensure_default_units(tenant)["botol"]
+    material = Material.objects.create(
+        tenant=tenant,
+        name="Media Resep Bibit",
+        kind=Material.Kind.SUPPORT,
+        usage=Material.Usage.BIBIT,
+        production_phase=Material.ProductionPhase.MIXING,
+        unit=unit,
+    )
+    _stock(tenant, user, material, "100", "500")
+    return create_bibit_recipe(
+        tenant=tenant,
+        user=user,
+        name="Resep Bibit Standar",
+        material_lines=[{
+            "phase": Material.ProductionPhase.MIXING,
+            "material": material,
+            "quantity": Decimal("1"),
+        }],
+    )
+
+
 def _products(tenant, variety):
     return {
         p.filial: p
@@ -43,6 +68,7 @@ def test_halaman_produksi_bibit_dan_alur_draft_sampai_selesai_lewat_view(
 ):
     operator = make_member("operator-bibit@hifa", Membership.Role.OPERATOR)
     variety = _variety(tenant)
+    recipe = _recipe(tenant, owner)
     products = _products(tenant, variety)
     _stock(tenant, owner, products["F0"].material, "10", "1000")
     _stock(tenant, owner, products["F1"].material, "5", "2000")
@@ -59,6 +85,7 @@ def test_halaman_produksi_bibit_dan_alur_draft_sampai_selesai_lewat_view(
         {
             "process_date": timezone.localdate().isoformat(),
             "variety": variety.pk,
+            "recipe": recipe.pk,
             "target_filial": "F1",
             "source_quantity": "1",
             "bottle_count": "10",
@@ -73,6 +100,7 @@ def test_halaman_produksi_bibit_dan_alur_draft_sampai_selesai_lewat_view(
         {
             "process_date": timezone.localdate().isoformat(),
             "variety": variety.pk,
+            "recipe": recipe.pk,
             "target_filial": "F0",
             "source_quantity": "1",
             "bottle_count": "10",
@@ -87,6 +115,7 @@ def test_halaman_produksi_bibit_dan_alur_draft_sampai_selesai_lewat_view(
         {
             "process_date": timezone.localdate().isoformat(),
             "variety": variety.pk,
+            "recipe": recipe.pk,
             "target_filial": "F1",
             "source_quantity": "2",
             "bottle_count": "10",
@@ -105,6 +134,7 @@ def test_halaman_produksi_bibit_dan_alur_draft_sampai_selesai_lewat_view(
         {
             "process_date": timezone.localdate().isoformat(),
             "variety": variety.pk,
+            "recipe": recipe.pk,
             "target_filial": "F2",
             "source_quantity": "2",
             "bottle_count": "12",
@@ -137,6 +167,7 @@ def test_halaman_produksi_bibit_dan_alur_draft_sampai_selesai_lewat_view(
         {
             "process_date": timezone.localdate().isoformat(),
             "variety": variety.pk,
+            "recipe": recipe.pk,
             "target_filial": "F2",
             "source_quantity": "2",
             "bottle_count": "99",
@@ -148,14 +179,17 @@ def test_halaman_produksi_bibit_dan_alur_draft_sampai_selesai_lewat_view(
     batch.refresh_from_db()
     assert batch.bottle_count == 12
 
+    client.post(
+        reverse("production-bibit-reject", args=[batch.pk]),
+        {"stage": "sterilization", "quantity": "1"},
+    )
+    client.post(
+        reverse("production-bibit-reject", args=[batch.pk]),
+        {"stage": "inoculation", "quantity": "1"},
+    )
     response = client.post(
         reverse("production-bibit-complete", args=[batch.pk]),
-        {
-            "reject_sterilization": "1",
-            "reject_inoculation": "1",
-            "reject_incubation": "0",
-            "note": "Selesai lewat view",
-        },
+        {"note": "Selesai lewat view", "incubation_end": timezone.localdate().isoformat()},
     )
     assert response.status_code == 302
     batch.refresh_from_db()
@@ -171,6 +205,7 @@ def test_pembatalan_bibit_lewat_view_hanya_pengelola_dengan_alasan(
     operator = make_member("operator-batal@hifa", Membership.Role.OPERATOR)
     manager = make_member("manajer-batal@hifa", Membership.Role.MANAGER)
     variety = _variety(tenant)
+    recipe = _recipe(tenant, owner)
     products = _products(tenant, variety)
     _stock(tenant, owner, products["F0"].material, "5", "4000")
 
@@ -180,6 +215,7 @@ def test_pembatalan_bibit_lewat_view_hanya_pengelola_dengan_alasan(
         {
             "process_date": timezone.localdate().isoformat(),
             "variety": variety.pk,
+            "recipe": recipe.pk,
             "target_filial": "F1",
             "source_quantity": "1",
             "bottle_count": "5",
@@ -211,7 +247,7 @@ def test_pembatalan_bibit_lewat_view_hanya_pengelola_dengan_alasan(
     batch.refresh_from_db()
     assert batch.status == BibitBatch.Status.CANCELLED
     assert batch.cancel_reason == "Kontaminasi berat"
-    assert batch.write_off_value == Decimal("4000.0000")
+    assert batch.write_off_value == Decimal("4500.0000")
     assert batch.write_off_journal is not None
     audit = TenantAuditLog.objects.filter(
         tenant_key=tenant.pk,
@@ -226,11 +262,13 @@ def test_pembatalan_bibit_lewat_view_hanya_pengelola_dengan_alasan(
 def test_produksi_bibit_terisolasi_tenant_dan_feature(client, tenant, owner, other_tenant, features):
     client.force_login(owner)
     variety = _variety(tenant)
+    recipe = _recipe(tenant, owner)
     client.post(
         reverse("production-bibit-create"),
         {
             "process_date": timezone.localdate().isoformat(),
             "variety": variety.pk,
+            "recipe": recipe.pk,
             "target_filial": "F1",
             "source_quantity": "1",
             "bottle_count": "5",
@@ -301,10 +339,11 @@ def test_halaman_inokulasi_menampilkan_peringatan_varietas_dan_f2(client, tenant
     assert "Stok Bibit F2 masih nol" not in html
 
 
-def test_ubah_batch_berjalan_mengizinkan_tanggal_reject_dan_catatan(
+def test_ubah_batch_berjalan_hanya_tanggal_dan_catatan_dan_reject_berulang_permanen(
     client, tenant, owner
 ):
     variety = _variety(tenant)
+    recipe = _recipe(tenant, owner)
     products = _products(tenant, variety)
     _stock(tenant, owner, products["F0"].material, "5", "1000")
     client.force_login(owner)
@@ -313,6 +352,7 @@ def test_ubah_batch_berjalan_mengizinkan_tanggal_reject_dan_catatan(
         {
             "process_date": timezone.localdate().isoformat(),
             "variety": variety.pk,
+            "recipe": recipe.pk,
             "target_filial": "F1",
             "source_quantity": "1",
             "bottle_count": "10",
@@ -325,40 +365,34 @@ def test_ubah_batch_berjalan_mengizinkan_tanggal_reject_dan_catatan(
     page = client.get(reverse("production-bibit-edit", args=[batch.pk]))
     assert page.status_code == 200
     html = page.content.decode()
-    assert "Reject Sterilisasi" in html
-    assert 'name="reject_incubation"' in html
+    assert 'name="reject_incubation"' not in html
 
     revised_date = timezone.localdate() - timedelta(days=1)
     response = client.post(
         reverse("production-bibit-edit", args=[batch.pk]),
-        {
-            "process_date": revised_date.isoformat(),
-            "reject_sterilization": "2",
-            "reject_inoculation": "1",
-            "reject_incubation": "3",
-            "note": "Reject diperbarui saat berjalan",
-        },
+        {"process_date": revised_date.isoformat(), "note": "Catatan berjalan"},
     )
     assert response.status_code == 302
     batch.refresh_from_db()
     assert batch.process_date == revised_date
+    assert batch.note == "Catatan berjalan"
+
+    for stage, quantity in (("sterilization", "2"), ("inoculation", "1"), ("incubation", "3")):
+        response = client.post(
+            reverse("production-bibit-reject", args=[batch.pk]),
+            {"stage": stage, "quantity": quantity, "reason": "Reject permanen"},
+        )
+        assert response.status_code == 302
+    batch.refresh_from_db()
     assert batch.reject_sterilization == 2
     assert batch.reject_inoculation == 1
     assert batch.reject_incubation == 3
-    assert batch.note == "Reject diperbarui saat berjalan"
-    assert batch.bottle_count == 10
+    assert batch.reject_entries.count() == 3
 
-    response = client.post(
-        reverse("production-bibit-edit", args=[batch.pk]),
-        {
-            "process_date": revised_date.isoformat(),
-            "reject_sterilization": "9",
-            "reject_inoculation": "1",
-            "reject_incubation": "3",
-            "note": "Reject melebihi botol",
-        },
+    client.post(
+        reverse("production-bibit-reject", args=[batch.pk]),
+        {"stage": "incubation", "quantity": "5"},
     )
-    assert response.status_code == 200
-    assert "Total reject tidak boleh melebihi jumlah botol" in response.content.decode()
     batch.refresh_from_db()
-    assert batch.reject_sterilization == 2
+    assert batch.reject_incubation == 3
+    assert batch.reject_entries.count() == 3

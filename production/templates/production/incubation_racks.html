@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Rak Inkubasi · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Produksi baglog · Inkubasi' title='Rak Inkubasi' description='Kelola penempatan lot Inokulasi, tanggal inkubasi, reject permanen, dan kesiapan transfer ke Kumbung.' %}
+{% include 'tenancy/partials/module_tabs.html' with module='production' %}
+<section class="mt-6 space-y-4">
+  {% if can_manage %}
+  <form method="post" action="{% url 'production-incubation-rack-create' %}" class="filter-panel flex flex-wrap items-end gap-3">{% csrf_token %}
+    <label class="form-field flex-1">Nama/kode rak<input name="name" required placeholder="Contoh: Inkubasi A-01" class="form-field"></label>
+    <label class="form-field">Kapasitas (opsional)<input name="capacity" type="number" min="1" placeholder="Tidak dibatasi" class="form-field"></label>
+    <button class="btn-primary" type="submit">Tambah Rak</button>
+  </form>
+  {% endif %}
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Rak</th><th>Saldo</th><th>Kapasitas</th><th>QR</th><th></th></tr></thead><tbody>
+  {% for rack in racks %}
+    <tr><td class="font-semibold">{{ rack.name }}</td><td>{{ rack.lots.all|length }} lot</td><td>{{ rack.capacity|default:'—' }}</td><td class="font-mono text-xs">{{ rack.qr_code }}</td><td><a class="btn-secondary btn-sm" href="{% url 'production-incubation-rack-detail' rack.qr_code %}">Buka / Scan</a></td></tr>
+  {% empty %}<tr><td colspan="5" class="p-5 text-center text-fg-muted">Belum ada rak inkubasi.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endblock %}

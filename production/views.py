@@ -5,10 +5,11 @@ from functools import wraps
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Q, Sum
+from django.db.models import F, Q, Sum
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from core.angka import format_angka
@@ -29,7 +30,9 @@ from .forms import (
     BibitCancelForm,
     BibitCompleteForm,
     BibitMaterialLineForm,
+    BibitRecipeForm,
     BibitRunningEditForm,
+    BibitStartForm,
     InoculationForm,
     InoculationSourceLineForm,
     LoggingForm,
@@ -43,11 +46,13 @@ from .forms import (
 from .models import (
     BaglogLogging,
     BibitBatch,
+    BibitRecipe,
     InoculationAllocation,
     InoculationRun,
     MixingBatch,
     MixingRecipe,
     ProductionOverheadItem,
+    RackTransferReadyNotification,
     SterilizationRun,
 )
 from .overhead import (
@@ -71,6 +76,7 @@ from .services import (
     complete_bibit_batch,
     create_baglog_logging,
     create_bibit_batch,
+    create_bibit_recipe,
     create_inoculation_run,
     create_mixing_batch,
     create_mixing_recipe,
@@ -79,7 +85,9 @@ from .services import (
     latest_mixing_recipe_versions,
     production_bibit_metrics,
     production_metrics,
+    record_bibit_reject,
     start_bibit_batch,
+    toggle_bibit_recipe,
     update_bibit_batch,
     variety_options,
 )
@@ -472,7 +480,8 @@ def production_dashboard(request):
     metrics = production_metrics(tenant)
     metrics["ready_mixing_count"] = (
         MixingBatch.objects.filter(tenant=tenant)
-        .exclude(logging_record__isnull=False)
+        .annotate(logged_count=Sum("logging_records__baglog_count"))
+        .filter(Q(logged_count__isnull=True) | Q(logged_count__lt=F("estimated_baglog_count")))
         .count()
     )
     production_features = _enabled_stage_features(tenant)
@@ -599,6 +608,9 @@ def production_dashboard(request):
         "pipeline_lanes": lanes,
         "recent_allocations": allocations,
         "traces": _production_traces(allocations),
+        "ready_transfer_notifications": RackTransferReadyNotification.objects.filter(
+            tenant=tenant, read_at__isnull=True
+        ).select_related("rack").order_by("-created_at")[:5],
     }
     return render(request, "production/dashboard.html", context)
 
@@ -620,9 +632,9 @@ def _mixing_context(
     query = (
         MixingBatch.objects.filter(tenant=tenant)
         .select_related(
-            "logging_record", "created_by", "recipe_version__recipe"
+            "created_by", "recipe_version__recipe"
         )
-        .prefetch_related("materials__material__unit")
+        .prefetch_related("materials__material__unit", "logging_records")
     )
     search = (request.GET.get("q") or "").strip()
     if search:
@@ -630,16 +642,10 @@ def _mixing_context(
             Q(batch_number__icontains=search)
             | Q(note__icontains=search)
             | Q(recipe_version__recipe__name__icontains=search)
-            | Q(logging_record__log_number__icontains=search)
-        )
+            | Q(logging_records__log_number__icontains=search)
+        ).distinct()
     page_obj = _paginate(query, request)
     batches = list(page_obj.object_list)
-    for batch in batches:
-        try:
-            linked = batch.logging_record
-        except BaglogLogging.DoesNotExist:
-            linked = None
-        batch.logging_record = linked
     header_form = header_form or MixingForm(tenant=tenant)
     if line_forms is None:
         line_forms = [
@@ -900,7 +906,8 @@ def _logging_context(
     metrics = production_metrics(tenant)
     metrics["ready_mixing_count"] = (
         MixingBatch.objects.filter(tenant=tenant)
-        .exclude(logging_record__isnull=False)
+        .annotate(logged_count=Sum("logging_records__baglog_count"))
+        .filter(Q(logged_count__isnull=True) | Q(logged_count__lt=F("estimated_baglog_count")))
         .count()
     )
     return {
@@ -1342,12 +1349,16 @@ def _bibit_context(
     edit_form=None,
     edit_line_forms=None,
     edit_modal_open=False,
+    recipe_form=None,
+    recipe_line_forms=None,
+    recipe_modal_open=False,
 ):
     tenant = request.tenant
     query = (
         BibitBatch.objects.filter(tenant=tenant)
         .select_related(
             "variety",
+            "recipe",
             "source_product__material__unit",
             "output_product__material__unit",
             "created_by",
@@ -1382,6 +1393,7 @@ def _bibit_context(
                 initial={
                     "process_date": edit_batch.process_date,
                     "variety": edit_batch.variety_id,
+                    "recipe": edit_batch.recipe_id,
                     "target_filial": edit_batch.target_filial,
                     "source_quantity": edit_batch.source_quantity,
                     "bottle_count": edit_batch.bottle_count,
@@ -1454,6 +1466,20 @@ def _bibit_context(
             **bibit_inoculation_warnings(tenant),
         },
         "warnings": bibit_inoculation_warnings(tenant),
+        "bibit_recipes": (
+            BibitRecipe.objects.filter(tenant=tenant, created_by__isnull=False)
+            .prefetch_related("lines__material__unit")
+            .order_by("name", "id")
+        ),
+        "recipe_form": recipe_form or BibitRecipeForm(tenant=tenant),
+        "recipe_line_forms": recipe_line_forms or [
+            BibitMaterialLineForm(prefix="recipe-lines-0", tenant=tenant)
+        ],
+        "recipe_line_form_template": BibitMaterialLineForm(
+            prefix="recipe-lines-__prefix__", tenant=tenant
+        ),
+        "recipe_next_line_index": _next_line_index(recipe_line_forms or []),
+        "recipe_modal_open": recipe_modal_open,
     }
 
 
@@ -1484,6 +1510,20 @@ def _bibit_material_lines(request, tenant):
     )
     return line_forms, rows, line_invalid, limit_exceeded
 
+def _bibit_recipe_material_lines(request, tenant):
+    return _line_forms_state(
+        request.POST,
+        "recipe-lines",
+        lambda prefix: BibitMaterialLineForm(
+            request.POST, prefix=prefix, tenant=tenant
+        ),
+        max_lines=MAX_PRODUCTION_LINES,
+        required=True,
+        empty_message="Tambahkan minimal satu bahan pada resep Persiapan Bahan.",
+    )
+
+
+
 
 @production_bibit_required
 def production_bibit_list(request):
@@ -1495,42 +1535,80 @@ def production_bibit_list(request):
 
 @production_bibit_manager_required
 @require_POST
-def production_bibit_create(request):
+def production_bibit_recipe_create(request):
     tenant = request.tenant
-    header = BibitBatchForm(request.POST, tenant=tenant)
-    header_valid = header.is_valid()
-    line_forms, rows, line_invalid, limit_exceeded = _bibit_material_lines(
+    header = BibitRecipeForm(request.POST, tenant=tenant)
+    line_forms, rows, line_invalid, limit_exceeded = _bibit_recipe_material_lines(
         request, tenant
     )
     if limit_exceeded:
-        _limit_error(header, "Batch Produksi Bibit")
-    if header_valid and not line_invalid and not limit_exceeded:
+        _limit_error(header, "Resep Produksi Bibit")
+    if header.is_valid() and rows and not line_invalid and not limit_exceeded:
+        try:
+            recipe = create_bibit_recipe(
+                tenant=tenant, user=request.user,
+                name=header.cleaned_data["name"], material_lines=rows,
+            )
+        except ValueError as error:
+            header.add_error(None, str(error))
+        else:
+            messages.success(request, f'Resep Persiapan Bahan "{recipe.name}" berhasil disimpan.')
+            return redirect("production-bibit")
+    messages.error(request, "Resep Produksi Bibit belum tersimpan. Periksa kembali bahan dan takarannya.")
+    return render(
+        request, "production/bibit.html",
+        _bibit_context(
+            request, recipe_form=header, recipe_line_forms=line_forms,
+            recipe_modal_open=True,
+        ),
+    )
+
+
+@production_bibit_manager_required
+@require_POST
+def production_bibit_recipe_toggle(request, recipe_id):
+    try:
+        recipe = toggle_bibit_recipe(tenant=request.tenant, recipe_id=recipe_id)
+    except ValueError as error:
+        messages.error(request, str(error))
+    else:
+        status = "diaktifkan" if recipe.is_active else "dinonaktifkan"
+        messages.success(request, f'Resep "{recipe.name}" berhasil {status}.')
+    return redirect("production-bibit")
+
+
+@production_bibit_manager_required
+@require_POST
+def production_bibit_create(request):
+    tenant = request.tenant
+    header = BibitBatchForm(request.POST, tenant=tenant)
+    if header.is_valid():
         try:
             batch = create_bibit_batch(
                 tenant=tenant,
                 user=request.user,
                 process_date=header.cleaned_data["process_date"],
                 variety_id=header.cleaned_data["variety"].pk,
+                recipe_id=header.cleaned_data["recipe"].pk,
                 target_filial=header.cleaned_data["target_filial"],
                 source_quantity=header.cleaned_data["source_quantity"],
                 bottle_count=header.cleaned_data["bottle_count"],
-                material_lines=rows,
                 note=header.cleaned_data["note"],
             )
         except ValueError as error:
             header.add_error(None, str(error))
         else:
-            messages.success(request, f"Batch Produksi Bibit {batch.batch_number} berhasil dibuat.")
+            messages.success(
+                request,
+                f"Batch Produksi Bibit {batch.batch_number} berhasil dibuat dari resep {batch.recipe.name}.",
+            )
             return redirect("production-bibit")
     messages.error(
         request, "Batch Produksi Bibit belum tersimpan. Periksa kembali data pada formulir."
     )
     return render(
-        request,
-        "production/bibit.html",
-        _bibit_context(
-            request, header_form=header, line_forms=line_forms, modal_open=True
-        ),
+        request, "production/bibit.html",
+        _bibit_context(request, header_form=header, modal_open=True),
     )
 
 
@@ -1566,52 +1644,29 @@ def production_bibit_edit(request, batch_id):
             if is_draft
             else BibitRunningEditForm(request.POST)
         )
-        line_forms = []
-        rows = []
-        line_invalid = False
-        limit_exceeded = False
-        if is_draft:
-            line_forms, rows, line_invalid, limit_exceeded = _bibit_edit_material_lines(
-                request, tenant
-            )
-        if limit_exceeded:
-            _limit_error(header, "Batch Produksi Bibit")
         if not is_draft and _bibit_locked_fields_changed(batch, request.POST):
             header.add_error(
                 None,
-                "Bahan, jumlah botol, induk, dan biaya terkunci setelah batch "
-                "berjalan. Hanya tanggal, reject, dan catatan yang dapat diubah.",
+                "Resep, bahan, jumlah botol, induk, dan biaya terkunci setelah batch berjalan. "
+                "Hanya tanggal dan catatan yang dapat diubah.",
             )
-        if header.is_valid() and not line_invalid and not limit_exceeded:
+        if header.is_valid():
             try:
                 if is_draft:
                     update_bibit_batch(
-                        tenant=tenant,
-                        user=request.user,
-                        batch=batch,
+                        tenant=tenant, user=request.user, batch=batch,
                         process_date=header.cleaned_data["process_date"],
                         variety_id=header.cleaned_data["variety"].pk,
+                        recipe_id=header.cleaned_data["recipe"].pk,
                         target_filial=header.cleaned_data["target_filial"],
                         source_quantity=header.cleaned_data["source_quantity"],
                         bottle_count=header.cleaned_data["bottle_count"],
-                        material_lines=rows,
                         note=header.cleaned_data["note"],
                     )
                 else:
                     update_bibit_batch(
-                        tenant=tenant,
-                        user=request.user,
-                        batch=batch,
+                        tenant=tenant, user=request.user, batch=batch,
                         process_date=header.cleaned_data["process_date"],
-                        reject_sterilization=header.cleaned_data.get(
-                            "reject_sterilization"
-                        ),
-                        reject_inoculation=header.cleaned_data.get(
-                            "reject_inoculation"
-                        ),
-                        reject_incubation=header.cleaned_data.get(
-                            "reject_incubation"
-                        ),
                         note=header.cleaned_data["note"],
                     )
             except ValueError as error:
@@ -1619,28 +1674,14 @@ def production_bibit_edit(request, batch_id):
             else:
                 messages.success(request, f"Batch Produksi Bibit {batch.batch_number} diperbarui.")
                 return redirect("production-bibit")
-        messages.error(
-            request, "Batch Produksi Bibit belum diperbarui. Periksa kembali data."
+        messages.error(request, "Batch Produksi Bibit belum diperbarui. Periksa kembali data.")
+        return render(
+            request, "production/bibit.html",
+            _bibit_context(request, edit_batch=batch, edit_form=header, edit_modal_open=True),
         )
-        render_context = _bibit_context(
-            request,
-            edit_batch=batch,
-            edit_form=header,
-            edit_modal_open=True,
-        )
-        if is_draft:
-            render_context["edit_line_forms"] = line_forms or [
-                BibitMaterialLineForm(prefix="edit-lines-0", tenant=tenant)
-            ]
-        return render(request, "production/bibit.html", render_context)
     return render(
-        request,
-        "production/bibit.html",
-        _bibit_context(
-            request,
-            edit_batch=batch,
-            edit_modal_open=True,
-        ),
+        request, "production/bibit.html",
+        _bibit_context(request, edit_batch=batch, edit_modal_open=True),
     )
 
 
@@ -1659,16 +1700,22 @@ def production_bibit_delete(request, batch_id):
 @production_bibit_manager_required
 @require_POST
 def production_bibit_start(request, batch_id):
+    form = BibitStartForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Tanggal mulai inkubasi tidak valid.")
+        return redirect("production-bibit")
     try:
         batch = start_bibit_batch(
-            tenant=request.tenant, user=request.user, batch_id=batch_id
+            tenant=request.tenant, user=request.user, batch_id=batch_id,
+            incubation_start=form.cleaned_data["incubation_start"] or timezone.localdate(),
         )
     except ValueError as error:
         messages.error(request, str(error))
     else:
         messages.success(
             request,
-            f"Batch {batch.batch_number} mulai berjalan; bahan dan bibit induk sudah dikonsumsi.",
+            f"Batch {batch.batch_number} mulai berjalan; inkubasi dimulai "
+            f"{batch.incubation_start:%d %b %Y}. Bahan dan bibit induk sudah dikonsumsi.",
         )
     return redirect("production-bibit")
 
@@ -1685,10 +1732,8 @@ def production_bibit_complete(request, batch_id):
                 tenant=tenant,
                 user=request.user,
                 batch=batch,
-                reject_sterilization=form.cleaned_data["reject_sterilization"],
-                reject_inoculation=form.cleaned_data["reject_inoculation"],
-                reject_incubation=form.cleaned_data["reject_incubation"],
                 note=form.cleaned_data["note"],
+                incubation_end=form.cleaned_data["incubation_end"],
             )
         except ValueError as error:
             messages.error(request, str(error))
@@ -1706,6 +1751,25 @@ def production_bibit_complete(request, batch_id):
                 )
     else:
         messages.error(request, "Data reject atau catatan belum valid.")
+    return redirect("production-bibit")
+
+
+
+@production_bibit_manager_required
+@require_POST
+def production_bibit_reject(request, batch_id):
+    batch = get_object_or_404(BibitBatch, pk=batch_id, tenant=request.tenant)
+    stage = request.POST.get("stage")
+    try:
+        entry = record_bibit_reject(
+            tenant=request.tenant, batch_id=batch.pk, stage=stage,
+            quantity=request.POST.get("quantity"), user=request.user,
+            reason=request.POST.get("reason", ""),
+        )
+    except ValueError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, f"{entry.quantity} botol dicatat sebagai reject permanen.")
     return redirect("production-bibit")
 
 

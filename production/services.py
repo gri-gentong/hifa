@@ -1,5 +1,6 @@
 """Layanan domain Produksi Baglog: Mixing, Logging, Sterilisasi, dan Inokulasi."""
 
+import uuid
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
@@ -19,6 +20,9 @@ from .models import (
     BibitBatch,
     BibitBatchMaterial,
     BibitProduct,
+    BibitRecipe,
+    BibitRecipeLine,
+    BibitRejectEntry,
     InoculationAllocation,
     InoculationRun,
     InoculationRunMaterial,
@@ -502,7 +506,7 @@ def create_baglog_logging(
     material_lines,
     note="",
 ):
-    """Catat Logging satu batch Mixing dan konsumsi bahan pendukungnya."""
+    """Catat satu bagian Logging dari batch Mixing dan konsumsi bahan pendukungnya."""
     _lock_tenant(tenant)
     month_start = process_date.replace(day=1)
     if ProductionOverheadPeriod.objects.filter(
@@ -521,9 +525,30 @@ def create_baglog_logging(
     )
     if batch is None:
         raise ValueError("Batch Mixing tidak tersedia untuk tenant aktif.")
-    if BaglogLogging.objects.filter(tenant=tenant, mixing_batch=batch).exists():
-        raise ValueError("Batch Mixing ini sudah dicatat pada Logging.")
     count = _positive_int(baglog_count, "Jumlah baglog Logging")
+    existing = list(
+        BaglogLogging.objects.select_for_update(of=("self",))
+        .filter(tenant=tenant, mixing_batch=batch)
+        .order_by("id")
+    )
+    allocated_count = sum(item.baglog_count for item in existing)
+    remaining_count = batch.estimated_baglog_count - allocated_count
+    if count > remaining_count:
+        raise ValueError(
+            f"Jumlah Logging melebihi sisa batch Mixing ({remaining_count} baglog)."
+        )
+    allocated_mixing_cost = sum(
+        (item.mixing_cost for item in existing), Decimal("0")
+    )
+    remaining_mixing_cost = _money(batch.total_cost - allocated_mixing_cost)
+    if count == remaining_count:
+        mixing_cost = remaining_mixing_cost
+    else:
+        mixing_cost = _money(
+            batch.total_cost * Decimal(count) / Decimal(batch.estimated_baglog_count)
+        )
+    if mixing_cost > remaining_mixing_cost:
+        mixing_cost = remaining_mixing_cost
     lines = _prepare_material_lines(
         tenant,
         material_lines,
@@ -532,7 +557,6 @@ def create_baglog_logging(
         context="Logging",
     )
     snapshots, material_cost = _stock_snapshots(tenant, lines, context="Logging")
-    mixing_cost = batch.total_cost
     total_cost = _money(mixing_cost + material_cost)
     record = BaglogLogging.objects.create(
         tenant=tenant,
@@ -1193,6 +1217,61 @@ def _normalize_bibit_source_quantity(value):
     return amount
 
 
+def active_bibit_recipes(tenant):
+    return (
+        BibitRecipe.objects.filter(tenant=tenant, is_active=True)
+        .prefetch_related("lines__material__unit")
+        .order_by("name", "id")
+    )
+
+
+@transaction.atomic
+def create_bibit_recipe(*, tenant, user=None, name, material_lines):
+    """Simpan satu resep Persiapan Bahan Produksi Bibit."""
+    _lock_tenant(tenant)
+    clean_name = (name or "").strip()
+    if not clean_name:
+        raise ValueError("Nama resep bibit wajib diisi.")
+    if BibitRecipe.objects.filter(tenant=tenant, name__iexact=clean_name).exists():
+        raise ValueError("Nama resep bibit sudah digunakan pada tenant ini.")
+    prepared = _prepare_bibit_lines(tenant, material_lines)
+    if not prepared:
+        raise ValueError("Tambahkan minimal satu bahan pada resep Persiapan Bahan.")
+    recipe = BibitRecipe.objects.create(tenant=tenant, name=clean_name, created_by=user)
+    for material, phase, quantity in prepared:
+        BibitRecipeLine.objects.create(
+            recipe=recipe, material=material, phase=phase, quantity=quantity
+        )
+    return recipe
+
+
+@transaction.atomic
+def toggle_bibit_recipe(*, tenant, recipe_id):
+    recipe = BibitRecipe.objects.select_for_update().filter(
+        pk=recipe_id, tenant=tenant
+    ).first()
+    if recipe is None:
+        raise ValueError("Resep Produksi Bibit tidak ditemukan pada tenant aktif.")
+    recipe.is_active = not recipe.is_active
+    recipe.save(update_fields=["is_active"])
+    return recipe
+
+
+def _resolve_bibit_recipe(tenant, recipe_id):
+    recipe = (
+        BibitRecipe.objects.filter(pk=recipe_id, tenant=tenant, is_active=True)
+        .prefetch_related("lines")
+        .first()
+    )
+    if recipe is None:
+        raise ValueError("Pilih resep Produksi Bibit yang aktif pada tenant ini.")
+    rows = [(line.material_id, line.quantity, line.phase) for line in recipe.lines.all()]
+    prepared = _prepare_bibit_lines(tenant, rows)
+    if not prepared:
+        raise ValueError("Resep Produksi Bibit belum memiliki bahan.")
+    return recipe, prepared
+
+
 @transaction.atomic
 def create_bibit_batch(
     *,
@@ -1207,6 +1286,7 @@ def create_bibit_batch(
     parent_quantity=None,
     bottle_count=None,
     material_lines=(),
+    recipe_id=None,
     note="",
     reject_sterilization=0,
     reject_inoculation=0,
@@ -1225,8 +1305,24 @@ def create_bibit_batch(
     bottles, rejects = _validate_bibit_rejects(
         bottle_count, reject_sterilization, reject_inoculation, reject_incubation
     )
-    prepared = _prepare_bibit_lines(tenant, material_lines)
     process_date = process_date or timezone.localdate()
+    if recipe_id not in (None, ""):
+        recipe, prepared = _resolve_bibit_recipe(tenant, recipe_id)
+    else:
+        prepared = _prepare_bibit_lines(tenant, material_lines)
+        batch_number = _next_number(
+            BibitBatch, "batch_number", "BB", tenant, process_date
+        )
+        recipe = BibitRecipe.objects.create(
+            tenant=tenant,
+            name="Resep batch " + batch_number + " " + uuid.uuid4().hex[:8],
+            is_active=False,
+            created_by=None,
+        )
+        for material, phase, quantity in prepared:
+            BibitRecipeLine.objects.create(
+                recipe=recipe, material=material, phase=phase, quantity=quantity
+            )
     batch = BibitBatch.objects.create(
         tenant=tenant,
         batch_number=_next_number(
@@ -1234,6 +1330,7 @@ def create_bibit_batch(
         ),
         process_date=process_date,
         variety=variety,
+        recipe=recipe,
         target_filial=str(target),
         source_product=source_product,
         output_product=output_product,
@@ -1274,12 +1371,13 @@ def update_bibit_batch(
     parent_quantity=None,
     bottle_count=None,
     material_lines=None,
+    recipe_id=None,
     note=None,
     reject_sterilization=None,
     reject_inoculation=None,
     reject_incubation=None,
 ):
-    """Ubah batch: bebas saat Draft; saat Berjalan hanya tanggal/catatan/reject."""
+    """Ubah batch: bebas saat Draft; saat Berjalan hanya tanggal dan catatan."""
     pk = getattr(batch, "pk", None) or batch_id
     current = (
         BibitBatch.objects.select_for_update(of=("self",))
@@ -1295,26 +1393,23 @@ def update_bibit_batch(
             "target_filial": (target_filial or filial) is not None,
             "source_quantity": source_quantity is not None or parent_quantity is not None,
             "bottle_count": bottle_count is not None,
-            "material_lines": material_lines is not None,
+            "material_lines": material_lines is not None or recipe_id is not None,
         }
         if any(locked_fields.values()):
             raise ValueError(
                 "Bahan, jumlah botol, induk, dan biaya terkunci setelah batch berjalan."
             )
-        bottles, rejects = _validate_bibit_rejects(
-            current.bottle_count,
-            current.reject_sterilization
-            if reject_sterilization is None
-            else reject_sterilization,
-            current.reject_inoculation
-            if reject_inoculation is None
-            else reject_inoculation,
-            current.reject_incubation
-            if reject_incubation is None
-            else reject_incubation,
+        requested_rejects = (reject_sterilization, reject_inoculation, reject_incubation)
+        current_rejects = (
+            current.reject_sterilization,
+            current.reject_inoculation,
+            current.reject_incubation,
         )
-        current.bottle_count = bottles
-        current.reject_sterilization, current.reject_inoculation, current.reject_incubation = rejects
+        if any(
+            value is not None and int(value) != existing
+            for value, existing in zip(requested_rejects, current_rejects, strict=True)
+        ):
+            raise ValueError("Reject bersifat permanen; catat setiap kejadian melalui ledger reject.")
         if process_date is not None:
             current.process_date = process_date
         if note is not None:
@@ -1353,10 +1448,14 @@ def update_bibit_batch(
         else reject_incubation,
     )
     prepared = None
-    if material_lines is not None:
+    new_recipe = current.recipe
+    if recipe_id not in (None, ""):
+        new_recipe, prepared = _resolve_bibit_recipe(tenant, recipe_id)
+    elif material_lines is not None:
         prepared = _prepare_bibit_lines(tenant, material_lines)
     current.process_date = process_date or current.process_date
     current.variety = new_variety
+    current.recipe = new_recipe
     current.target_filial = str(target)
     current.source_product = source_product
     current.output_product = output_product
@@ -1397,7 +1496,7 @@ def delete_bibit_batch(*, tenant, batch_id=None, batch=None):
 
 
 @transaction.atomic
-def start_bibit_batch(*, tenant, user=None, batch_id=None, batch=None):
+def start_bibit_batch(*, tenant, user=None, batch_id=None, batch=None, incubation_start=None):
     """Mulai batch: konsumsi bahan + bibit induk ke WIP_BIBIT secara atomik."""
     batch_pk = getattr(batch, "pk", None) or batch_id
     current = (
@@ -1497,9 +1596,41 @@ def start_bibit_batch(*, tenant, user=None, batch_id=None, batch=None):
     current.total_cost = _money(source_cost + material_cost)
     current.status = BibitBatch.Status.RUNNING
     current.started_at = timezone.now()
+    current.incubation_start = incubation_start or timezone.localdate()
+    current.incubation_end = None
     current.started_by = user
     current.save()
     return current
+
+
+
+@transaction.atomic
+def record_bibit_reject(*, tenant, batch_id, stage, quantity, user=None, reason=""):
+    """Append a permanent reject event and update the batch's stage counter."""
+    _lock_tenant(tenant)
+    batch = BibitBatch.objects.select_for_update(of=("self",)).filter(pk=batch_id, tenant=tenant).first()
+    if batch is None:
+        raise ValueError("Batch Produksi Bibit tidak ditemukan pada tenant aktif.")
+    if batch.status != BibitBatch.Status.RUNNING:
+        raise ValueError("Reject hanya dapat dicatat pada batch yang sedang berjalan.")
+    stage_fields = {
+        BibitRejectEntry.Stage.STERILIZATION: "reject_sterilization",
+        BibitRejectEntry.Stage.INOCULATION: "reject_inoculation",
+        BibitRejectEntry.Stage.INCUBATION: "reject_incubation",
+    }
+    field = stage_fields.get(stage)
+    if field is None:
+        raise ValueError("Tahap reject tidak valid.")
+    qty = _positive_int(quantity, "Jumlah reject")
+    if batch.total_reject + qty > batch.bottle_count:
+        raise ValueError("Total reject seluruh tahap tidak boleh melebihi jumlah botol batch.")
+    entry = BibitRejectEntry.objects.create(
+        tenant=tenant, batch=batch, stage=stage, quantity=qty,
+        recorded_by=user, reason=(reason or "").strip()[:240],
+    )
+    setattr(batch, field, getattr(batch, field) + qty)
+    batch.save(update_fields=[field, "updated_at"])
+    return entry
 
 
 @transaction.atomic
@@ -1513,6 +1644,7 @@ def complete_bibit_batch(
     reject_inoculation=None,
     reject_incubation=None,
     note=None,
+    incubation_end=None,
 ):
     """Selesaikan Inkubasi: output bibit baik atau write-off bila bibit baik nol."""
     from finance.posting import post_bibit_write_off
@@ -1528,23 +1660,27 @@ def complete_bibit_batch(
         raise ValueError("Batch Produksi Bibit tidak ditemukan pada tenant aktif.")
     if current.status != BibitBatch.Status.RUNNING:
         raise ValueError("Hanya batch berstatus Berjalan yang dapat diselesaikan.")
-    bottle_count, rejects = _validate_bibit_rejects(
-        current.bottle_count,
-        current.reject_sterilization
-        if reject_sterilization is None
-        else reject_sterilization,
-        current.reject_inoculation
-        if reject_inoculation is None
-        else reject_inoculation,
-        current.reject_incubation
-        if reject_incubation is None
-        else reject_incubation,
+    incubation_start = current.incubation_start or (
+        current.started_at.date() if current.started_at else current.process_date
     )
-    current.bottle_count = bottle_count
-    current.reject_sterilization, current.reject_inoculation, current.reject_incubation = rejects
+    end_date = incubation_end or timezone.localdate()
+    if end_date < incubation_start:
+        raise ValueError("Tanggal selesai inkubasi tidak boleh sebelum tanggal mulai.")
+    requested_rejects = (reject_sterilization, reject_inoculation, reject_incubation)
+    current_rejects = (
+        current.reject_sterilization,
+        current.reject_inoculation,
+        current.reject_incubation,
+    )
+    if any(
+        value is not None and int(value) != existing
+        for value, existing in zip(requested_rejects, current_rejects, strict=True)
+    ):
+        raise ValueError("Reject bersifat permanen; catat setiap kejadian melalui ledger reject.")
+    bottle_count = current.bottle_count
     if note is not None:
         current.note = note.strip()[:240]
-    total_reject = sum(rejects)
+    total_reject = current.total_reject
     good_count = bottle_count - total_reject
     total_cost = _money(current.total_cost)
     now = timezone.now()
@@ -1589,6 +1725,8 @@ def complete_bibit_batch(
         current.write_off_journal = None
         current.output_movement = movement
     current.status = BibitBatch.Status.COMPLETED
+    current.incubation_start = incubation_start
+    current.incubation_end = end_date
     current.completed_at = now
     current.completed_by = user
     current.save()

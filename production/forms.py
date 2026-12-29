@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db.models import F, Q, Sum
 from django.utils import timezone
 from django.utils.text import slugify
 
@@ -13,6 +14,7 @@ from tenancy.forms import style_fields
 
 from .models import (
     BaglogLogging,
+    BibitRecipe,
     MixingBatch,
     MixingRecipe,
     MixingRecipeVersion,
@@ -21,6 +23,7 @@ from .models import (
     Variety,
 )
 from .services import (
+    active_bibit_recipes,
     bibit_seed_materials,
     latest_mixing_recipe_versions,
     mixing_materials,
@@ -231,13 +234,15 @@ class LoggingForm(forms.Form):
         if tenant is not None:
             self.fields["mixing_batch"].queryset = (
                 MixingBatch.objects.filter(tenant=tenant)
-                .exclude(logging_record__isnull=False)
+                .annotate(logged_count=Sum("logging_records__baglog_count"))
+                .filter(Q(logged_count__isnull=True) | Q(logged_count__lt=F("estimated_baglog_count")))
                 .order_by("-process_date", "-id")
             )
         self.fields["mixing_batch"].label_from_instance = (
             lambda batch: (
                 f"{batch.batch_number} · {batch.process_date:%d %b %Y} · "
-                f"estimasi {batch.estimated_baglog_count} baglog"
+                f"sisa {batch.estimated_baglog_count - (batch.logged_count or 0)} dari "
+                f"{batch.estimated_baglog_count} baglog"
             )
         )
         style_fields(self)
@@ -564,10 +569,32 @@ class VarietyForm(forms.ModelForm):
 # ===== Produksi Bibit =====
 
 
+class BibitRecipeForm(forms.Form):
+    name = forms.CharField(
+        label="Nama resep",
+        max_length=120,
+        widget=forms.TextInput(attrs={"placeholder": "Contoh: Resep Bibit Tiram"}),
+    )
+
+    def __init__(self, *args, tenant=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.tenant = tenant
+        style_fields(self)
+
+    def clean_name(self):
+        name = (self.cleaned_data.get("name") or "").strip()
+        if self.tenant is not None and BibitRecipe.objects.filter(
+            tenant=self.tenant, name__iexact=name
+        ).exists():
+            raise forms.ValidationError("Nama resep bibit sudah digunakan pada tenant ini.")
+        return name
+
+
 class BibitBatchForm(forms.Form):
     field_spans = {
         "process_date": "half",
         "variety": "half",
+        "recipe": "half",
         "target_filial": "half",
         "source_quantity": "half",
         "bottle_count": "half",
@@ -583,6 +610,12 @@ class BibitBatchForm(forms.Form):
         label="Jenis jamur",
         queryset=Variety.objects.none(),
         empty_label="Pilih jenis jamur",
+    )
+    recipe = forms.ModelChoiceField(
+        label="Resep Persiapan Bahan",
+        queryset=BibitRecipe.objects.none(),
+        empty_label="Pilih satu resep",
+        error_messages={"invalid_choice": "Resep tidak tersedia untuk tenant ini."},
     )
     target_filial = forms.ChoiceField(
         label="Target filial",
@@ -608,6 +641,8 @@ class BibitBatchForm(forms.Form):
             self.fields["variety"].queryset = Variety.objects.filter(
                 tenant=tenant, is_active=True
             ).order_by("name", "id")
+            self.fields["recipe"].queryset = active_bibit_recipes(tenant)
+        self.fields["recipe"].label_from_instance = lambda recipe: recipe.name
         style_fields(self)
 
 
@@ -619,8 +654,8 @@ class BibitMaterialLineForm(forms.Form):
         required=False,
         choices=(
             ("", "Pilih fase"),
-            (Material.ProductionPhase.MIXING, "Mixing"),
-            (Material.ProductionPhase.LOGGING, "Logging"),
+            (Material.ProductionPhase.MIXING, "Persiapan Bahan · Mixing"),
+            (Material.ProductionPhase.LOGGING, "Persiapan Bahan · Pengisian Botol"),
             (Material.ProductionPhase.STERILIZATION, "Sterilisasi"),
             (Material.ProductionPhase.INOCULATION, "Inokulasi"),
         ),
@@ -682,88 +717,36 @@ class BibitMaterialLineForm(forms.Form):
         }
 
 
-class BibitCompleteForm(forms.Form):
-    field_spans = {
-        "reject_sterilization": "third",
-        "reject_inoculation": "third",
-        "reject_incubation": "third",
-        "note": "full",
-    }
+class BibitStartForm(forms.Form):
+    incubation_start = forms.DateField(
+        label="Tanggal mulai inkubasi",
+        required=False,
+        initial=timezone.localdate,
+        widget=forms.DateInput(attrs={"type": "date"}),
+    )
 
-    reject_sterilization = AngkaIntegerField(
-        label="Reject Sterilisasi",
-        required=False,
-        min_value=0,
-        widget=AngkaInput(preset="int", attrs={"placeholder": "0"}),
-    )
-    reject_inoculation = AngkaIntegerField(
-        label="Reject Inokulasi",
-        required=False,
-        min_value=0,
-        widget=AngkaInput(preset="int", attrs={"placeholder": "0"}),
-    )
-    reject_incubation = AngkaIntegerField(
-        label="Reject Inkubasi",
-        required=False,
-        min_value=0,
-        widget=AngkaInput(preset="int", attrs={"placeholder": "0"}),
+
+class BibitCompleteForm(forms.Form):
+    """Form penyelesaian batch; reject dicatat melalui ledger per kejadian."""
+
+    incubation_end = forms.DateField(
+        label="Tanggal selesai inkubasi", initial=timezone.localdate,
+        widget=forms.DateInput(attrs={"type": "date"}),
     )
     note = forms.CharField(label="Catatan", required=False, max_length=240)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         style_fields(self)
-        if not self.is_bound:
-            for name in (
-                "reject_sterilization",
-                "reject_inoculation",
-                "reject_incubation",
-            ):
-                self.fields[name].initial = 0
-
-    def clean(self):
-        cleaned = super().clean()
-        for name in (
-            "reject_sterilization",
-            "reject_inoculation",
-            "reject_incubation",
-        ):
-            cleaned[name] = cleaned.get(name) or 0
-        return cleaned
 
 
 class BibitRunningEditForm(forms.Form):
-    """Ubah tanggal, reject per fase, dan catatan batch yang sedang berjalan."""
+    """Ubah tanggal dan catatan; reject tidak dapat diedit ulang."""
 
-    field_spans = {
-        "process_date": "half",
-        "reject_sterilization": "half",
-        "reject_inoculation": "half",
-        "reject_incubation": "half",
-        "note": "full",
-    }
-
+    field_spans = {"process_date": "half", "note": "full"}
     process_date = forms.DateField(
         label="Tanggal proses",
         widget=forms.DateInput(attrs={"type": "date"}),
-    )
-    reject_sterilization = AngkaIntegerField(
-        label="Reject Sterilisasi",
-        required=False,
-        min_value=0,
-        widget=AngkaInput(preset="int", attrs={"placeholder": "0"}),
-    )
-    reject_inoculation = AngkaIntegerField(
-        label="Reject Inokulasi",
-        required=False,
-        min_value=0,
-        widget=AngkaInput(preset="int", attrs={"placeholder": "0"}),
-    )
-    reject_incubation = AngkaIntegerField(
-        label="Reject Inkubasi",
-        required=False,
-        min_value=0,
-        widget=AngkaInput(preset="int", attrs={"placeholder": "0"}),
     )
     note = forms.CharField(label="Catatan", required=False, max_length=240)
 

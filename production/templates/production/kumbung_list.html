@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block title %}Kumbung · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Produksi baglog · Budidaya' title='Kumbung dan Rak' description='Atur Kumbung, kapasitas rak, QR, dan pelacakan batch yang ditempatkan.' %}
+{% include 'tenancy/partials/module_tabs.html' with module='production' %}
+{% if can_manage %}<form method="post" action="{% url 'production-kumbung-create' %}" class="filter-panel mt-5 flex gap-3 items-end">{% csrf_token %}<label class="form-field flex-1">Nama Kumbung<input class="form-field" name="name" required placeholder="Contoh: Kumbung A"></label><button class="btn-primary">Tambah Kumbung</button></form>{% endif %}
+<section class="mt-6 space-y-4">{% for kumbung in kumbungs %}<article class="rounded-xl border border-line p-4"><div class="flex justify-between items-center"><h2 class="font-semibold">{{ kumbung.name }}</h2><span class="text-xs text-fg-muted">{{ kumbung.racks.all|length }} rak</span></div>
+{% if can_manage %}<form method="post" action="{% url 'production-kumbung-rack-create' kumbung.pk %}" class="mt-3 flex flex-wrap gap-3 items-end">{% csrf_token %}<label class="form-field">Nama rak<input class="form-field" name="name" required></label><label class="form-field">Kapasitas baglog<input class="form-field" name="capacity" type="number" min="1" required></label><button class="btn-secondary">Tambah Rak</button></form>{% endif %}
+<div class="mt-4 grid gap-2 md:grid-cols-2">{% for rack in kumbung.racks.all %}<a class="rounded-lg bg-surface-muted p-3" href="{% url 'production-kumbung-rack-detail' rack.qr_code %}"><span class="font-semibold">{{ rack.name }}</span><span class="block text-xs text-fg-muted">Kapasitas {{ rack.capacity }} · QR {{ rack.qr_code }}</span></a>{% empty %}<p class="text-sm text-fg-muted">Belum ada rak.</p>{% endfor %}</div></article>{% empty %}<p class="text-sm text-fg-muted">Belum ada Kumbung.</p>{% endfor %}</section>
+{% endblock %}
