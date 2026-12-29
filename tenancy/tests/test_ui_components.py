@@ -152,7 +152,8 @@ def test_header_aksi_tab_dan_filter_pada_workspace_dan_platform(client, tenant, 
     assert 'class="page-header"' in dashboard_html
     assert "Pintasan modul" in dashboard_html
     assert "Aksi cepat" in dashboard_html
-    assert 'class="page-actions"' not in dashboard_html
+    assert 'class="page-actions"' in dashboard_html
+    assert "Atur workspace" in dashboard_html
     assert dashboard_html.count("btn-primary") <= 1
 
     members = client.get(reverse("member-list"))
@@ -183,7 +184,7 @@ def test_header_aksi_tab_dan_filter_pada_workspace_dan_platform(client, tenant, 
     _assert_settings_subnav(theme_html, "Tema Tampilan")
     assert "module-tabs" not in theme_html
     assert 'class="page-actions"' in theme_html
-    assert "Reset ke Studio Mobile" in theme_html
+    assert "Reset ke Hifa Command" in theme_html
 
     client.logout()
     client.force_login(staff_user)
@@ -252,6 +253,13 @@ def test_dashboard_hari_ini_menampilkan_signal_dan_aksi_cepat(client, tenant, us
     assert "Stok kritis" in html
     assert "stock=low" in html
     assert "data-home-quick-actions" in html
+    assert 'data-workspace-board' in html
+    assert 'data-panel-id="signals"' in html
+    assert 'data-panel-id="attention"' in html
+    assert 'data-panel-id="quick-actions"' in html
+    assert 'data-workspace-dialog' in html
+    assert 'data-workspace-open' in html
+    assert 'workspace-layout.js' in html
     assert 'class="metric-card' not in html
     assert "Pengguna tenant" in html
 
@@ -552,3 +560,15 @@ def test_base_home_dan_css_tanpa_warna_hardcoded_token():
         "border-amber-",
     ):
         assert token not in css, (path, token)
+
+
+def test_css_workspace_panel_memuaskan_hierarki_visual():
+    css = (Path(settings.BASE_DIR) / "static/css/input.css").read_text(encoding="utf-8")
+    for token in (
+        ".workspace-board",
+        '.workspace-panel[data-panel-id="attention"]',
+        '.workspace-panel[data-panel-id="production"]',
+        ".workspace-panel-settings__row",
+        ".workspace-panel .ledger-panel__header",
+    ):
+        assert token in css, token

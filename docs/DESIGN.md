@@ -213,3 +213,8 @@ loading, error, empty, dan read-only/draft.
   `/api/v1/`, token desain yang dapat dibaca mesin (palet, radius, density, dan
   skema terang/gelap dari theme engine), serta kesepakatan identitas record
   (nomor batch/lot/jurnal) agar sama di kedua kanal.
+
+
+## Workspace dashboard yang dapat dikonfigurasi
+
+Panel dashboard tenant dapat ditampilkan/disembunyikan dan diurutkan oleh pengguna. Preferensi disimpan per pengguna di browser, terpisah dari state tema global. Panel Sinyal, Perlu Perhatian, Persetujuan, Alur Produksi, dan Aksi Cepat mengikuti satu board responsif.
