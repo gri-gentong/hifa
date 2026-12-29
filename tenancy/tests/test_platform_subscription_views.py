@@ -76,8 +76,44 @@ def test_tenant_admin_menampilkan_form_langganan_tautan_detail_dan_latest(
     assert "Tanggal kedaluwarsa" in html
     assert "Perpanjangan otomatis" in html
     assert "Ganti paket" in html
+    assert "Ubah paket" in html
     assert "Pro" in html
     assert "Kedaluwarsa" in html
+
+
+def test_tenant_admin_menampilkan_langganan_terbaru_tenant_nonaktif(
+    client, staff_user, tenant, plan
+):
+    subscription = tenant.current_subscription
+    subscription.status = Subscription.Status.EXPIRED
+    subscription.expires_at = timezone.now() - timedelta(days=1)
+    subscription.save(update_fields=["status", "expires_at"])
+    tenant.status = Tenant.Status.SUSPENDED
+    tenant.save(update_fields=["status"])
+    client.force_login(staff_user)
+
+    response = client.get(reverse("tenant-admin"))
+    html = response.content.decode()
+
+    assert response.status_code == 200
+    assert "Pro" in html
+    assert "Kedaluwarsa" in html
+    assert "Ditentukan saat disetujui" not in html
+    assert f'id="subscription-modal-{tenant.pk}"' not in html
+
+
+def test_tenant_admin_tenant_nonaktif_tanpa_langganan_menampilkan_keterangan(
+    client, staff_user
+):
+    Tenant.objects.create(
+        name="Calon Baru", slug="calon-baru", status=Tenant.Status.PENDING
+    )
+    client.force_login(staff_user)
+
+    response = client.get(reverse("tenant-admin"))
+
+    assert response.status_code == 200
+    assert "Ditentukan saat disetujui" in response.content.decode()
 
 
 def test_subscription_update_paket_sama_memperbarui_dan_paket_beda_membuat_riwayat(
@@ -136,6 +172,79 @@ def test_subscription_update_invalid_merender_dialog_dan_tidak_mengubah_data(
     assert 'data-open-on-load="true"' in response.content.decode()
     assert tenant.subscriptions.count() == 1
     original.refresh_from_db()
+    assert original.expires_at is None
+
+
+def test_subscription_update_invalid_di_halaman_lanjut_menampilkan_modal_target(
+    client, staff_user, tenant, plan
+):
+    for index in range(12):
+        Tenant.objects.create(
+            name=f"AAA Tenant {index:02d}", slug=f"aaa-tenant-{index:02d}"
+        )
+    yesterday = timezone.localdate() - timedelta(days=1)
+    client.force_login(staff_user)
+
+    response = client.post(
+        reverse("subscription-update", args=[tenant.pk]),
+        {
+            "plan": plan.pk,
+            "status": Subscription.Status.ACTIVE,
+            "expires_at": yesterday.isoformat(),
+        },
+    )
+    html = response.content.decode()
+
+    assert response.status_code == 200
+    assert response.context["page_obj"].number == 2
+    assert f'id="subscription-modal-{tenant.pk}"' in html
+    assert 'data-open-on-load="true"' in html
+    assert "sebelum hari ini" in html
+
+
+def test_modal_tenant_mempertahankan_halaman_dan_filter_pada_action(
+    client, staff_user, tenant
+):
+    for index in range(12):
+        Tenant.objects.create(
+            name=f"AAA Tenant {index:02d}", slug=f"aaa-tenant-{index:02d}"
+        )
+    client.force_login(staff_user)
+
+    response = client.get(reverse("tenant-admin") + "?page=2&status=active")
+    html = response.content.decode()
+
+    assert response.status_code == 200
+    assert (
+        f'action="{reverse("subscription-update", args=[tenant.pk])}'
+        '?page=2&amp;status=active"'
+        in html
+    )
+
+
+def test_subscription_update_menolak_tenant_nonaktif(
+    client, staff_user, tenant, plan
+):
+    original = tenant.current_subscription
+    tenant.status = Tenant.Status.SUSPENDED
+    tenant.save(update_fields=["status"])
+    client.force_login(staff_user)
+
+    response = client.post(
+        reverse("subscription-update", args=[tenant.pk]),
+        {
+            "plan": plan.pk,
+            "status": Subscription.Status.ACTIVE,
+            "expires_at": (timezone.localdate() + timedelta(days=10)).isoformat(),
+        },
+        follow=True,
+    )
+
+    assert response.status_code == 200
+    assert "hanya dapat diperbarui untuk tenant aktif" in response.content.decode()
+    assert tenant.subscriptions.count() == 1
+    original.refresh_from_db()
+    assert original.status == Subscription.Status.ACTIVE
     assert original.expires_at is None
 
 
