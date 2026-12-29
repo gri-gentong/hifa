@@ -6,10 +6,34 @@
 
 {% include 'tenancy/partials/module_tabs.html' with module='production' %}
 
-<div class="mt-4 flex flex-wrap gap-2">
-  <a class="btn-secondary btn-sm" href="{% url 'production-incubation-racks' %}">Rak Inkubasi</a>
-  <a class="btn-secondary btn-sm" href="{% url 'production-kumbung-list' %}">Kumbung dan Rak</a>
-</div>
+<section class="mt-5 grid gap-3 md:grid-cols-2" aria-label="Pengelolaan setelah inokulasi">
+  <article class="flex min-w-0 flex-col justify-between gap-4 rounded-lg border border-line bg-surface-raised p-4 sm:flex-row sm:items-center">
+    <div class="flex min-w-0 items-start gap-3">
+      <span class="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-primary-soft text-primary" aria-hidden="true">
+        {% include 'tenancy/partials/icon.html' with name='package' size='h-5 w-5' %}
+      </span>
+      <div class="min-w-0">
+        <p class="text-xs font-semibold uppercase text-primary">Tahap 5 · Inkubasi</p>
+        <h2 class="mt-1 text-sm font-bold text-fg">Rak Inkubasi</h2>
+        <p class="mt-1 text-xs text-fg-muted">Pantau lot, reject, kesiapan, dan transfer baglog.</p>
+      </div>
+    </div>
+    <a class="btn-secondary btn-sm shrink-0" href="{% url 'production-incubation-racks' %}">Buka rak</a>
+  </article>
+  <article class="flex min-w-0 flex-col justify-between gap-4 rounded-lg border border-line bg-surface-raised p-4 sm:flex-row sm:items-center">
+    <div class="flex min-w-0 items-start gap-3">
+      <span class="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-accent-soft text-accent" aria-hidden="true">
+        {% include 'tenancy/partials/icon.html' with name='warehouse' size='h-5 w-5' %}
+      </span>
+      <div class="min-w-0">
+        <p class="text-xs font-semibold uppercase text-accent">Tahap 6 · Budidaya</p>
+        <h2 class="mt-1 text-sm font-bold text-fg">Kumbung dan Rak</h2>
+        <p class="mt-1 text-xs text-fg-muted">Atur kapasitas, penempatan baglog, panen, dan afkir.</p>
+      </div>
+    </div>
+    <a class="btn-secondary btn-sm shrink-0" href="{% url 'production-kumbung-list' %}">Buka Kumbung</a>
+  </article>
+</section>
 {% if ready_transfer_notifications %}
 <section class="mt-4 rounded-xl border border-success/30 bg-success-soft p-4" aria-labelledby="rack-ready-heading">
   <h2 id="rack-ready-heading" class="font-semibold">Rak inkubasi siap transfer</h2>
