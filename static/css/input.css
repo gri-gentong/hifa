@@ -2200,6 +2200,10 @@ a.signal-item:hover {
     background: var(--danger);
   }
 
+  .workspace-panel[data-panel-id="production"]::before {
+    background: var(--primary-hover);
+  }
+
   .workspace-panel .ledger-panel__header {
     border-bottom: var(--hifa-border-width) solid var(--line);
   }
