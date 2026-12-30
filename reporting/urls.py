@@ -7,6 +7,8 @@ urlpatterns = [
     path("hpp/pdf/", views.hpp_report_pdf, name="hpp-report-pdf"),
     path("hpp/excel/", views.hpp_report_excel, name="hpp-report-excel"),
     path("penjualan/", views.sales_report, name="sales-report"),
+    path("penjualan/pdf/", views.sales_report_pdf, name="sales-report-pdf"),
+    path("penjualan/excel/", views.sales_report_excel, name="sales-report-excel"),
     path(
         "operasional/",
         operational_views.operational_report,

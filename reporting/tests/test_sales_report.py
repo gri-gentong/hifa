@@ -1,11 +1,13 @@
 import re
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from io import BytesIO
 from uuid import uuid4
 
 import pytest
 from django.urls import reverse
 from django.utils import timezone
+from openpyxl import load_workbook
 
 from core.periods import month_label, month_value, shift_month
 from inventory.models import Material, MaterialMovement
@@ -364,12 +366,16 @@ def test_sales_report_roles_and_feature_gate(
         member = make_member(f"{role}@hifa", role)
         client.force_login(member)
         assert client.get(reverse("sales-report")).status_code == 403
+        assert client.get(reverse("sales-report-pdf")).status_code == 403
+        assert client.get(reverse("sales-report-excel")).status_code == 403
 
     PlanFeature.objects.filter(feature=features["sales"]).delete()
     client.force_login(owner)
     response = client.get(reverse("sales-report"))
     assert response.status_code == 403
     assert "Fitur Laporan Penjualan" in response.content.decode()
+    assert client.get(reverse("sales-report-pdf")).status_code == 403
+    assert client.get(reverse("sales-report-excel")).status_code == 403
 
 
 def test_sales_report_filter_defaults_navigation_and_tenant_isolation(
@@ -630,3 +636,61 @@ def test_sales_report_includes_bibit_and_material_product_types(
     assert "Bahan baku" in html
     assert bibit_product.name in html
     assert material_product.name in html
+
+
+def test_sales_report_pdf_and_excel_exports(client, tenant, owner):
+    month = date(2026, 12, 1)
+    _period(tenant, owner, month)
+    # Data cukup satu pelanggan dengan nama berawalan formula untuk uji sanitasi.
+    customer = save_customer(
+        tenant=tenant, user=owner, name="=SUM(1,1) Alpha"
+    )
+    variety = _variety(tenant, "Tiram XLS")
+    product = _product_with_price(tenant, owner, variety, amount="10000")
+    _invoice, _line, _allocation = _sell(
+        tenant,
+        owner,
+        customer=customer,
+        variety=variety,
+        product=product,
+        invoice_date=month.replace(day=10),
+        quantity="2",
+        source_cost="100000",
+    )
+    client.force_login(owner)
+    pdf = client.get(reverse("sales-report-pdf"), {"month": "2026-12"})
+    assert pdf.status_code == 200
+    assert pdf["Content-Type"] == "application/pdf"
+    assert pdf.content.startswith(b"%PDF")
+    assert (
+        'inline; filename="penjualan-2026-12.pdf"' in pdf["Content-Disposition"]
+    )
+
+    excel = client.get(reverse("sales-report-excel"), {"month": "2026-12"})
+    assert excel.status_code == 200
+    assert (
+        excel["Content-Type"]
+        == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    assert (
+        'attachment; filename="penjualan-2026-12.xlsx"'
+        in excel["Content-Disposition"]
+    )
+    workbook = load_workbook(BytesIO(excel.content))
+    assert workbook.sheetnames == [
+        "Ringkasan",
+        "Per Jenis Produk",
+        "Per Produk",
+        "Per Pelanggan",
+        "Tagihan",
+        "Late Cost",
+        "Pembayaran",
+        "Piutang",
+    ]
+    summary = workbook["Ringkasan"]
+    assert summary["A2"].value == "Pendapatan bulan"
+    assert summary["B2"].value == 20000
+    customers = workbook["Per Pelanggan"]
+    assert customers["A2"].value == "'=SUM(1,1) Alpha"
+    invoices = workbook["Tagihan"]
+    assert invoices["C2"].value == "'=SUM(1,1) Alpha"

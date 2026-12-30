@@ -1,0 +1,328 @@
+{% load number_format %}<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <title>Laporan Penjualan {{ month_label }} · {{ tenant.name }}</title>
+  <style>
+    @page {
+      size: A4 landscape;
+      margin: 10mm 9mm 12mm;
+      @bottom-right { content: "Halaman " counter(page) " dari " counter(pages); font-size: 7pt; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "DejaVu Sans", Arial, sans-serif; font-size: 8pt; }
+    h1 { margin: 0; font-size: 16pt; letter-spacing: -0.02em; }
+    h2 { margin: 14pt 0 5pt; font-size: 10pt; }
+    p { margin: 2pt 0; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2pt solid; padding-bottom: 6pt; }
+    .brand { font-size: 8pt; font-weight: bold; letter-spacing: .12em; text-transform: uppercase; }
+    .meta { text-align: right; }
+    .summary { display: flex; gap: 5pt; margin: 8pt 0; }
+    .summary div { flex: 1; border: .5pt solid; padding: 5pt 6pt; }
+    .summary span { display: block; font-size: 6.5pt; text-transform: uppercase; letter-spacing: .05em; }
+    .summary strong { display: block; margin-top: 2pt; font-size: 10pt; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th, td { border: .5pt solid; padding: 2.6pt 3pt; vertical-align: top; }
+    th { font-size: 6.4pt; text-align: left; }
+    td { font-size: 6.6pt; }
+    tfoot td { font-weight: bold; }
+    thead { display: table-header-group; }
+    tr { page-break-inside: avoid; }
+    .text-right { text-align: right; }
+    .font-semibold { font-weight: bold; }
+    .note { margin-top: 8pt; padding-top: 5pt; border-top: .5pt solid; font-size: 6.8pt; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="brand">Hifa</div>
+      <h1>Laporan Penjualan</h1>
+      <p>{{ tenant.name }} · {{ month_label }}</p>
+    </div>
+    <div class="meta">
+      <p>Dibuat {{ generated_at|date:"d M Y H:i" }}</p>
+      <p>Snapshot tagihan, late cost, pembayaran, dan piutang</p>
+    </div>
+  </div>
+
+  <div class="summary">
+    <div><span>Pendapatan bulan</span><strong>{{ metrics.revenue|rupiah }}</strong></div>
+    <div><span>HPP total</span><strong>{{ metrics.cogs_total|rupiah }}</strong></div>
+    <div><span>Margin</span><strong>{{ metrics.margin|rupiah }}</strong></div>
+    <div><span>Late cost periode</span><strong>{{ metrics.late_cost|rupiah }}</strong></div>
+    <div><span>Piutang akhir bulan</span><strong>{{ metrics.receivable_end|rupiah }}</strong></div>
+  </div>
+
+  <h2>Penjualan per jenis produk — {{ month_label }}</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Jenis produk</th>
+        <th class="text-right">Qty</th>
+        <th class="text-right">Pendapatan</th>
+        <th class="text-right">HPP dasar</th>
+        <th class="text-right">Late cost periode</th>
+        <th class="text-right">HPP total</th>
+        <th class="text-right">Margin</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in by_product_type %}
+        <tr>
+          <td>{{ row.label }}</td>
+          <td class="text-right">{{ row.qty|angka_ringkas }}</td>
+          <td class="text-right">{{ row.revenue|rupiah }}</td>
+          <td class="text-right">{{ row.snapshot_cost|rupiah }}</td>
+          <td class="text-right">{{ row.late_cost|rupiah }}</td>
+          <td class="text-right">{{ row.cogs_total|rupiah }}</td>
+          <td class="text-right">{{ row.margin|rupiah }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7">Belum ada penjualan per jenis produk.</td></tr>
+      {% endfor %}
+    </tbody>
+    {% if by_product_type %}
+      <tfoot>
+        <tr>
+          <td colspan="2">Total {{ month_label }}</td>
+          <td class="text-right">{{ metrics.revenue|rupiah }}</td>
+          <td class="text-right">{{ metrics.snapshot_cost|rupiah }}</td>
+          <td class="text-right">{{ metrics.late_cost|rupiah }}</td>
+          <td class="text-right">{{ metrics.cogs_total|rupiah }}</td>
+          <td class="text-right">{{ metrics.margin|rupiah }}</td>
+        </tr>
+      </tfoot>
+    {% endif %}
+  </table>
+
+  <h2>Penjualan per produk — {{ month_label }}</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Produk</th>
+        <th class="text-right">Qty</th>
+        <th class="text-right">Pendapatan</th>
+        <th class="text-right">HPP dasar</th>
+        <th class="text-right">Late cost periode</th>
+        <th class="text-right">HPP total</th>
+        <th class="text-right">Margin</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in by_product %}
+        <tr>
+          <td>{{ row.product_name }} <span>({{ row.product_type }})</span></td>
+          <td class="text-right">{{ row.qty|angka_ringkas }}</td>
+          <td class="text-right">{{ row.revenue|rupiah }}</td>
+          <td class="text-right">{{ row.snapshot_cost|rupiah }}</td>
+          <td class="text-right">{{ row.late_cost|rupiah }}</td>
+          <td class="text-right">{{ row.cogs_total|rupiah }}</td>
+          <td class="text-right">{{ row.margin|rupiah }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7">Belum ada penjualan per produk.</td></tr>
+      {% endfor %}
+    </tbody>
+    {% if by_product %}
+      <tfoot>
+        <tr>
+          <td colspan="2">Total {{ month_label }}</td>
+          <td class="text-right">{{ metrics.revenue|rupiah }}</td>
+          <td class="text-right">{{ metrics.snapshot_cost|rupiah }}</td>
+          <td class="text-right">{{ metrics.late_cost|rupiah }}</td>
+          <td class="text-right">{{ metrics.cogs_total|rupiah }}</td>
+          <td class="text-right">{{ metrics.margin|rupiah }}</td>
+        </tr>
+      </tfoot>
+    {% endif %}
+  </table>
+
+  <h2>Penjualan per pelanggan — {{ month_label }}</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Pelanggan</th>
+        <th class="text-right">Jumlah tagihan</th>
+        <th class="text-right">Qty</th>
+        <th class="text-right">Pendapatan</th>
+        <th class="text-right">HPP dasar</th>
+        <th class="text-right">Late cost periode</th>
+        <th class="text-right">HPP total</th>
+        <th class="text-right">Margin</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in by_customer %}
+        <tr>
+          <td>{{ row.customer_name }}</td>
+          <td class="text-right">{{ row.invoice_count|angka_ringkas }}</td>
+          <td class="text-right">{{ row.qty|angka_ringkas }}</td>
+          <td class="text-right">{{ row.revenue|rupiah }}</td>
+          <td class="text-right">{{ row.snapshot_cost|rupiah }}</td>
+          <td class="text-right">{{ row.late_cost|rupiah }}</td>
+          <td class="text-right">{{ row.cogs_total|rupiah }}</td>
+          <td class="text-right">{{ row.margin|rupiah }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="8">Belum ada penjualan per pelanggan.</td></tr>
+      {% endfor %}
+    </tbody>
+    {% if by_customer %}
+      <tfoot>
+        <tr>
+          <td colspan="3">Total {{ month_label }}</td>
+          <td class="text-right">{{ metrics.revenue|rupiah }}</td>
+          <td class="text-right">{{ metrics.snapshot_cost|rupiah }}</td>
+          <td class="text-right">{{ metrics.late_cost|rupiah }}</td>
+          <td class="text-right">{{ metrics.cogs_total|rupiah }}</td>
+          <td class="text-right">{{ metrics.margin|rupiah }}</td>
+        </tr>
+      </tfoot>
+    {% endif %}
+  </table>
+
+  <h2>Rincian tagihan — {{ month_label }}</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Nomor tagihan</th>
+        <th>Tanggal</th>
+        <th>Pelanggan</th>
+        <th class="text-right">Total</th>
+        <th>Status biaya</th>
+        <th class="text-right">HPP snapshot</th>
+        <th class="text-right">Margin snapshot</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for invoice in invoices %}
+        <tr>
+          <td>{{ invoice.number }}</td>
+          <td>{{ invoice.date|date:"d M Y" }}</td>
+          <td>{{ invoice.customer_name }}</td>
+          <td class="text-right">{{ invoice.total|rupiah }}</td>
+          <td>{{ invoice.cost_status_label }}</td>
+          <td class="text-right">{{ invoice.snapshot_cost|rupiah }}</td>
+          <td class="text-right">{{ invoice.snapshot_margin|rupiah }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7">Belum ada tagihan pada bulan ini.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>Rincian late cost — {{ month_label }}</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Tanggal dibuat</th>
+        <th>Nomor tagihan</th>
+        <th>Produk</th>
+        <th>Pelanggan</th>
+        <th>Lot</th>
+        <th>Periode overhead</th>
+        <th class="text-right">Nominal delta</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for cost in late_costs %}
+        <tr>
+          <td>{{ cost.created_at|date:"d M Y H:i" }}</td>
+          <td>{{ cost.invoice_number }}</td>
+          <td>{{ cost.product_name }}</td>
+          <td>{{ cost.customer_name }}</td>
+          <td>{{ cost.lot_number }}</td>
+          <td>{{ cost.overhead_period|date:"M Y" }}</td>
+          <td class="text-right">{{ cost.amount|rupiah }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7">Belum ada late cost periode ini.</td></tr>
+      {% endfor %}
+    </tbody>
+    {% if late_costs %}
+      <tfoot>
+        <tr>
+          <td colspan="6">Total late cost {{ month_label }}</td>
+          <td class="text-right">{{ metrics.late_cost|rupiah }}</td>
+        </tr>
+      </tfoot>
+    {% endif %}
+  </table>
+
+  <h2>Pembayaran bulan {{ month_label }}</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Tanggal</th>
+        <th>Nomor tagihan</th>
+        <th>Pelanggan</th>
+        <th class="text-right">Nominal</th>
+        <th>Referensi</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for payment in payments %}
+        <tr>
+          <td>{{ payment.payment_date|date:"d M Y" }}</td>
+          <td>{{ payment.invoice_number }}</td>
+          <td>{{ payment.customer_name }}</td>
+          <td class="text-right">{{ payment.amount|rupiah }}</td>
+          <td>{{ payment.reference|default:"—" }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5">Belum ada pembayaran pada bulan ini.</td></tr>
+      {% endfor %}
+    </tbody>
+    {% if payments %}
+      <tfoot>
+        <tr>
+          <td colspan="3">Total pembayaran {{ month_label }}</td>
+          <td class="text-right">{{ metrics.payments_total|rupiah }}</td>
+          <td></td>
+        </tr>
+      </tfoot>
+    {% endif %}
+  </table>
+
+  <h2>Piutang akhir bulan — {{ month_label }}</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Nomor tagihan</th>
+        <th>Tanggal</th>
+        <th>Pelanggan</th>
+        <th class="text-right">Total</th>
+        <th class="text-right">Dibayar s.d. bulan</th>
+        <th class="text-right">Saldo</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in receivables %}
+        <tr>
+          <td>{{ row.number }}</td>
+          <td>{{ row.date|date:"d M Y" }}</td>
+          <td>{{ row.customer_name }}</td>
+          <td class="text-right">{{ row.total|rupiah }}</td>
+          <td class="text-right">{{ row.paid|rupiah }}</td>
+          <td class="text-right">{{ row.balance|rupiah }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6">Belum ada tagihan dengan saldo pada akhir bulan ini.</td></tr>
+      {% endfor %}
+    </tbody>
+    {% if receivables %}
+      <tfoot>
+        <tr>
+          <td colspan="5">Total piutang akhir bulan</td>
+          <td class="text-right">{{ metrics.receivable_end|rupiah }}</td>
+        </tr>
+      </tfoot>
+    {% endif %}
+  </table>
+
+  <div class="note">
+    <p>{{ report_note }}</p>
+  </div>
+</body>
+</html>
