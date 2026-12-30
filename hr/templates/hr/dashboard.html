@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}SDM / HR · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='SDM' title='SDM / HR' description='Kelola pekerja, jadwal gaji, kehadiran, dan payroll.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='hr' is_wage_manager=is_wage_manager %}
+
+<section class="signal-strip" aria-label="Ringkasan HR">
+  {% include 'tenancy/partials/metric.html' with label='Pekerja aktif' value=active_workers detail='Pekerja dengan status aktif' icon='users' %}
+  {% include 'tenancy/partials/metric.html' with label='Koreksi menunggu' value=pending_corrections detail='Koreksi kehadiran menunggu persetujuan' icon='clock' %}
+  {% if is_wage_manager %}
+    {% include 'tenancy/partials/metric.html' with label='Sisa saldo kasbon aktif' value=advance_balance_total detail='Total sisa saldo kasbon aktif' icon='coins' is_currency=True %}
+    {% include 'tenancy/partials/metric.html' with label='Payroll draft' value=draft_runs detail='Jumlah payroll berstatus draf' icon='receipt' %}
+    {% include 'tenancy/partials/metric.html' with label='Payroll final' value=final_runs detail='Jumlah payroll berstatus final' icon='check' %}
+  {% endif %}
+</section>
+
+<section class="ledger-panel mt-7">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Kehadiran hari ini per jadwal</h2>
+      <p class="ledger-panel__description">Rekap kehadiran tanggal {{ today|date:'d M Y' }} untuk setiap jadwal gaji aktif beserta periode berjalan.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Jadwal</th>
+          <th>Periode berjalan</th>
+          <th>Pekerja</th>
+          <th>Hadir hari ini</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in schedule_rows %}
+          <tr>
+            <td><div class="font-semibold">{{ row.schedule.name }}</div></td>
+            <td>{{ row.period_range }}</td>
+            <td>{{ row.worker_count }}</td>
+            <td>{{ row.present_today }}</td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="4" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada jadwal aktif' description='Buat jadwal gaji terlebih dahulu untuk mulai mencatat kehadiran.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="page-actions mt-6">
+  <div class="page-actions__group page-actions__group--end">
+    <a href="{% url 'hr-worker-list' %}" class="btn-secondary">Pekerja</a>
+    <a href="{% url 'hr-schedule-list' %}" class="btn-secondary">Jadwal gaji</a>
+    <a href="{% url 'hr-device-list' %}" class="btn-secondary">Perangkat</a>
+    {% if is_wage_manager %}
+      <a href="{% url 'hr-component-settings' %}" class="btn-secondary">Komponen gaji</a>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

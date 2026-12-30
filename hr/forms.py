@@ -311,6 +311,7 @@ class DeviceForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.tenant = tenant
         self.instance = instance
+        self.new_token = None
         style_fields(self)
 
     def clean_name(self):
@@ -338,10 +339,13 @@ class DeviceForm(forms.Form):
             self.instance.save(
                 update_fields=["name", "notes", "updated_at"]
             )
+            self.new_token = None
             return self.instance
-        device, _raw_token = create_device(
+        device, raw_token = create_device(
             self.tenant, name=name, notes=notes, user=user
         )
+        # Token mentah hanya tersedia sekali; view menampilkannya langsung.
+        self.new_token = raw_token
         return device
 
 

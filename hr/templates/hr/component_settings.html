@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block title %}Pengaturan Komponen Gaji · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='SDM · Pengaturan' title='Pengaturan Komponen Gaji' description='Aktifkan komponen gaji opsional per tenant. Komponen nonaktif tidak tampil pada form pekerja, entri komponen, maupun perhitungan payroll.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='hr' %}
+
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Flag komponen</h2>
+      <p class="ledger-panel__description">Mematikan flag tidak menghapus data lama; komponen nonaktif dihitung nol pada payroll berikutnya.</p>
+      <p class="ledger-panel__description">Catatan PPh 21 dan BPJS: dicatat sebagai nominal manual melalui entri komponen; sistem belum menghitungnya secara otomatis dan bukan perhitungan statutori resmi.</p>
+    </div>
+  </div>
+  <div class="ledger-panel__body">
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="form-alert mb-4" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+      {% endif %}
+      <div class="form-grid">
+        {% for field in form %}{% include 'tenancy/partials/form_field.html' with field=field %}{% endfor %}
+      </div>
+      <div class="mt-5 flex flex-wrap items-center gap-2">
+        <button type="submit" class="btn-primary">Simpan pengaturan</button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

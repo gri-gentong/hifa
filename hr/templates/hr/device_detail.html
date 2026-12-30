@@ -1,0 +1,155 @@
+{% extends 'base.html' %}
+{% block title %}{{ device.name }} · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='SDM · Perangkat' title=device.name description='Detail perangkat, identitas pekerja yang dipetakan, dan event belum terpetakan.' status_label=device.get_is_active_display %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='hr' %}
+
+{% if new_token %}
+<div class="form-alert mb-4" role="alert">
+  <p>Token baru perangkat: <span class="font-mono font-semibold">{{ new_token }}</span></p>
+  <p>Salin sekarang — token tidak akan ditampilkan lagi setelah halaman ini dimuat ulang.</p>
+</div>
+{% endif %}
+
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    <form method="post" action="{% url 'hr-device-rotate-token' device.pk %}">
+      {% csrf_token %}
+      <button type="submit" class="btn-secondary">Rotasi token</button>
+    </form>
+    <form method="post" action="{% url 'hr-device-toggle' device.pk %}">
+      {% csrf_token %}
+      {% if device.is_active %}
+        <button type="submit" class="btn-secondary">Nonaktifkan</button>
+      {% else %}
+        <button type="submit" class="btn-primary">Aktifkan</button>
+      {% endif %}
+    </form>
+  </div>
+</div>
+
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Informasi perangkat</h2>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <tbody>
+        <tr><th>Kode perangkat</th><td class="font-mono">{{ device.code }}</td></tr>
+        <tr><th>Token (4 karakter terakhir)</th><td class="font-mono">•••• {{ device.token_last4 }}</td></tr>
+        <tr><th>Terakhir terlihat</th><td>{% if device.last_seen_at %}{{ device.last_seen_at|date:'d-m-Y H:i' }}{% else %}—{% endif %}</td></tr>
+        <tr><th>Catatan</th><td>{{ device.notes|default:'—' }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="ledger-panel mt-7">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Identitas pekerja</h2>
+      <p class="ledger-panel__description">Pemetaan ID pengguna perangkat ke pekerja; event lama yang cocok ikut ter-backfill.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>ID pengguna perangkat</th>
+          <th>Pekerja</th>
+          <th>Status</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for identity in identities %}
+          <tr>
+            <td class="font-mono">{{ identity.device_user_id }}</td>
+            <td>{{ identity.worker.full_name }}</td>
+            <td>
+              {% if identity.is_active %}
+                {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Aktif' %}
+              {% else %}
+                {% include 'tenancy/partials/status_badge.html' with tone='danger' icon='close' label='Nonaktif' %}
+              {% endif %}
+            </td>
+            <td>
+              <form method="post" action="{% url 'hr-device-identity-toggle' identity.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="btn-ghost">{% if identity.is_active %}Nonaktifkan{% else %}Aktifkan{% endif %}</button>
+              </form>
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="4" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada identitas' description='Petakan ID pengguna perangkat ke pekerja agar event terpetakan otomatis.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="ledger-panel__body">
+    <h3 class="font-semibold mb-2">Tambah pemetaan</h3>
+    <form method="post" action="{% url 'hr-device-identity-create' device.pk %}" novalidate>
+      {% csrf_token %}
+      {% if identity_form.non_field_errors %}
+        <div class="form-alert mb-4" role="alert">{% for error in identity_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+      {% endif %}
+      <div class="form-grid">
+        {% for field in identity_form %}{% include 'tenancy/partials/form_field.html' with field=field %}{% endfor %}
+      </div>
+      <div class="mt-4">
+        <button type="submit" class="btn-primary">Simpan pemetaan</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="ledger-panel mt-7">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Event belum terpetakan</h2>
+      <p class="ledger-panel__description">Event absensi dari perangkat ini yang belum terhubung ke pekerja (maks. {{ unmapped_events|length }} ditampilkan).</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Waktu</th>
+          <th>ID pengguna perangkat</th>
+          <th>Arah</th>
+          <th>Mode verifikasi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for event in unmapped_events %}
+          <tr>
+            <td>{{ event.occurred_at|date:'d-m-Y H:i' }}</td>
+            <td class="font-mono">{{ event.device_user_id }}</td>
+            <td>{{ event.get_direction_display }}</td>
+            <td>{{ event.verification_mode|default:'—' }}</td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="4" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Tidak ada event belum terpetakan' description='Semua event perangkat ini sudah terhubung ke pekerja.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="page-actions mt-6">
+  <div class="page-actions__group page-actions__group--end">
+    <a href="{% url 'hr-device-list' %}" class="btn-secondary">Kembali ke daftar</a>
+  </div>
+</div>
+{% endblock %}

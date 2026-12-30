@@ -18,6 +18,7 @@ urlpatterns = [
     path("penjualan/", include("sales.urls")),
     path("laporan/", include("reporting.urls")),
     path("portal/", include("portal.urls")),
+    path("hr/", include("hr.urls")),
     path("", include("tenancy.urls")),
 ]
 
