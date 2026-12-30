@@ -146,18 +146,19 @@ def expire_due_subscriptions(now=None, *, tenant=None):
         status__in=OPEN_SUBSCRIPTION_STATUSES,
         expires_at__isnull=False,
         expires_at__lte=now,
-    ).select_related("tenant")
+    )
     if tenant is not None:
         queryset = queryset.filter(tenant=tenant)
-    count = 0
-    affected_tenants = {}
-    for subscription in queryset:
-        subscription.status = Subscription.Status.EXPIRED
-        subscription.save(update_fields=["status", "updated_at"])
-        affected_tenants[subscription.tenant_id] = subscription.tenant
-        count += 1
-    for affected in affected_tenants.values():
-        invalidate_tenant_nav_cache(affected)
+
+    # Ambil tenant terdampak sebelum bulk update agar cache entitlement tetap
+    # diinvalidasi, tanpa memuat setiap objek Subscription ke dalam memori.
+    affected_tenant_ids = list(queryset.values_list("tenant_id", flat=True).distinct())
+    count = queryset.update(status=Subscription.Status.EXPIRED, updated_at=now)
+
+    if affected_tenant_ids:
+        affected_tenants = Tenant.objects.filter(pk__in=affected_tenant_ids)
+        for affected in affected_tenants:
+            invalidate_tenant_nav_cache(affected)
     return count
 
 
