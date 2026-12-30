@@ -110,7 +110,8 @@ def test_build_kumbung_cards_aggregates_racks_all_time_and_isolates_tenant(
     assert card.active_baglog_count == 110
     assert card.total_baglog_count == 140
     assert card.harvest_kg == Decimal("22")
-    assert card.kg_per_baglog == Decimal("22") / Decimal("140")
+    # 22/140 tidak berakhir: rata-rata dibulatkan 4 desimal (satuan kg)
+    assert card.kg_per_baglog == Decimal("0.1571")
     assert putih_one.rack_id == rack_one.pk
     assert putih_two.rack_id == rack_two.pk
     assert kuning.rack_id == rack_one.pk

@@ -1,13 +1,14 @@
 """Kartu hasil panen kumulatif per Kumbung untuk dashboard."""
 
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import Sum
 
 from production.models import HarvestRecord, Kumbung, KumbungRackLot
 
 ZERO = Decimal("0")
+KG_QUANTUM = Decimal("0.0001")
 
 
 @dataclass(frozen=True)
@@ -37,7 +38,11 @@ class KumbungYieldCard:
 def _yield_average(harvest_kg, total_baglog_count):
     if not total_baglog_count:
         return ZERO
-    return harvest_kg / total_baglog_count
+    # Pembagian bisa tidak berakhir (mis. 22/140); bulatkan 4 desimal
+    # mengikuti presisi kuantitas kg agar tampilan selalu terbaca.
+    return (harvest_kg / total_baglog_count).quantize(
+        KG_QUANTUM, rounding=ROUND_HALF_UP
+    )
 
 
 def build_kumbung_cards(tenant):

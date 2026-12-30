@@ -102,6 +102,46 @@ def test_dashboard_kumbung_panel_requires_production_and_reporting(
     )
 
 
+def test_dashboard_kumbung_yield_average_is_rounded(client, tenant, owner):
+    # Regresi: 22 kg / 140 baglog adalah pembagian yang tidak berakhir;
+    # angka yang dirender harus dibulatkan, bukan 28 digit presisi penuh.
+    kumbung = Kumbung.objects.create(tenant=tenant, name="Kumbung A")
+    rack = KumbungRack.objects.create(
+        tenant=tenant, kumbung=kumbung, name="Rak 1", capacity=200
+    )
+    allocation = ChainFactory(tenant, owner).chain(baglog_count=140)
+    incubation_rack = IncubationRack.objects.create(
+        tenant=tenant, name="Rak Inkubasi Bulat"
+    )
+    lot = IncubationRackLot.objects.create(
+        tenant=tenant,
+        rack=incubation_rack,
+        inoculation_allocation=allocation,
+        quantity=140,
+        incubation_start=date(2026, 1, 1),
+    )
+    KumbungRackLot.objects.create(
+        tenant=tenant,
+        rack=rack,
+        incubation_lot=lot,
+        quantity=140,
+        remaining_count=140,
+    )
+    HarvestRecord.objects.create(
+        tenant=tenant,
+        variety=allocation.variety,
+        kumbung_rack=rack,
+        harvest_date=date(2025, 12, 1),
+        quantity_kg=Decimal("22"),
+    )
+    client.force_login(owner)
+
+    html = client.get(reverse("dashboard")).content.decode()
+
+    assert "0,1571" in html
+    assert "157142857" not in html
+
+
 def test_dashboard_kumbung_panel_empty_state(client, tenant, owner):
     client.force_login(owner)
     response = client.get(reverse("dashboard"))
