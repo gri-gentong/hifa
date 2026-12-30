@@ -157,6 +157,11 @@ def _write_log(instance, action, *, before=None, after=None, identity=None):
     )
 
 
+def record_bulk_update(instance, *, before, after, identity=None):
+    """Tulis audit update eksplisit untuk perubahan yang memakai QuerySet.update()."""
+    _write_log(instance, "update", before=before, after=after, identity=identity)
+
+
 def _remember_before(sender, instance, raw=False, **kwargs):
     if raw or not instance.pk or not _eligible(instance):
         return
