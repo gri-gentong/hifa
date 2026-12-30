@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Borongan · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='SDM · Upah' title='Borongan' description='Catatan kerja borongan pekerja per periode; hanya pekerja tipe borongan.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='hr' %}
+
+<div class="filter-panel__intro mt-6">
+  <h2 class="filter-panel__title">Pilih jadwal dan tanggal</h2>
+  <p class="filter-panel__description">Daftar dibatasi pada rentang periode jadwal yang dipilih.</p>
+</div>
+<section class="filter-panel">
+  <form method="get" class="filter-form">
+    <select name="schedule" class="form-field filter-form__select" aria-label="Pilih jadwal gaji">
+      {% for option in schedules %}
+        <option value="{{ option.pk }}" {% if schedule and schedule.pk == option.pk %}selected{% endif %}>{{ option.name }}</option>
+      {% endfor %}
+    </select>
+    <input type="date" name="date" value="{{ target_date|date:'Y-m-d' }}" class="form-field filter-form__select" aria-label="Tanggal">
+    <button class="btn-secondary" type="submit">Terapkan</button>
+  </form>
+</section>
+
+<div class="page-actions mt-6">
+  <div class="page-actions__group page-actions__group--end">
+    <a href="{% url 'hr-piecework-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah catatan</a>
+  </div>
+</div>
+
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Catatan borongan</h2>
+      <p class="ledger-panel__description">{% if period_range %}Periode {{ period_range }}.{% else %}Pilih jadwal gaji untuk melihat catatan.{% endif %}</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Tanggal</th>
+          <th>Pekerja</th>
+          <th>Deskripsi</th>
+          <th>Kuantitas</th>
+          <th>Satuan</th>
+          <th>Tarif</th>
+          <th>Jumlah</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for record in records %}
+          <tr>
+            <td>{{ record.work_date|date:'d-m-Y' }}</td>
+            <td>{{ record.worker.full_name }}</td>
+            <td>{{ record.description }}</td>
+            <td>{{ record.quantity|angka_ringkas }}</td>
+            <td>{{ record.unit_label }}</td>
+            <td>{{ record.unit_rate|angka_ringkas }}</td>
+            <td>{{ record.amount|angka_ringkas }}</td>
+            <td><a class="font-semibold text-primary hover:underline" href="{% url 'hr-piecework-update' record.pk %}">Ubah</a></td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="8" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada catatan borongan' description='Tambahkan catatan borongan untuk pekerja tipe borongan pada periode ini.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if page_obj %}{% include 'tenancy/partials/pagination.html' with page_obj=page_obj %}{% endif %}
+  </div>
+</section>
+{% endblock %}

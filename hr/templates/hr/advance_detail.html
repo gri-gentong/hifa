@@ -1,0 +1,89 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Detail Kasbon · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='SDM · Kasbon' title='Detail Kasbon' description='Saldo, cicilan, dan riwayat potongan kasbon payroll.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='hr' %}
+
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    {% if advance.status == 'pending' %}
+      <form method="post" action="{% url 'hr-advance-approve' advance.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn-primary">Setujui kasbon</button>
+      </form>
+      <form method="post" action="{% url 'hr-advance-reject' advance.pk %}" class="flex items-center gap-2">
+        {% csrf_token %}
+        <input name="rejection_reason" placeholder="Alasan penolakan" class="form-field" aria-label="Alasan penolakan">
+        <button type="submit" class="btn-secondary">Tolak</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Informasi kasbon</h2>
+      <p class="ledger-panel__description">Pekerja: {{ advance.worker.full_name }}{% if advance.worker.employee_code %} · {{ advance.worker.employee_code }}{% endif %}</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <tbody>
+        <tr><th>Pokok kasbon</th><td>{{ advance.principal_amount|angka_ringkas }}</td></tr>
+        <tr><th>Sisa saldo</th><td>{{ advance.remaining_balance|angka_ringkas }}</td></tr>
+        <tr><th>Cicilan per periode</th><td>{{ advance.installment_amount|angka_ringkas }}</td></tr>
+        <tr><th>Mulai potong</th><td>{{ advance.start_date|date:'d-m-Y' }}</td></tr>
+        <tr><th>Status</th><td>{{ advance.get_status_display }}</td></tr>
+        <tr><th>Alasan</th><td>{{ advance.reason|default:'—' }}</td></tr>
+        {% if advance.rejection_reason %}<tr><th>Alasan penolakan</th><td>{{ advance.rejection_reason }}</td></tr>{% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="ledger-panel mt-7">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Riwayat potongan</h2>
+      <p class="ledger-panel__description">Potongan tercatat sekali saat payroll difinalisasi.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Payroll</th>
+          <th>Periode</th>
+          <th>Nominal potongan</th>
+          <th>Tercatat pada</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for repayment in repayments %}
+          <tr>
+            <td>Payroll #{{ repayment.payroll_run_id }}</td>
+            <td>{{ repayment.payroll_run.period.start_date|date:'d-m-Y' }} – {{ repayment.payroll_run.period.end_date|date:'d-m-Y' }}</td>
+            <td>{{ repayment.amount|angka_ringkas }}</td>
+            <td>{{ repayment.created_at|date:'d-m-Y H:i' }}</td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="4" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada potongan' description='Potongan kasbon muncul setelah payroll yang memuatnya difinalisasi.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="page-actions mt-6">
+  <div class="page-actions__group page-actions__group--end">
+    <a href="{% url 'hr-advance-list' %}" class="btn-secondary">Kembali ke daftar</a>
+  </div>
+</div>
+{% endblock %}

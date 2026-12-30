@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from . import views
+from . import attendance_views, views
 
 urlpatterns = [
     path("", views.hr_dashboard, name="hr-dashboard"),
@@ -59,5 +59,87 @@ urlpatterns = [
         "komponen-gaji/",
         views.hr_component_settings,
         name="hr-component-settings",
+    ),
+    # kehadiran, periode, koreksi
+    path("kehadiran/", attendance_views.hr_attendance, name="hr-attendance"),
+    path(
+        "kehadiran/periode/kunci/",
+        attendance_views.hr_period_lock,
+        name="hr-period-lock",
+    ),
+    path(
+        "kehadiran/periode/buka-kunci/",
+        attendance_views.hr_period_unlock,
+        name="hr-period-unlock",
+    ),
+    path(
+        "koreksi/baru/",
+        attendance_views.hr_correction_create,
+        name="hr-correction-create",
+    ),
+    path(
+        "koreksi/<int:pk>/setujui/",
+        attendance_views.hr_correction_approve,
+        name="hr-correction-approve",
+    ),
+    path(
+        "koreksi/<int:pk>/tolak/",
+        attendance_views.hr_correction_reject,
+        name="hr-correction-reject",
+    ),
+    # borongan
+    path("borongan/", attendance_views.hr_piecework_list, name="hr-piecework-list"),
+    path(
+        "borongan/baru/",
+        attendance_views.hr_piecework_create,
+        name="hr-piecework-create",
+    ),
+    path(
+        "borongan/<int:pk>/ubah/",
+        attendance_views.hr_piecework_update,
+        name="hr-piecework-update",
+    ),
+    # entri komponen gaji
+    path(
+        "payroll/komponen/",
+        attendance_views.hr_component_entry_list,
+        name="hr-component-entry-list",
+    ),
+    path(
+        "payroll/komponen/baru/",
+        attendance_views.hr_component_entry_create,
+        name="hr-component-entry-create",
+    ),
+    path(
+        "payroll/komponen/<int:pk>/ubah/",
+        attendance_views.hr_component_entry_update,
+        name="hr-component-entry-update",
+    ),
+    # kasbon
+    path("kasbon/", attendance_views.hr_advance_list, name="hr-advance-list"),
+    path(
+        "kasbon/baru/",
+        attendance_views.hr_advance_create,
+        name="hr-advance-create",
+    ),
+    path(
+        "kasbon/ajukan/",
+        attendance_views.hr_advance_request,
+        name="hr-advance-request",
+    ),
+    path(
+        "kasbon/<int:pk>/",
+        attendance_views.hr_advance_detail,
+        name="hr-advance-detail",
+    ),
+    path(
+        "kasbon/<int:pk>/setujui/",
+        attendance_views.hr_advance_approve,
+        name="hr-advance-approve",
+    ),
+    path(
+        "kasbon/<int:pk>/tolak/",
+        attendance_views.hr_advance_reject,
+        name="hr-advance-reject",
     ),
 ]

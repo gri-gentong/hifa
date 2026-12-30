@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Entri Komponen Gaji · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='SDM · Payroll' title='Entri Komponen Gaji' description='Entri lembur, bonus, PPh 21, dan BPJS per periode; PPh 21/BPJS berupa nominal manual.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='hr' %}
+
+<div class="filter-panel__intro mt-6">
+  <h2 class="filter-panel__title">Pilih jadwal dan tanggal</h2>
+  <p class="filter-panel__description">Daftar entri dibatasi pada periode jadwal yang memuat tanggal terpilih.</p>
+</div>
+<section class="filter-panel">
+  <form method="get" class="filter-form">
+    <select name="schedule" class="form-field filter-form__select" aria-label="Pilih jadwal gaji">
+      {% for option in schedules %}
+        <option value="{{ option.pk }}" {% if schedule and schedule.pk == option.pk %}selected{% endif %}>{{ option.name }}</option>
+      {% endfor %}
+    </select>
+    <input type="date" name="date" value="{{ target_date|date:'Y-m-d' }}" class="form-field filter-form__select" aria-label="Tanggal">
+    <button class="btn-secondary" type="submit">Terapkan</button>
+  </form>
+</section>
+
+{% if period %}
+<div class="page-actions mt-6">
+  <div class="page-actions__group page-actions__group--end">
+    <a href="{% url 'hr-component-entry-create' %}?schedule={{ schedule.pk }}&date={{ target_date|date:'Y-m-d' }}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah entri</a>
+  </div>
+</div>
+{% endif %}
+
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Entri periode{% if period_range %} {{ period_range }}{% endif %}</h2>
+      <p class="ledger-panel__description">
+        {% if period %}
+          Periode {{ period.status }}. Entri baru ditolak setelah periode dikunci.
+        {% else %}
+          Pilih jadwal dan tanggal; entri dibuat setelah periode tersedia.
+        {% endif %}
+      </p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Pekerja</th>
+          <th>Komponen</th>
+          <th>Tanggal</th>
+          <th>Kuantitas</th>
+          <th>Tarif</th>
+          <th>Nominal</th>
+          <th>Keterangan</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in entries %}
+          <tr>
+            <td>{{ entry.worker.full_name }}</td>
+            <td>{{ entry.get_component_display }}</td>
+            <td>{{ entry.entry_date|date:'d-m-Y'|default:'—' }}</td>
+            <td>{{ entry.quantity|angka_ringkas }}</td>
+            <td>{{ entry.rate|angka_ringkas }}</td>
+            <td>{{ entry.amount|angka_ringkas }}</td>
+            <td>{{ entry.description|default:'—' }}</td>
+            <td><a class="font-semibold text-primary hover:underline" href="{% url 'hr-component-entry-update' entry.pk %}">Ubah</a></td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="8" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada entri komponen' description='Tambahkan entri lembur, bonus, PPh 21, atau BPJS untuk periode ini.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
