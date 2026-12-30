@@ -128,6 +128,7 @@ def get_nav_features(user_id, tenant):
     cache.set(key, nav_features, 300)
     return nav_features
 
+
 def _nav_item(
     label,
     url_name,
