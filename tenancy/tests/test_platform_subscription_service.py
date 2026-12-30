@@ -9,8 +9,8 @@ from django.utils import timezone
 from tenancy.models import (
     Feature,
     Membership,
-    PlanFeature,
     Plan,
+    PlanFeature,
     Subscription,
     Tenant,
     TenantAuditLog,
@@ -241,6 +241,7 @@ def test_expire_due_subscriptions_addon_tidak_diproses(tenant, features):
         Subscription.Status.TRIALING,
         Subscription.Status.PAST_DUE,
     )
+
 
 def test_enabled_feature_codes_mengambil_entitlement_dalam_dua_query(tenant, plan, features):
     extra_features = [
