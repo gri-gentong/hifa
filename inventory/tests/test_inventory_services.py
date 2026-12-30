@@ -1,9 +1,9 @@
 from decimal import Decimal
 
 import pytest
+from django.core.exceptions import ValidationError
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
-from django.core.exceptions import ValidationError
 
 from finance.models import Account, JournalEntry
 from inventory.models import (
@@ -556,6 +556,7 @@ def test_sale_movement_rejects_insufficient_stock(tenant, owner):
     balance = MaterialBalance.objects.get(material=material)
     assert balance.on_hand == Decimal("5.0000")
     assert MaterialMovement.objects.filter(material=material).count() == count_before
+
 
 def test_material_metrics_uses_database_aggregates_and_counts_missing_balances(tenant):
     low = _material(tenant, "Stok Rendah")
