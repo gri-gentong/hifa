@@ -61,6 +61,7 @@ from .services import (
     addon_status,
     change_subscription,
     expire_due_subscriptions,
+    enabled_feature_codes,
     feature_enabled,
     invalidate_tenant_nav_cache,
     models_q_addon_expiry,
@@ -435,7 +436,23 @@ def dashboard(request):
             return redirect("registration-status")
         return render(request, "tenancy/auth/no_tenant.html", status=403)
     tenant = request.tenant
-    if not feature_enabled(tenant, "dashboard"):
+    dashboard_feature_codes = (
+        "dashboard",
+        "stock-material",
+        "production-baglog",
+        "finance",
+        "reporting",
+        "audit-trail",
+        "mixing",
+        "logging",
+        "sterilization",
+        "inoculation",
+    )
+    dashboard_features = Feature.objects.filter(
+        is_active=True, code__in=dashboard_feature_codes
+    )
+    enabled_codes = enabled_feature_codes(tenant, dashboard_features)
+    if "dashboard" not in enabled_codes:
         return HttpResponseForbidden("Fitur Dashboard belum aktif untuk tenant ini.")
     membership = (
         Membership.objects.filter(user=request.user, tenant=tenant, is_active=True)
@@ -444,11 +461,11 @@ def dashboard(request):
     )
     active_members = Membership.objects.filter(tenant=tenant, is_active=True).count()
     audit_total = TenantAuditLog.objects.filter(tenant_key=tenant.pk).count()
-    inventory_available = feature_enabled(tenant, "stock-material")
-    production_available = feature_enabled(tenant, "production-baglog")
-    finance_available = feature_enabled(tenant, "finance")
+    inventory_available = "stock-material" in enabled_codes
+    production_available = "production-baglog" in enabled_codes
+    finance_available = "finance" in enabled_codes
     kumbung_cards_available = bool(
-        production_available and feature_enabled(tenant, "reporting")
+        production_available and "reporting" in enabled_codes
     )
     if kumbung_cards_available:
         from reporting.kumbung import build_kumbung_cards
@@ -457,7 +474,7 @@ def dashboard(request):
     else:
         kumbung_cards = []
     audit_trail_available = bool(
-        feature_enabled(tenant, "audit-trail")
+        "audit-trail" in enabled_codes
         and (
             request.user.is_superuser
             or (
@@ -579,7 +596,7 @@ def dashboard(request):
             .count()
         )
         stage_enabled = {
-            stage: feature_enabled(tenant, stage)
+            stage: stage in enabled_codes
             for stage in ("mixing", "logging", "sterilization", "inoculation")
         }
         if stage_enabled["mixing"]:
