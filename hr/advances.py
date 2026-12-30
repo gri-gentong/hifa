@@ -33,6 +33,10 @@ def submit_advance_request(
     user,
 ) -> EmployeeAdvance:
     """Pengajuan kasbon oleh manager (atau bisa dipakai owner/admin); status pending."""
+    if worker.tenant_id != tenant.pk:
+        raise HRActionError(
+            "Pekerja harus berasal dari tenant yang sama.", status_code=400
+        )
     if principal_amount <= 0:
         raise HRActionError("Pokok kasbon harus > 0.", status_code=400)
     if installment_amount <= 0 or installment_amount > principal_amount:
@@ -69,6 +73,10 @@ def create_advance(
     user,
 ) -> EmployeeAdvance:
     """Owner/admin langsung membuat advance status active."""
+    if worker.tenant_id != tenant.pk:
+        raise HRActionError(
+            "Pekerja harus berasal dari tenant yang sama.", status_code=400
+        )
     if principal_amount <= 0:
         raise HRActionError("Pokok kasbon harus > 0.", status_code=400)
     if installment_amount <= 0 or installment_amount > principal_amount:
@@ -192,48 +200,42 @@ def apply_advance_repayments(
 ) -> list:
     """Dipanggil finalisasi dalam transaksi.
 
-    Buat AdvanceRepayment, kurangi remaining_balance, set status paid bila 0.
+    Buat AdvanceRepayment unik (advance, payroll_run), kurangi
+    remaining_balance tepat sekali, dan set status paid bila saldo 0.
+    Repayment duplikat untuk run yang sama ditolak tanpa mengubah saldo.
     advances_with_alloc: list of (advance, allocated_amount) dari allocate_advance_deductions.
     """
     created = []
     for advance, allocated in advances_with_alloc:
+        if allocated <= 0:
+            continue
         with transaction.atomic():
             # kunci baris advance
             adv = EmployeeAdvance.objects.select_for_update().get(pk=advance.pk)
-            # kurangi saldo
-            adv.remaining_balance = max(
-                Decimal("0"),
-                adv.remaining_balance - allocated,
-            )
-            # buat repayment unik (advance, payroll_run)
-            repayment, created_rep = AdvanceRepayment.objects.get_or_create(
+            # tolak duplikat: repayment unik (advance, payroll_run)
+            if AdvanceRepayment.objects.filter(
+                advance=adv, payroll_run=payroll_run
+            ).exists():
+                raise HRActionError(
+                    "Potongan kasbon untuk payroll ini sudah tercatat.",
+                    status_code=400,
+                )
+            repayment = AdvanceRepayment.objects.create(
                 tenant=adv.tenant,
                 advance=adv,
                 payroll_run=payroll_run,
-                defaults={"amount": allocated},
+                amount=allocated,
             )
-            if not created_rep:
-                # sudah ada repayment; tambahkan allocated ke amount yang ada
-                adv.remaining_balance = max(
-                    Decimal("0"),
-                    adv.remaining_balance - allocated,
-                )
-                repayment.amount = repayment.amount + allocated
-                repayment.save(
-                    update_fields=["amount"]
-                )
-            # kurangi sisa
+            # kurangi saldo tepat sekali
             adv.remaining_balance = max(
                 Decimal("0"),
-                adv.remaining_balance,
+                adv.remaining_balance - allocated,
             )
             # set status paid bila 0
             if adv.remaining_balance == 0:
                 adv.status = EmployeeAdvance.Status.PAID
             adv.save(
-                update_fields=[
-                    "remaining_balance", "status",
-                ]
+                update_fields=["remaining_balance", "status", "updated_at"]
             )
             created.append(repayment)
     return created

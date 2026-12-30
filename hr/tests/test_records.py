@@ -12,6 +12,7 @@ from hr.models import (
     PayrollItem,
     PayrollRun,
     PaySchedule,
+    PieceWorkRecord,
     Worker,
 )
 from hr.records import (
@@ -19,6 +20,8 @@ from hr.records import (
     create_adjustment,
     create_component_entry,
     create_piecework_record,
+    delete_piecework_record,
+    update_piecework_record,
     validate_worker_schedule_change,
 )
 from tenancy.models import Membership, Plan, Subscription, Tenant
@@ -279,6 +282,199 @@ class TestComponentEntry:
                 description="Lembur", user=u,
             )
         assert "harus berada dalam rentang" in str(exc.value).lower()
+
+    def test_create_piecework_older_locked_period_rejected(self, owner, sched):
+        # Regresi fail-open: periode lama locked + periode baru terbuka;
+        # work_date di periode lama harus tetap ditolak.
+        from datetime import date as d
+        u, t = owner
+        piece = Worker.objects.create(
+            tenant=t, full_name="Ceko", employee_code="P-001", phone="08123456789",
+            pay_type="piece_rate", daily_rate=Decimal("0"), pay_schedule=sched,
+            start_date=d(2026, 11, 1),
+        )
+        PayPeriod.objects.create(
+            tenant=t, schedule=sched, start_date=d(2026, 12, 1), end_date=d(2026, 12, 7),
+            status="locked",
+        )
+        PayPeriod.objects.create(
+            tenant=t, schedule=sched, start_date=d(2026, 12, 8), end_date=d(2026, 12, 14),
+        )
+        with pytest.raises(HRActionError) as exc:
+            create_piecework_record(
+                t, worker=piece, work_date=d(2026, 12, 2),
+                description="Backdate", quantity=Decimal("5"), unit_label="kg",
+                unit_rate=Decimal("10000"), user=u,
+            )
+        assert "dikunci" in str(exc.value).lower()
+        assert not PieceWorkRecord.objects.filter(tenant=t).exists()
+
+    def test_update_piecework_move_from_locked_rejected(self, owner, sched):
+        from datetime import date as d
+        u, t = owner
+        piece = Worker.objects.create(
+            tenant=t, full_name="Ceko", employee_code="P-002", phone="08123456789",
+            pay_type="piece_rate", daily_rate=Decimal("0"), pay_schedule=sched,
+            start_date=d(2026, 11, 1),
+        )
+        record = PieceWorkRecord.objects.create(
+            tenant=t, worker=piece, work_date=d(2026, 12, 2),
+            description="Petik", quantity=Decimal("5"), unit_label="kg",
+            unit_rate=Decimal("10000"), amount=Decimal("50000"),
+        )
+        PayPeriod.objects.create(
+            tenant=t, schedule=sched, start_date=d(2026, 12, 1), end_date=d(2026, 12, 7),
+            status="locked",
+        )
+        PayPeriod.objects.create(
+            tenant=t, schedule=sched, start_date=d(2026, 12, 8), end_date=d(2026, 12, 14),
+        )
+        with pytest.raises(HRActionError):
+            update_piecework_record(
+                record, work_date=d(2026, 12, 9), description="Pindah", user=u,
+            )
+        record.refresh_from_db()
+        assert record.work_date == d(2026, 12, 2)
+
+    def test_update_piecework_without_work_date_in_locked_rejected(self, owner, sched):
+        # Regresi crash: periode terkunci adalah periode terbaru; update tanpa
+        # work_date harus ditolak dengan HRActionError (bukan AttributeError).
+        from datetime import date as d
+        u, t = owner
+        piece = Worker.objects.create(
+            tenant=t, full_name="Ceko", employee_code="P-003", phone="08123456789",
+            pay_type="piece_rate", daily_rate=Decimal("0"), pay_schedule=sched,
+            start_date=d(2026, 11, 1),
+        )
+        record = PieceWorkRecord.objects.create(
+            tenant=t, worker=piece, work_date=d(2026, 12, 2),
+            description="Petik", quantity=Decimal("5"), unit_label="kg",
+            unit_rate=Decimal("10000"), amount=Decimal("50000"),
+        )
+        PayPeriod.objects.create(
+            tenant=t, schedule=sched, start_date=d(2026, 12, 1), end_date=d(2026, 12, 7),
+            status="locked",
+        )
+        with pytest.raises(HRActionError):
+            update_piecework_record(record, description="Ubah saja", user=u)
+
+    def test_update_piecework_open_period_allowed(self, owner, sched):
+        from datetime import date as d
+        u, t = owner
+        piece = Worker.objects.create(
+            tenant=t, full_name="Ceko", employee_code="P-004", phone="08123456789",
+            pay_type="piece_rate", daily_rate=Decimal("0"), pay_schedule=sched,
+            start_date=d(2026, 11, 1),
+        )
+        record = PieceWorkRecord.objects.create(
+            tenant=t, worker=piece, work_date=d(2026, 12, 9),
+            description="Petik", quantity=Decimal("5"), unit_label="kg",
+            unit_rate=Decimal("10000"), amount=Decimal("50000"),
+        )
+        PayPeriod.objects.create(
+            tenant=t, schedule=sched, start_date=d(2026, 12, 8), end_date=d(2026, 12, 14),
+        )
+        updated = update_piecework_record(
+            record, quantity=Decimal("10"), user=u,
+        )
+        assert updated.amount == Decimal("100000.00")
+
+    def test_delete_piecework_locked_rejected(self, owner, sched):
+        from datetime import date as d
+        u, t = owner
+        piece = Worker.objects.create(
+            tenant=t, full_name="Ceko", employee_code="P-005", phone="08123456789",
+            pay_type="piece_rate", daily_rate=Decimal("0"), pay_schedule=sched,
+            start_date=d(2026, 11, 1),
+        )
+        record = PieceWorkRecord.objects.create(
+            tenant=t, worker=piece, work_date=d(2026, 12, 2),
+            description="Petik", quantity=Decimal("5"), unit_label="kg",
+            unit_rate=Decimal("10000"), amount=Decimal("50000"),
+        )
+        PayPeriod.objects.create(
+            tenant=t, schedule=sched, start_date=d(2026, 12, 1), end_date=d(2026, 12, 7),
+            status="locked",
+        )
+        with pytest.raises(HRActionError):
+            delete_piecework_record(record, user=u)
+        assert PieceWorkRecord.objects.filter(pk=record.pk).exists()
+
+    def test_create_piecework_cross_tenant_worker_rejected(self, owner, other_tenant, sched):
+        from datetime import date as d
+        other, _user = other_tenant
+        u, t = owner
+        sched_other = PaySchedule.objects.create(
+            tenant=other, name="Mingguan B", frequency="weekly",
+            anchor_date=d(2026, 12, 1),
+        )
+        worker_other = Worker.objects.create(
+            tenant=other, full_name="Asing", employee_code="X-001", phone="08123456789",
+            pay_type="piece_rate", daily_rate=Decimal("0"), pay_schedule=sched_other,
+            start_date=d(2026, 11, 1),
+        )
+        with pytest.raises(HRActionError):
+            create_piecework_record(
+                t, worker=worker_other, work_date=d(2026, 12, 2),
+                description="Lintas", quantity=Decimal("5"), unit_label="kg",
+                unit_rate=Decimal("10000"), user=u,
+            )
+        assert not PieceWorkRecord.objects.filter(tenant=t).exists()
+
+    def test_create_component_entry_cross_tenant_rejected(self, owner, other_tenant):
+        from datetime import date as d
+
+        from hr.records import create_component_entry
+        other, _user = other_tenant
+        u, t = owner
+        HrSetting.objects.get_or_create(tenant=t, defaults={"enable_overtime": True})
+        period_other = PayPeriod.objects.create(
+            tenant=other,
+            schedule=PaySchedule.objects.create(
+                tenant=other, name="Mingguan B", frequency="weekly",
+                anchor_date=d(2026, 12, 1),
+            ),
+            start_date=d(2026, 12, 1), end_date=d(2026, 12, 7),
+        )
+        worker_other = Worker.objects.create(
+            tenant=other, full_name="Asing", employee_code="X-002", phone="08123456789",
+            pay_type="daily", daily_rate=Decimal("50000"),
+            pay_schedule=period_other.schedule, start_date=d(2026, 11, 1),
+        )
+        with pytest.raises(HRActionError):
+            create_component_entry(
+                t, worker=worker_other, period=period_other, component="overtime",
+                entry_date=d(2026, 12, 2), quantity=Decimal("1"),
+                rate=Decimal("10000"), description="Lintas", user=u,
+            )
+
+    def test_create_component_entry_cross_schedule_rejected(self, owner):
+        from datetime import date as d
+
+        from hr.records import create_component_entry
+        u, t = owner
+        sched_a = PaySchedule.objects.create(
+            tenant=t, name="Jadwal A", frequency="weekly", anchor_date=d(2026, 12, 1),
+        )
+        sched_b = PaySchedule.objects.create(
+            tenant=t, name="Jadwal B", frequency="weekly", anchor_date=d(2026, 12, 1),
+        )
+        HrSetting.objects.get_or_create(tenant=t, defaults={"enable_overtime": True})
+        worker = Worker.objects.create(
+            tenant=t, full_name="Budi", employee_code="T-006", phone="08123456789",
+            pay_type="daily", daily_rate=Decimal("50000"), pay_schedule=sched_a,
+            start_date=d(2026, 11, 1),
+        )
+        period_b = PayPeriod.objects.create(
+            tenant=t, schedule=sched_b,
+            start_date=d(2026, 12, 1), end_date=d(2026, 12, 7),
+        )
+        with pytest.raises(HRActionError):
+            create_component_entry(
+                t, worker=worker, period=period_b, component="overtime",
+                entry_date=d(2026, 12, 2), quantity=Decimal("1"),
+                rate=Decimal("10000"), description="Beda jadwal", user=u,
+            )
 
     def test_queryset_period_filter(self, owner):
         from datetime import date as d

@@ -6,7 +6,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
-from hr.models import Worker
+from hr.models import PaySchedule, Worker
 from tenancy.models import Membership, Plan, Subscription, Tenant
 
 User = get_user_model()
@@ -67,6 +67,33 @@ class TestSubmitAdvanceRequest:
         assert advance.requested_by_id == u.pk
         assert advance.requested_at is not None
         assert advance.reason == "Butuh uang tunai"
+
+    def test_submit_cross_tenant_worker_rejected(self, owner, other_tenant):
+        from datetime import date as d
+
+        from hr.advances import submit_advance_request
+        from hr.errors import HRActionError
+
+        other, _user = other_tenant
+        u, t = owner
+        sched = PaySchedule.objects.create(
+            tenant=other, name="Mingguan B", frequency="weekly",
+            anchor_date=d(2026, 12, 1),
+        )
+        worker_other = Worker.objects.create(
+            tenant=other, full_name="Asing", employee_code="X-003",
+            phone="08123456789", pay_type="daily",
+            daily_rate=Decimal("50000"), pay_schedule=sched,
+            start_date=d(2026, 11, 1),
+        )
+        with pytest.raises(HRActionError):
+            submit_advance_request(
+                tenant=t, worker=worker_other,
+                principal_amount=Decimal("100000"),
+                installment_amount=Decimal("25000"),
+                start_date=d(2026, 1, 1),
+                reason="Lintas tenant", user=u,
+            )
 
     def test_submit_zero_principal(self, owner, worker):
         from datetime import date as d
@@ -131,6 +158,33 @@ class TestSubmitAdvanceRequest:
 
 @pytest.mark.django_db
 class TestCreateAdvance:
+    def test_create_cross_tenant_worker_rejected(self, owner, other_tenant):
+        from datetime import date as d
+
+        from hr.advances import create_advance
+        from hr.errors import HRActionError
+
+        other, _user = other_tenant
+        u, t = owner
+        sched = PaySchedule.objects.create(
+            tenant=other, name="Mingguan B", frequency="weekly",
+            anchor_date=d(2026, 12, 1),
+        )
+        worker_other = Worker.objects.create(
+            tenant=other, full_name="Asing", employee_code="X-004",
+            phone="08123456789", pay_type="daily",
+            daily_rate=Decimal("50000"), pay_schedule=sched,
+            start_date=d(2026, 11, 1),
+        )
+        with pytest.raises(HRActionError):
+            create_advance(
+                tenant=t, worker=worker_other,
+                principal_amount=Decimal("100000"),
+                installment_amount=Decimal("25000"),
+                start_date=d(2026, 1, 1),
+                reason="Lintas tenant", user=u,
+            )
+
     def test_create_owner_active(self, owner, worker):
         u, t = owner
         from hr.advances import create_advance
@@ -286,6 +340,42 @@ class TestApplyAdvanceRepayments:
         assert adv.remaining_balance == Decimal("50000")  # 100k - 50k = 50k
         # status should not be paid since remaining > 0
         assert adv.status != "paid"  # still has remaining balance
+
+    def test_apply_repayments_duplicate_fails_without_double_subtract(self, owner, worker):
+        # Plan Task 8: gagal bila unique repayment sudah ada (tidak menggandakan)
+        # dan saldo tidak berubah.
+        from datetime import date as d
+
+        from hr.advances import apply_advance_repayments, create_advance
+        from hr.errors import HRActionError
+        from hr.models import AdvanceRepayment, PayPeriod, PayrollRun
+
+        u, t = owner
+        adv = create_advance(
+            tenant=t, worker=worker,
+            principal_amount=Decimal("100000"),
+            installment_amount=Decimal("50000"),
+            start_date=d(2026, 1, 1),
+            reason="test duplikat", user=u,
+        )
+        period = PayPeriod.objects.get_or_create(
+            tenant=t, schedule=worker.pay_schedule,
+            start_date=d(2026, 1, 1), end_date=d(2026, 1, 31),
+        )[0]
+        run = PayrollRun.objects.get_or_create(
+            tenant=t, period=period, status="draft", created_by=u,
+        )[0]
+
+        apply_advance_repayments([(adv, Decimal("30000"))], run, user=u)
+        adv.refresh_from_db()
+        assert adv.remaining_balance == Decimal("70000")
+
+        with pytest.raises(HRActionError):
+            apply_advance_repayments([(adv, Decimal("30000"))], run, user=u)
+
+        adv.refresh_from_db()
+        assert adv.remaining_balance == Decimal("70000")
+        assert AdvanceRepayment.objects.filter(payroll_run=run).count() == 1
 
     def test_apply_repayments_full(self, owner, worker):
         from datetime import date as d

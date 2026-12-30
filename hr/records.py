@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from tenancy.models import Tenant
 
+from .attendance import LOCKED_PERIOD_MESSAGE, is_date_in_locked_period
 from .errors import HRActionError
 from .models import (
     PayPeriod,
@@ -22,6 +23,10 @@ from .models import (
 from .preferences import get_hr_setting
 
 ZERO = Decimal("0")
+
+WORKER_TENANT_MESSAGE = "Pekerja harus berasal dari tenant yang sama."
+PERIOD_TENANT_MESSAGE = "Periode harus berasal dari tenant yang sama."
+SCHEDULE_MISMATCH_MESSAGE = "Jadwal gaji pekerja harus sama dengan jadwal periode."
 
 
 def _quantize_money(value: Decimal) -> Decimal:
@@ -50,6 +55,8 @@ def create_piecework_record(
     user,
 ) -> PieceWorkRecord:
     """Buat entri borongan; tolak jika worker bukan piece_rate; locked period error."""
+    if worker.tenant_id != tenant.pk:
+        raise HRActionError(WORKER_TENANT_MESSAGE, status_code=400)
     if worker.pay_type != Worker.PayType.PIECE_RATE:
         raise HRActionError(
             "Hanya pekerja tipe borongan yang dapat memiliki catatan borongan.",
@@ -59,18 +66,9 @@ def create_piecework_record(
     if not work_date:
         raise HRActionError("Tanggal kerja wajib diisi.", status_code=400)
 
-    # cek periode terkunci
-    period = PayPeriod.objects.filter(
-        tenant=tenant,
-        schedule=worker.pay_schedule,
-    ).first()
-    if period and period.status == PayPeriod.Status.LOCKED:
-        from .attendance import is_date_in_locked_period
-        if is_date_in_locked_period(tenant, worker, work_date):
-            raise HRActionError(
-                "Periode sudah dikunci. Catat penyesuaian di periode berikutnya.",
-                status_code=400,
-            )
+    # tolak bila tanggal kerja berada pada periode terkunci jadwal pekerja
+    if is_date_in_locked_period(tenant, worker, work_date):
+        raise HRActionError(LOCKED_PERIOD_MESSAGE, status_code=400)
 
     quantity = _quantize_quantity(quantity)
     unit_rate = _quantize_money(unit_rate)
@@ -109,18 +107,14 @@ def update_piecework_record(
     user,
 ) -> PieceWorkRecord:
     """Update borongan; tolak jika tanggal lama ATAU tanggal baru berada di locked."""
-    if work_date is not None:
-        period = PayPeriod.objects.filter(
-            tenant=record.tenant,
-            schedule=record.worker.pay_schedule,
-        ).first()
-        if period and period.status == PayPeriod.Status.LOCKED:
-            from .attendance import is_date_in_locked_period
-            if is_date_in_locked_period(period.tenant_id, record.worker, work_date):
-                raise HRActionError(
-                    "Periode sudah dikunci. Catat penyesuaian di periode berikutnya.",
-                    status_code=400,
-                )
+    record_tenant = record.tenant
+    if is_date_in_locked_period(
+        record_tenant, record.worker, record.work_date
+    ):
+        raise HRActionError(LOCKED_PERIOD_MESSAGE, status_code=400)
+    if work_date is not None and work_date != record.work_date:
+        if is_date_in_locked_period(record_tenant, record.worker, work_date):
+            raise HRActionError(LOCKED_PERIOD_MESSAGE, status_code=400)
         record.work_date = work_date
 
     if description is not None:
@@ -148,17 +142,10 @@ def update_piecework_record(
 
 def delete_piecework_record(record: PieceWorkRecord, *, user) -> None:
     """Hapus borongan; tolak jika tanggalnya di locked."""
-    from .attendance import is_date_in_locked_period
-    period = PayPeriod.objects.filter(
-        tenant=record.tenant,
-        schedule=record.worker.pay_schedule,
-    ).first()
-    if period and period.status == PayPeriod.Status.LOCKED:
-        if is_date_in_locked_period(period.tenant_id, record.worker, record.work_date):
-            raise HRActionError(
-                "Periode sudah dikunci. Catat penyesuaian di periode berikutnya.",
-                status_code=400,
-            )
+    if is_date_in_locked_period(
+        record.tenant, record.worker, record.work_date
+    ):
+        raise HRActionError(LOCKED_PERIOD_MESSAGE, status_code=400)
     record.delete()
 
 
@@ -209,6 +196,14 @@ def create_component_entry(
     Tolak komponen nonaktif, periode terkunci, dan entry_date wajib untuk
     lembur (harus dalam rentang periode).
     """
+    # validasi batas tenant dan jadwal (boundary domain)
+    if worker.tenant_id != tenant.pk:
+        raise HRActionError(WORKER_TENANT_MESSAGE, status_code=400)
+    if period.tenant_id != tenant.pk:
+        raise HRActionError(PERIOD_TENANT_MESSAGE, status_code=400)
+    if worker.pay_schedule_id != period.schedule_id:
+        raise HRActionError(SCHEDULE_MISMATCH_MESSAGE, status_code=400)
+
     # cek flag aktif
     setting = get_hr_setting(tenant)
     enabled = {
