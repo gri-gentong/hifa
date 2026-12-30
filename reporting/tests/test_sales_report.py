@@ -1,13 +1,12 @@
 import re
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-
-from django.db import connection
-from django.test.utils import CaptureQueriesContext
 from io import BytesIO
 from uuid import uuid4
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
@@ -697,6 +696,7 @@ def test_sales_report_pdf_and_excel_exports(client, tenant, owner):
     assert customers["A2"].value == "'=SUM(1,1) Alpha"
     invoices = workbook["Tagihan"]
     assert invoices["C2"].value == "'=SUM(1,1) Alpha"
+
 
 def test_sales_report_metrics_and_receivables_use_database_aggregates(tenant, owner):
     data = _seed_month_data(tenant, owner)
