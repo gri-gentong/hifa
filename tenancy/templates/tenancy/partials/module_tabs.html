@@ -51,6 +51,9 @@
 {% elif module == 'reporting' %}
 <nav class="module-tabs" aria-label="Navigasi pelaporan">
   <a href="{% url 'hpp-report' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'hpp-report' or request.resolver_match.url_name == 'hpp-report-pdf' or request.resolver_match.url_name == 'hpp-report-excel' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'hpp-report' or request.resolver_match.url_name == 'hpp-report-pdf' or request.resolver_match.url_name == 'hpp-report-excel' %} aria-current="page"{% endif %}>Laporan HPP</a>
+  {% if operational_report_available %}
+  <a href="{% url 'operational-report' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'operational-report' or request.resolver_match.url_name == 'operational-report-pdf' or request.resolver_match.url_name == 'operational-report-excel' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'operational-report' or request.resolver_match.url_name == 'operational-report-pdf' or request.resolver_match.url_name == 'operational-report-excel' %} aria-current="page"{% endif %}>Rekap Operasional</a>
+  {% endif %}
   {% if sales_report_available or sales_features.sales %}
   <a href="{% url 'sales-report' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'sales-report' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'sales-report' %} aria-current="page"{% endif %}>Laporan Penjualan</a>
   {% endif %}

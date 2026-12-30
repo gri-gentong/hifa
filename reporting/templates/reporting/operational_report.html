@@ -1,0 +1,234 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Rekap Operasional · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Produksi · Pelaporan' title='Rekap Operasional' description='Rekap aktivitas produksi, stok baglog di rak, dan panen bulanan per varietas.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='reporting' %}
+
+<section class="signal-strip" aria-label="Ringkasan operasional {{ month_label }}">
+  {% include 'tenancy/partials/metric.html' with label='Batch Mixing' value=summary.mixing_batch_count detail=month_label icon='layers' %}
+  {% include 'tenancy/partials/metric.html' with label='Baglog baik Inokulasi' value=summary.inoculation_good_count detail='Dari total baglog yang diinokulasi' icon='boxes' %}
+  {% include 'tenancy/partials/metric.html' with label='Stok baglog aktif' value=summary.total_stock_count detail='Posisi rak saat laporan dibuat' icon='warehouse' %}
+  {% include 'tenancy/partials/metric.html' with label='Panen bulan' value=summary.harvest_kg detail=month_label unit='kg' icon='mushroom' %}
+</section>
+
+<div class="filter-panel__intro mt-6">
+  <h2 class="filter-panel__title">Pilih periode laporan</h2>
+  <p class="filter-panel__description">Aktivitas produksi dan panen mengikuti bulan terpilih; stok rak adalah posisi saat laporan dibuat.</p>
+</div>
+<section class="filter-panel">
+  <div class="flex flex-wrap items-end gap-3">
+    <form method="get" class="filter-form">
+      <input type="month" name="month" value="{{ month_value }}" class="form-field filter-form__search" aria-label="Bulan rekap operasional">
+      <button class="btn-secondary" type="submit">Tampilkan</button>
+      <a href="?month={{ current_month_value }}" class="btn-ghost">Bulan ini</a>
+    </form>
+    <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
+      <button type="button" class="btn-secondary" onclick="window.print()">{% include 'tenancy/partials/icon.html' with name='download' size='h-4 w-4' %} Cetak</button>
+      <a href="{% url 'operational-report-pdf' %}?month={{ month_value }}" class="btn-secondary">PDF</a>
+      <a href="{% url 'operational-report-excel' %}?month={{ month_value }}" class="btn-primary">Excel</a>
+    </div>
+  </div>
+</section>
+
+<section class="mt-7">
+  <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h2 class="text-base font-bold">Rekap operasional {{ month_label }}</h2>
+      <p class="mt-1 text-xs text-fg-muted">Tahap produksi, stok rak saat ini, dan panen bulan terpilih.</p>
+    </div>
+    <div class="no-print flex items-center gap-2 text-xs">
+      <a href="?month={{ previous_month_value }}" class="btn-secondary btn-sm">← Bulan lalu</a>
+      <a href="?month={{ next_month_value }}" class="btn-secondary btn-sm">Bulan depan →</a>
+    </div>
+  </div>
+
+  <section class="space-y-6">
+    <section>
+      <div class="mb-3">
+        <h3 class="text-sm font-bold">Rekap tahap produksi — {{ month_label }}</h3>
+        <p class="mt-1 text-xs text-fg-muted">Jumlah dokumen, baglog masuk, reject, baglog baik, dan biaya per tahap.</p>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Tahap</th>
+              <th>Dokumen</th>
+              <th class="text-right">Qty masuk</th>
+              <th class="text-right">Reject</th>
+              <th class="text-right">Qty baik</th>
+              <th class="text-right">Total biaya</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if stage_rows.0.document_count or stage_rows.1.document_count or stage_rows.2.document_count or stage_rows.3.document_count %}
+              {% for row in stage_rows %}
+                <tr>
+                  <td class="font-medium">{{ row.label }}</td>
+                  <td>
+                    <span class="font-medium">{{ row.document_count|angka_ringkas }}</span>
+                    <span class="text-xs text-fg-subtle">{{ row.document_label }}</span>
+                  </td>
+                  <td class="text-right tabular">{{ row.input_count|angka_ringkas }}</td>
+                  <td class="text-right tabular">{{ row.reject_count|angka_ringkas }}</td>
+                  <td class="text-right tabular">{{ row.good_count|angka_ringkas }}</td>
+                  <td class="text-right tabular">{{ row.total_cost|rupiah }}</td>
+                </tr>
+              {% endfor %}
+            {% else %}
+              <tr>
+                <td colspan="6" class="p-0">
+                  {% include 'tenancy/partials/empty_state.html' with title='Belum ada aktivitas produksi pada bulan ini.' description='Pilih bulan lain atau catat kegiatan Mixing, Logging, Sterilisasi, dan Inokulasi.' %}
+                </td>
+              </tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <div class="mb-3">
+        <h3 class="text-sm font-bold">Stok baglog saat ini</h3>
+        <p class="mt-1 text-xs text-fg-muted">Posisi baglog aktif per rak di Inkubasi dan Kumbung saat laporan dibuat.</p>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Lokasi</th>
+              <th>Rak</th>
+              <th class="text-right">Kapasitas</th>
+              <th class="text-right">Lot aktif</th>
+              <th class="text-right">Stok baglog</th>
+              <th class="text-right">Sisa kapasitas</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in stock_rows %}
+              <tr>
+                <td class="font-medium">{{ row.location }}</td>
+                <td>{{ row.rack_name }}</td>
+                <td class="text-right tabular">{% if row.capacity != None %}{{ row.capacity|angka_ringkas }}{% else %}—{% endif %}</td>
+                <td class="text-right tabular">{{ row.active_lots|angka_ringkas }}</td>
+                <td class="text-right tabular">{{ row.stock_count|angka_ringkas }}</td>
+                <td class="text-right tabular">{% if row.remaining_capacity != None %}{{ row.remaining_capacity|angka_ringkas }}{% else %}—{% endif %}</td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="6" class="p-0">
+                  {% include 'tenancy/partials/empty_state.html' with title='Belum ada stok baglog di rak.' description='Stok aktif akan muncul setelah baglog ditempatkan di rak Inkubasi atau Kumbung.' %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <div class="mb-3">
+        <h3 class="text-sm font-bold">Panen per varietas — {{ month_label }}</h3>
+        <p class="mt-1 text-xs text-fg-muted">Total catatan dan berat panen bulan terpilih per varietas.</p>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Varietas</th>
+              <th class="text-right">Jumlah catatan</th>
+              <th class="text-right">Total panen (kg)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in harvest_by_variety %}
+              <tr>
+                <td class="font-medium">{{ row.variety_name }}</td>
+                <td class="text-right tabular">{{ row.record_count|angka_ringkas }}</td>
+                <td class="text-right tabular">{{ row.quantity_kg|angka_ringkas }}</td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="3" class="p-0">
+                  {% include 'tenancy/partials/empty_state.html' with title='Belum ada catatan panen pada bulan ini.' description='Panen yang dicatat pada bulan terpilih akan dirangkum per varietas.' %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+          {% if harvest_by_variety %}
+            <tfoot>
+              <tr class="font-semibold">
+                <td>Total {{ month_label }}</td>
+                <td class="text-right tabular">{{ summary.harvest_record_count|angka_ringkas }}</td>
+                <td class="text-right tabular">{{ summary.harvest_kg|angka_ringkas }}</td>
+              </tr>
+            </tfoot>
+          {% endif %}
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <div class="mb-3">
+        <h3 class="text-sm font-bold">Rincian panen — {{ month_label }}</h3>
+        <p class="mt-1 text-xs text-fg-muted">Catatan panen individual pada bulan terpilih.</p>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Tanggal</th>
+              <th>Varietas</th>
+              <th>Grade</th>
+              <th>Rak</th>
+              <th class="text-right">Qty (kg)</th>
+              <th>Catatan</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in harvest_details %}
+              <tr>
+                <td class="whitespace-nowrap">{{ row.harvest_date|date:"d M Y" }}</td>
+                <td class="font-medium">{{ row.variety_name }}</td>
+                <td>{{ row.grade }}</td>
+                <td>{{ row.rack_name }}</td>
+                <td class="text-right tabular">{{ row.quantity_kg|angka_ringkas }}</td>
+                <td>{{ row.notes|default:"—" }}</td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="6" class="p-0">
+                  {% include 'tenancy/partials/empty_state.html' with title='Belum ada rincian panen.' description='Rincian panen individual akan muncul di sini.' %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </section>
+</section>
+
+<p class="mt-5 text-xs text-fg-muted">{{ report_note }}</p>
+<p class="mt-1 text-xs text-fg-subtle">Dibuat {{ generated_at|date:"d M Y H:i" }} · {{ tenant.name }}</p>
+
+<footer class="mt-8 flex flex-col justify-between gap-1 border-t border-line pt-4 text-xs text-fg-subtle sm:flex-row">
+  <span>© {% now 'Y' %} Hifa · Manajemen budidaya jamur</span>
+  <span>{{ tenant.name }} · Rekap Operasional {{ month_label }}</span>
+</footer>
+
+<style>
+@media print {
+  .app-sidebar, .app-header, .no-print, #toast-host, .module-tabs, .filter-panel, .filter-panel__intro, .page-header, .signal-strip { display: none !important; }
+  .app-content { margin-left: 0 !important; }
+  main { max-width: none !important; padding: 0 !important; }
+  .table-wrap { overflow: visible !important; border: 0 !important; }
+  .data-table { font-size: 10px !important; }
+  .data-table th, .data-table td { padding: 4px !important; }
+  body { background: transparent !important; }
+}
+@page { size: A4 landscape; margin: 10mm; }
+</style>
+{% endblock %}

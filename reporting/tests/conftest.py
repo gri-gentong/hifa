@@ -33,6 +33,9 @@ def features():
     )
     finance = Feature.objects.create(code="finance", name="Keuangan", sort_order=45)
     sales = Feature.objects.create(code="sales", name="Penjualan", sort_order=40)
+    reporting = Feature.objects.create(
+        code="reporting", name="Laporan & Analitik", sort_order=47
+    )
     result = {
         "dashboard": dashboard,
         "stock": stock,
@@ -41,6 +44,7 @@ def features():
         "settings": settings,
         "finance": finance,
         "sales": sales,
+        "reporting": reporting,
     }
     for order, code, name in (
         (31, "mixing", "Mixing"),

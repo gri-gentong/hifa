@@ -1,0 +1,172 @@
+{% load number_format %}<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <title>Rekap Operasional {{ month_label }} · {{ tenant.name }}</title>
+  <style>
+    @page {
+      size: A4 landscape;
+      margin: 10mm 9mm 12mm;
+      @bottom-right { content: "Halaman " counter(page) " dari " counter(pages); font-size: 7pt; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "DejaVu Sans", Arial, sans-serif; font-size: 8pt; }
+    h1 { margin: 0; font-size: 16pt; letter-spacing: -0.02em; }
+    h2 { margin: 14pt 0 5pt; font-size: 10pt; }
+    p { margin: 2pt 0; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2pt solid; padding-bottom: 6pt; }
+    .brand { font-size: 8pt; font-weight: bold; letter-spacing: .12em; text-transform: uppercase; }
+    .meta { text-align: right; }
+    .summary { display: flex; gap: 5pt; margin: 8pt 0; }
+    .summary div { flex: 1; border: .5pt solid; padding: 5pt 6pt; }
+    .summary span { display: block; font-size: 6.5pt; text-transform: uppercase; letter-spacing: .05em; }
+    .summary strong { display: block; margin-top: 2pt; font-size: 10pt; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th, td { border: .5pt solid; padding: 2.6pt 3pt; vertical-align: top; }
+    th { font-size: 6.4pt; text-align: left; }
+    td { font-size: 6.6pt; }
+    thead { display: table-header-group; }
+    tr { page-break-inside: avoid; }
+    .text-right { text-align: right; }
+    .font-semibold { font-weight: bold; }
+    .note { margin-top: 8pt; padding-top: 5pt; border-top: .5pt solid; font-size: 6.8pt; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="brand">Hifa</div>
+      <h1>Rekap Operasional</h1>
+      <p>{{ tenant.name }} · {{ month_label }}</p>
+    </div>
+    <div class="meta">
+      <p>Dibuat {{ generated_at|date:"d M Y H:i" }}</p>
+      <p>Stok rak adalah posisi saat laporan dibuat</p>
+    </div>
+  </div>
+
+  <div class="summary">
+    <div><span>Batch Mixing</span><strong>{{ summary.mixing_batch_count|angka_ringkas }}</strong></div>
+    <div><span>Baglog baik Inokulasi</span><strong>{{ summary.inoculation_good_count|angka_ringkas }}</strong></div>
+    <div><span>Stok baglog aktif</span><strong>{{ summary.total_stock_count|angka_ringkas }}</strong></div>
+    <div><span>Panen bulan</span><strong>{{ summary.harvest_kg|angka_ringkas }} kg</strong></div>
+  </div>
+
+  <h2>Rekap tahap produksi — {{ month_label }}</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Tahap</th>
+        <th>Dokumen</th>
+        <th class="text-right">Qty masuk</th>
+        <th class="text-right">Reject</th>
+        <th class="text-right">Qty baik</th>
+        <th class="text-right">Total biaya</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in stage_rows %}
+        <tr>
+          <td>{{ row.label }}</td>
+          <td>{{ row.document_count|angka_ringkas }} {{ row.document_label }}</td>
+          <td class="text-right">{{ row.input_count|angka_ringkas }}</td>
+          <td class="text-right">{{ row.reject_count|angka_ringkas }}</td>
+          <td class="text-right">{{ row.good_count|angka_ringkas }}</td>
+          <td class="text-right">{{ row.total_cost|rupiah }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>Stok baglog saat ini</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Lokasi</th>
+        <th>Rak</th>
+        <th class="text-right">Kapasitas</th>
+        <th class="text-right">Lot aktif</th>
+        <th class="text-right">Stok baglog</th>
+        <th class="text-right">Sisa kapasitas</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in stock_rows %}
+        <tr>
+          <td>{{ row.location }}</td>
+          <td>{{ row.rack_name }}</td>
+          <td class="text-right">{% if row.capacity != None %}{{ row.capacity|angka_ringkas }}{% else %}—{% endif %}</td>
+          <td class="text-right">{{ row.active_lots|angka_ringkas }}</td>
+          <td class="text-right">{{ row.stock_count|angka_ringkas }}</td>
+          <td class="text-right">{% if row.remaining_capacity != None %}{{ row.remaining_capacity|angka_ringkas }}{% else %}—{% endif %}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6">Belum ada stok baglog di rak.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>Panen per varietas — {{ month_label }}</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Varietas</th>
+        <th class="text-right">Jumlah catatan</th>
+        <th class="text-right">Total panen (kg)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in harvest_by_variety %}
+        <tr>
+          <td>{{ row.variety_name }}</td>
+          <td class="text-right">{{ row.record_count|angka_ringkas }}</td>
+          <td class="text-right">{{ row.quantity_kg|angka_ringkas }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="3">Belum ada catatan panen pada bulan ini.</td></tr>
+      {% endfor %}
+    </tbody>
+    {% if harvest_by_variety %}
+      <tfoot>
+        <tr class="font-semibold">
+          <td>Total {{ month_label }}</td>
+          <td class="text-right">{{ summary.harvest_record_count|angka_ringkas }}</td>
+          <td class="text-right">{{ summary.harvest_kg|angka_ringkas }}</td>
+        </tr>
+      </tfoot>
+    {% endif %}
+  </table>
+
+  <h2>Rincian panen — {{ month_label }}</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Tanggal</th>
+        <th>Varietas</th>
+        <th>Grade</th>
+        <th>Rak</th>
+        <th class="text-right">Qty (kg)</th>
+        <th>Catatan</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in harvest_details %}
+        <tr>
+          <td>{{ row.harvest_date|date:"d M Y" }}</td>
+          <td>{{ row.variety_name }}</td>
+          <td>{{ row.grade }}</td>
+          <td>{{ row.rack_name }}</td>
+          <td class="text-right">{{ row.quantity_kg|angka_ringkas }}</td>
+          <td>{{ row.notes|default:"—" }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6">Belum ada rincian panen.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="note">
+    <p>{{ report_note }}</p>
+  </div>
+</body>
+</html>

@@ -447,6 +447,15 @@ def dashboard(request):
     inventory_available = feature_enabled(tenant, "stock-material")
     production_available = feature_enabled(tenant, "production-baglog")
     finance_available = feature_enabled(tenant, "finance")
+    kumbung_cards_available = bool(
+        production_available and feature_enabled(tenant, "reporting")
+    )
+    if kumbung_cards_available:
+        from reporting.kumbung import build_kumbung_cards
+
+        kumbung_cards = build_kumbung_cards(tenant)
+    else:
+        kumbung_cards = []
     audit_trail_available = bool(
         feature_enabled(tenant, "audit-trail")
         and (
@@ -929,6 +938,8 @@ def dashboard(request):
             "inventory_available": inventory_available,
             "production_available": production_available,
             "finance_available": finance_available,
+            "kumbung_cards_available": kumbung_cards_available,
+            "kumbung_cards": kumbung_cards,
             "audit_trail_available": audit_trail_available,
             "can_approve": can_approve,
             "signals": signals[:5],

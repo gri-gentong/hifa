@@ -140,6 +140,70 @@
     </article>
     {% endif %}
 
+    {% if kumbung_cards_available %}
+    <article class="ledger-panel workspace-panel" id="hasil-kumbung" data-workspace-panel data-panel-id="kumbung-yield" data-panel-label="Hasil kumbung">
+      <div class="ledger-panel__header">
+        <div>
+          <p class="ledger-panel__eyebrow">Panen kumulatif</p>
+          <h2 class="ledger-panel__title">Hasil kumbung</h2>
+          <p class="ledger-panel__description">Baglog aktif dan total panen s/d kini per varietas di setiap Kumbung aktif.</p>
+        </div>
+        <a href="{% url 'production-kumbung-list' %}" class="ledger-panel__link">Buka kumbung {% include 'tenancy/partials/icon.html' with name='chevron-right' size='h-3.5 w-3.5' %}</a>
+      </div>
+      <div class="ledger-panel__body">
+        {% if kumbung_cards %}
+          <div class="grid gap-3 md:grid-cols-2">
+            {% for card in kumbung_cards %}
+              <div class="rounded-lg border border-line bg-surface-raised p-3">
+                <div class="mb-2 flex items-center justify-between gap-2">
+                  <h3 class="text-sm font-semibold text-fg">{{ card.kumbung_name }}</h3>
+                  <span class="text-xs text-fg-muted">{{ card.active_baglog_count|angka_ringkas }} baglog aktif</span>
+                </div>
+                {% if card.varieties %}
+                  <div class="table-wrap">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>Varietas</th>
+                          <th class="text-right">Baglog aktif</th>
+                          <th class="text-right">Panen s/d kini</th>
+                          <th class="text-right">Rata-rata kg/baglog</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {% for row in card.varieties %}
+                          <tr>
+                            <td class="font-medium">{{ row.variety_name }}</td>
+                            <td class="text-right tabular">{{ row.active_baglog_count|angka_ringkas }}</td>
+                            <td class="text-right tabular">{{ row.harvest_kg|angka_ringkas }} kg</td>
+                            <td class="text-right tabular">{{ row.kg_per_baglog|angka_ringkas }} kg</td>
+                          </tr>
+                        {% endfor %}
+                      </tbody>
+                      <tfoot>
+                        <tr class="font-semibold">
+                          <td>Total</td>
+                          <td class="text-right tabular">{{ card.active_baglog_count|angka_ringkas }}</td>
+                          <td class="text-right tabular">{{ card.harvest_kg|angka_ringkas }} kg</td>
+                          <td class="text-right tabular">{{ card.kg_per_baglog|angka_ringkas }} kg</td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                  <p class="mt-2 text-xs text-fg-subtle">Rata-rata memakai total baglog yang pernah masuk ({{ card.total_baglog_count|angka_ringkas }} baglog).</p>
+                {% else %}
+                  {% include 'tenancy/partials/empty_state.html' with title='Belum ada baglog atau panen.' description='Data varietas akan muncul setelah baglog ditempatkan atau panen dicatat di Kumbung ini.' %}
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          {% include 'tenancy/partials/empty_state.html' with title='Belum ada Kumbung aktif.' description='Aktifkan Kumbung dan tempatkan baglog untuk melihat hasil per varietas.' %}
+        {% endif %}
+      </div>
+    </article>
+    {% endif %}
+
     <article class="ledger-panel workspace-panel" data-home-quick-actions data-workspace-panel data-panel-id="quick-actions" data-panel-label="Aksi cepat">
       <div class="ledger-panel__header">
         <div>

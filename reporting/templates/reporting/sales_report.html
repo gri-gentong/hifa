@@ -28,6 +28,8 @@
     <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
       <a href="{% url 'hpp-report' %}?month={{ month_value }}" class="btn-ghost">Laporan HPP</a>
       <button type="button" class="btn-secondary" onclick="window.print()">{% include 'tenancy/partials/icon.html' with name='download' size='h-4 w-4' %} Cetak</button>
+      <a href="{% url 'sales-report-pdf' %}?month={{ month_value }}" class="btn-secondary">PDF</a>
+      <a href="{% url 'sales-report-excel' %}?month={{ month_value }}" class="btn-primary">Excel</a>
     </div>
   </div>
 </section>
