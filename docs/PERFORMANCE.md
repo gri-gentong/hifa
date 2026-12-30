@@ -22,6 +22,12 @@ Dokumen ini mencatat optimasi yang dilakukan tanpa mengubah aturan bisnis, hasil
 - Jumlah material dan stok kritis dihitung dengan agregasi database.
 - Material tanpa baris saldo tetap dihitung sebagai stok nol, sama seperti perilaku properti `current_stock`.
 
+
+### Pengiriman aset frontend
+- Script shell utama sudah memakai `defer`; controller tema dimuat sebagai ES module.
+- Production static storage sudah memakai WhiteNoise `CompressedManifestStaticFilesStorage`, sehingga aset dikompresi dan diberi nama berbasis manifest.
+- Tidak ditambahkan bundler atau lapisan cache kedua yang berpotensi menggandakan mekanisme yang sudah aktif.
+
 ## Batasan dan konsistensi
 
 - Semua query data tenant tetap dibatasi oleh tenant aktif.
