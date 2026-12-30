@@ -1,22 +1,30 @@
-"""Perangkat absensi, autentikasi token, ingest batch, dan pemetaan pekerja."""
+"""Perangkat absensi, rekap kehadiran, dan koreksi."""
 
 import hashlib
 import hmac
 import secrets
 import string
 from collections.abc import Mapping
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
+from hr.errors import HRActionError
 from hr.models import (
+    AttendanceCorrection,
     AttendanceDevice,
     AttendanceEvent,
     PayPeriod,
+    Worker,
     WorkerDeviceIdentity,
 )
+from hr.periods import local_day_bounds
+from tenancy.access import tenant_role
+from tenancy.models import Membership
 from tenancy.services import feature_enabled
 
 MAX_BATCH_EVENTS = 500
@@ -404,3 +412,375 @@ def toggle_worker_identity(identity, is_active: bool, *, user=None):
     identity.is_active = bool(is_active)
     identity.save(update_fields=["is_active", "updated_at"])
     return identity
+
+
+LOCKED_PERIOD_MESSAGE = (
+    "Periode sudah dikunci. Catat penyesuaian di periode berikutnya."
+)
+PENDING_CORRECTION_MESSAGE = (
+    "Masih ada koreksi menunggu persetujuan untuk pekerja dan tanggal ini."
+)
+WORKER_TENANT_MESSAGE = "Pekerja harus berasal dari tenant yang sama."
+ABSENT_TIME_MESSAGE = (
+    "Jam masuk dan jam keluar harus kosong bila pekerja tidak hadir."
+)
+TIME_ORDER_MESSAGE = "Jam keluar tidak boleh mendahului jam masuk."
+REJECTION_REASON_MESSAGE = "Alasan penolakan wajib diisi."
+CORRECTION_STATUS_MESSAGE = (
+    "Koreksi tidak dalam status menunggu persetujuan."
+)
+
+
+@dataclass(frozen=True)
+class DailyAttendanceRow:
+    """Satu baris rekap kehadiran harian seorang pekerja."""
+
+    worker: Worker
+    date: date
+    is_present: bool
+    check_in: time | None
+    check_out: time | None
+    source: str
+    events_count: int
+
+    @property
+    def worker_id(self):
+        return self.worker.pk
+
+
+def is_date_in_locked_period(tenant, worker, target_date: date) -> bool:
+    """True bila target_date berada pada PayPeriod terkunci jadwal pekerja."""
+    if tenant is None or worker is None:
+        return False
+    if worker.tenant_id != tenant.pk:
+        return False
+    return PayPeriod.objects.filter(
+        tenant=tenant,
+        schedule_id=worker.pay_schedule_id,
+        status=PayPeriod.Status.LOCKED,
+        start_date__lte=target_date,
+        end_date__gte=target_date,
+    ).exists()
+
+
+def _event_day_info(event, days):
+    local_dt = timezone.localtime(event.occurred_at)
+    key = (event.worker_id, local_dt.date())
+    info = days.get(key)
+    if info is None:
+        info = {"count": 0, "in": None, "out": None}
+        days[key] = info
+    info["count"] += 1
+    if event.direction == AttendanceEvent.Direction.IN:
+        if info["in"] is None or local_dt < info["in"]:
+            info["in"] = local_dt
+    elif event.direction == AttendanceEvent.Direction.OUT:
+        if info["out"] is None or local_dt > info["out"]:
+            info["out"] = local_dt
+    return info
+
+
+def _correction_sort_key(correction):
+    approved_at = correction.approved_at or datetime.min.replace(tzinfo=UTC)
+    return (correction.approved_at is not None, approved_at, correction.pk)
+
+
+def daily_recap(tenant, schedule, start_date: date, end_date: date) -> list[DailyAttendanceRow]:
+    """Hitung rekap kehadiran harian pekerja jadwal dalam rentang tanggal."""
+    if start_date > end_date:
+        return []
+
+    workers = list(
+        Worker.objects.filter(
+            tenant=tenant,
+            pay_schedule=schedule,
+            start_date__lte=end_date,
+        )
+        .filter(Q(end_date__isnull=True) | Q(end_date__gte=start_date))
+        .order_by("full_name", "id")
+    )
+
+    start_dt, _ = local_day_bounds(start_date)
+    _, end_dt = local_day_bounds(end_date)
+
+    event_days = {}
+    events = (
+        AttendanceEvent.objects.filter(
+            tenant=tenant,
+            worker__pay_schedule=schedule,
+            worker__isnull=False,
+            is_late=False,
+            occurred_at__gte=start_dt,
+            occurred_at__lt=end_dt,
+        )
+        .select_related("worker")
+        .order_by("occurred_at", "id")
+    )
+    for event in events:
+        _event_day_info(event, event_days)
+
+    latest_corrections = {}
+    corrections = (
+        AttendanceCorrection.objects.filter(
+            tenant=tenant,
+            worker__pay_schedule=schedule,
+            status=AttendanceCorrection.Status.APPROVED,
+            date__gte=start_date,
+            date__lte=end_date,
+        )
+        .select_related("worker")
+        .order_by("approved_at", "id")
+    )
+    for correction in corrections:
+        key = (correction.worker_id, correction.date)
+        current = latest_corrections.get(key)
+        if current is None or _correction_sort_key(correction) > _correction_sort_key(
+            current
+        ):
+            latest_corrections[key] = correction
+
+    rows = []
+    one_day = timedelta(days=1)
+    for worker in workers:
+        first_day = max(start_date, worker.start_date) if worker.start_date else start_date
+        last_day = min(end_date, worker.end_date) if worker.end_date else end_date
+        if first_day > last_day:
+            continue
+        current_day = first_day
+        while current_day <= last_day:
+            key = (worker.pk, current_day)
+            event_info = event_days.get(key)
+            correction = latest_corrections.get(key)
+            events_count = event_info["count"] if event_info else 0
+            if correction is not None:
+                if correction.is_present:
+                    rows.append(
+                        DailyAttendanceRow(
+                            worker=worker,
+                            date=current_day,
+                            is_present=True,
+                            check_in=correction.check_in,
+                            check_out=correction.check_out,
+                            source="correction",
+                            events_count=events_count,
+                        )
+                    )
+                else:
+                    rows.append(
+                        DailyAttendanceRow(
+                            worker=worker,
+                            date=current_day,
+                            is_present=False,
+                            check_in=None,
+                            check_out=None,
+                            source="correction",
+                            events_count=events_count,
+                        )
+                    )
+            elif event_info is not None:
+                check_in = event_info["in"].time() if event_info["in"] else None
+                check_out = event_info["out"].time() if event_info["out"] else None
+                rows.append(
+                    DailyAttendanceRow(
+                        worker=worker,
+                        date=current_day,
+                        is_present=True,
+                        check_in=check_in,
+                        check_out=check_out,
+                        source="event",
+                        events_count=events_count,
+                    )
+                )
+            else:
+                rows.append(
+                    DailyAttendanceRow(
+                        worker=worker,
+                        date=current_day,
+                        is_present=False,
+                        check_in=None,
+                        check_out=None,
+                        source="none",
+                        events_count=0,
+                    )
+                )
+            current_day += one_day
+
+    rows.sort(key=lambda row: (row.date, row.worker.full_name.casefold(), row.worker.id))
+    return rows
+
+
+def unmapped_events_queryset(tenant, schedule=None):
+    """Query event absensi yang belum terpetakan ke pekerja."""
+    queryset = AttendanceEvent.objects.filter(
+        tenant=tenant, worker__isnull=True
+    ).select_related("device")
+    if schedule is not None:
+        queryset = queryset.filter(
+            Exists(
+                WorkerDeviceIdentity.objects.filter(
+                    tenant=tenant,
+                    worker__pay_schedule=schedule,
+                    device_id=OuterRef("device_id"),
+                    device_user_id=OuterRef("device_user_id"),
+                )
+            )
+        )
+    return queryset
+
+
+def unmapped_event_count(tenant, schedule=None) -> int:
+    """Jumlah event absensi belum terpetakan."""
+    return unmapped_events_queryset(tenant, schedule=schedule).count()
+
+
+def _is_auto_approver(user, tenant) -> bool:
+    if user is None or not getattr(user, "is_authenticated", False):
+        return False
+    if getattr(user, "is_superuser", False):
+        return True
+    return tenant_role(user, tenant) in (
+        Membership.Role.OWNER,
+        Membership.Role.ADMIN,
+    )
+
+
+def _user_or_none(user):
+    if user is None or not getattr(user, "is_authenticated", False):
+        return None
+    if getattr(user, "pk", None) is None:
+        return None
+    return user
+
+
+def create_correction(
+    tenant,
+    *,
+    worker,
+    date,
+    is_present,
+    check_in=None,
+    check_out=None,
+    reason,
+    user,
+) -> AttendanceCorrection:
+    """Buat koreksi kehadiran; owner/admin langsung approved, manager pending."""
+    if worker is None or worker.tenant_id != tenant.pk:
+        raise HRActionError(WORKER_TENANT_MESSAGE)
+    if not is_present and (check_in is not None or check_out is not None):
+        raise HRActionError(ABSENT_TIME_MESSAGE)
+    if check_in is not None and check_out is not None and check_out < check_in:
+        raise HRActionError(TIME_ORDER_MESSAGE)
+
+    with transaction.atomic():
+        locked_worker = (
+            Worker.objects.select_for_update()
+            .filter(pk=worker.pk, tenant=tenant)
+            .first()
+        )
+        if locked_worker is None:
+            raise HRActionError(WORKER_TENANT_MESSAGE)
+        if is_date_in_locked_period(tenant, locked_worker, date):
+            raise HRActionError(LOCKED_PERIOD_MESSAGE)
+        if AttendanceCorrection.objects.filter(
+            tenant=tenant,
+            worker=locked_worker,
+            date=date,
+            status=AttendanceCorrection.Status.PENDING,
+        ).exists():
+            raise HRActionError(PENDING_CORRECTION_MESSAGE)
+
+        now = timezone.now()
+        requester = _user_or_none(user)
+        auto_approved = _is_auto_approver(user, tenant)
+        status = (
+            AttendanceCorrection.Status.APPROVED
+            if auto_approved
+            else AttendanceCorrection.Status.PENDING
+        )
+        return AttendanceCorrection.objects.create(
+            tenant=tenant,
+            worker=locked_worker,
+            date=date,
+            is_present=bool(is_present),
+            check_in=check_in,
+            check_out=check_out,
+            reason=(reason or "").strip(),
+            status=status,
+            requested_by=requester,
+            requested_at=now,
+            approved_by=requester if auto_approved else None,
+            approved_at=now if auto_approved else None,
+        )
+
+
+def approve_correction(correction, *, user) -> AttendanceCorrection:
+    """Setujui koreksi pending; tolak bila tanggal kini di periode terkunci."""
+    with transaction.atomic():
+        locked = (
+            AttendanceCorrection.objects.select_for_update()
+            .select_related("tenant", "worker")
+            .get(pk=correction.pk)
+        )
+        if locked.status != AttendanceCorrection.Status.PENDING:
+            raise HRActionError(CORRECTION_STATUS_MESSAGE)
+        if is_date_in_locked_period(locked.tenant, locked.worker, locked.date):
+            raise HRActionError(LOCKED_PERIOD_MESSAGE)
+        locked.status = AttendanceCorrection.Status.APPROVED
+        locked.approved_by = _user_or_none(user)
+        locked.approved_at = timezone.now()
+        locked.save(
+            update_fields=[
+                "status",
+                "approved_by",
+                "approved_at",
+                "updated_at",
+            ]
+        )
+        return locked
+
+
+def reject_correction(
+    correction, *, user, rejection_reason
+) -> AttendanceCorrection:
+    """Tolak koreksi pending dengan alasan penolakan wajib."""
+    if not isinstance(rejection_reason, str) or not rejection_reason.strip():
+        raise HRActionError(REJECTION_REASON_MESSAGE)
+    with transaction.atomic():
+        locked = (
+            AttendanceCorrection.objects.select_for_update()
+            .select_related("tenant", "worker")
+            .get(pk=correction.pk)
+        )
+        if locked.status != AttendanceCorrection.Status.PENDING:
+            raise HRActionError(CORRECTION_STATUS_MESSAGE)
+        locked.status = AttendanceCorrection.Status.REJECTED
+        locked.approved_by = _user_or_none(user)
+        locked.approved_at = timezone.now()
+        locked.rejection_reason = rejection_reason.strip()
+        locked.save(
+            update_fields=[
+                "status",
+                "approved_by",
+                "approved_at",
+                "rejection_reason",
+                "updated_at",
+            ]
+        )
+        return locked
+
+
+def attendance_events_for_period(tenant, schedule, start_date, end_date):
+    """Query event periode termasuk event terlambat untuk tampilan status."""
+    start_dt, _ = local_day_bounds(start_date)
+    _, end_dt = local_day_bounds(end_date)
+    return (
+        AttendanceEvent.objects.filter(
+            tenant=tenant,
+            worker__pay_schedule=schedule,
+            worker__isnull=False,
+            occurred_at__gte=start_dt,
+            occurred_at__lt=end_dt,
+        )
+        .select_related("worker", "device")
+        .order_by("occurred_at", "id")
+    )
