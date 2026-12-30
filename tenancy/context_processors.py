@@ -717,9 +717,16 @@ def shell_context(request):
     )
     tenant = getattr(request, "tenant", None)
     current = next((item for item in memberships if tenant and item.tenant_id == tenant.pk), None)
+    shell_feature_codes = ("audit-trail", "sales", "customer", "reporting")
+    shell_features = (
+        Feature.objects.filter(is_active=True, code__in=shell_feature_codes)
+        if tenant
+        else ()
+    )
+    enabled_shell_codes = enabled_feature_codes(tenant, shell_features)
     can_audit = bool(
         tenant
-        and feature_enabled(tenant, "audit-trail")
+        and "audit-trail" in enabled_shell_codes
         and (
             user.is_superuser
             or current is None
@@ -727,8 +734,8 @@ def shell_context(request):
         )
     )
     sales_features = {
-        "sales": bool(tenant and feature_enabled(tenant, "sales")),
-        "customer": bool(tenant and feature_enabled(tenant, "customer")),
+        "sales": "sales" in enabled_shell_codes,
+        "customer": "customer" in enabled_shell_codes,
     }
     nav_features = get_nav_features(user.pk, tenant)
     nav_groups = build_nav_groups(
@@ -754,9 +761,7 @@ def shell_context(request):
         "audit_trail_available": can_audit,
         "sales_features": sales_features,
         "sales_report_available": sales_features["sales"],
-        "operational_report_available": bool(
-            tenant and feature_enabled(tenant, "reporting")
-        ),
+        "operational_report_available": "reporting" in enabled_shell_codes,
         "active_feature_code": active_feature_code(request),
         "STATIC_VERSION": settings.STATIC_VERSION,
     }
