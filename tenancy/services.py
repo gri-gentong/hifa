@@ -75,24 +75,31 @@ def enabled_feature_codes(tenant, features, now=None):
 
     now = now or timezone.now()
     feature_ids = [feature.pk for feature in billable_features]
-    plan_codes = Subscription.objects.filter(
-        tenant=tenant,
-        status__in=(Subscription.Status.ACTIVE, Subscription.Status.TRIALING),
-        plan__is_active=True,
-        plan__features__in=feature_ids,
-    ).filter(_expiry_query(now, "expires_at")).values_list(
-        "plan__features__code", flat=True
-    ).distinct()
-    addon_codes = TenantFeatureAddon.objects.filter(
-        tenant=tenant,
-        feature_id__in=feature_ids,
-        is_enabled=True,
-        starts_at__lte=now,
-    ).filter(_expiry_query(now, "ends_at")).values_list(
-        "feature__code", flat=True
+    plan_codes = set(
+        Subscription.objects.filter(
+            tenant=tenant,
+            status__in=(Subscription.Status.ACTIVE, Subscription.Status.TRIALING),
+            plan__is_active=True,
+            plan__features__in=feature_ids,
+        ).filter(_expiry_query(now, "expires_at")).values_list(
+            "plan__features__code", flat=True
+        ).distinct()
     )
     enabled.update(plan_codes)
-    enabled.update(addon_codes)
+
+    remaining_feature_ids = [
+        feature.pk for feature in billable_features if feature.code not in plan_codes
+    ]
+    if remaining_feature_ids:
+        addon_codes = TenantFeatureAddon.objects.filter(
+            tenant=tenant,
+            feature_id__in=remaining_feature_ids,
+            is_enabled=True,
+            starts_at__lte=now,
+        ).filter(_expiry_query(now, "ends_at")).values_list(
+            "feature__code", flat=True
+        )
+        enabled.update(addon_codes)
     return enabled
 
 
