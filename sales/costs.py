@@ -172,7 +172,9 @@ def sales_month_metrics(tenant, month_start):
     late_cost = SalesLateCost.objects.filter(
         tenant_id=tenant_id, overhead_period__period=start
     ).aggregate(total=Sum("amount", default=ZERO))["total"]
-    payment_totals = SalesPayment.objects.filter(\n        invoice__tenant_id=tenant_id, payment_date__lte=end\n    ).aggregate(
+    payment_totals = SalesPayment.objects.filter(
+        invoice__tenant_id=tenant_id, payment_date__lte=end
+    ).aggregate(
         payments_total=Sum(
             "amount",
             filter=Q(payment_date__gte=start, payment_date__lt=next_start),
@@ -196,6 +198,7 @@ def sales_month_metrics(tenant, month_start):
         "payments_total": payment_totals["payments_total"],
         "receivable_end": receivable_end,
     }
+
 
 def period_late_costs(tenant, month_start):
     """Queryset late cost yang overhead_period.period-nya jatuh pada bulan M."""
