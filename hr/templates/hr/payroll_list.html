@@ -1,0 +1,143 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Payroll · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='SDM · Payroll' title='Payroll' description='Daftar periode dan payroll per jadwal; draft dihitung dari data periode terkunci, final adalah snapshot.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='hr' %}
+
+<div class="filter-panel__intro mt-6">
+  <h2 class="filter-panel__title">Pilih jadwal dan tanggal</h2>
+  <p class="filter-panel__description">Rentang periode dihitung dari jadwal gaji dan tanggal yang dipilih.</p>
+</div>
+<section class="filter-panel">
+  <form method="get" class="filter-form">
+    <select name="schedule" class="form-field filter-form__select" aria-label="Pilih jadwal gaji">
+      {% for option in schedules %}
+        <option value="{{ option.pk }}" {% if schedule and schedule.pk == option.pk %}selected{% endif %}>{{ option.name }}</option>
+      {% endfor %}
+    </select>
+    <input type="date" name="date" value="{{ target_date|date:'Y-m-d' }}" class="form-field filter-form__select" aria-label="Tanggal">
+    <button class="btn-secondary" type="submit">Terapkan</button>
+  </form>
+</section>
+
+{% if schedule %}
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Periode jadwal {{ schedule.name }}</h2>
+      <p class="ledger-panel__description">Periode memuat tanggal terpilih: {{ period_range }}. Draft hanya dapat dibuat setelah periode dikunci.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Periode</th>
+          <th>Status periode</th>
+          <th>Status payroll</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for period in periods %}
+          <tr>
+            <td>{{ period.start_date|date:'d-m-Y' }} – {{ period.end_date|date:'d-m-Y' }}</td>
+            <td>
+              {% if period.status == 'locked' %}
+                {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Terkunci' %}
+              {% else %}
+                {% include 'tenancy/partials/status_badge.html' with tone='warning' icon='clock' label='Terbuka' %}
+              {% endif %}
+            </td>
+            <td>
+              {% if period.payroll_run %}
+                {% if period.payroll_run.status == 'draft' %}
+                  {% include 'tenancy/partials/status_badge.html' with tone='warning' icon='clock' label='Draf' %}
+                {% else %}
+                  {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Final' %}
+                {% endif %}
+              {% else %}
+                <span class="text-fg-subtle">—</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if period.status == 'locked' %}
+                {% if period.payroll_run %}
+                  <a class="font-semibold text-primary hover:underline" href="{% url 'hr-payroll-detail' period.payroll_run.pk %}">Buka payroll</a>
+                {% else %}
+                  <form method="post" action="{% url 'hr-payroll-create' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="schedule" value="{{ schedule.pk }}">
+                    <input type="hidden" name="date" value="{{ period.start_date|date:'Y-m-d' }}">
+                    <button type="submit" class="btn-ghost">Buat draft</button>
+                  </form>
+                {% endif %}
+              {% else %}
+                <span class="text-fg-subtle">Kunci periode dahulu</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="4" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada periode' description='Kunci periode pada halaman kehadiran untuk memulai payroll.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="ledger-panel mt-7">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Riwayat payroll</h2>
+      <p class="ledger-panel__description">Seluruh payroll pada jadwal ini, terbaru lebih dahulu.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Periode</th>
+          <th>Status</th>
+          <th>Dibuat</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for run in runs %}
+          <tr>
+            <td>{{ run.period.start_date|date:'d-m-Y' }} – {{ run.period.end_date|date:'d-m-Y' }}</td>
+            <td>
+              {% if run.status == 'draft' %}
+                {% include 'tenancy/partials/status_badge.html' with tone='warning' icon='clock' label='Draf' %}
+              {% else %}
+                {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Final' %}
+              {% endif %}
+            </td>
+            <td>{{ run.created_at|date:'d-m-Y H:i' }}</td>
+            <td><a class="font-semibold text-primary hover:underline" href="{% url 'hr-payroll-detail' run.pk %}">Buka</a></td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="4" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada payroll' description='Buat draft payroll dari periode yang terkunci.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% else %}
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__body">
+    {% include 'tenancy/partials/empty_state.html' with title='Belum ada jadwal gaji' description='Buat jadwal gaji terlebih dahulu untuk menjalankan payroll.' %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

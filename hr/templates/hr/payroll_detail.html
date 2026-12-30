@@ -1,0 +1,129 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Payroll {{ period }} · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='SDM · Payroll' title='Payroll' description='Snapshot item payroll per pekerja; finalisasi membuat repayment kasbon dan mengunci snapshot.' status_label=run.get_status_display %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='hr' %}
+
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    {% if run.status == 'draft' %}
+      <form method="post" action="{% url 'hr-payroll-recalculate' run.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn-secondary">Hitung ulang</button>
+      </form>
+      <form method="post" action="{% url 'hr-payroll-finalize' run.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn-primary">Finalisasi</button>
+      </form>
+      <form method="post" action="{% url 'hr-payroll-delete' run.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn-secondary">Hapus draft</button>
+      </form>
+    {% endif %}
+    <a href="{% url 'hr-payroll-excel' run.pk %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='file-spreadsheet' size='h-4 w-4' %} Ekspor Excel</a>
+  </div>
+</div>
+
+<section class="signal-strip" aria-label="Ringkasan payroll">
+  {% include 'tenancy/partials/metric.html' with label='Total upah bruto' value=summary.total_gross is_currency=True icon='coins' %}
+  {% include 'tenancy/partials/metric.html' with label='Total potongan' value=summary.total_deductions is_currency=True icon='receipt' %}
+  {% include 'tenancy/partials/metric.html' with label='Total upah bersih' value=summary.total_net is_currency=True icon='check' %}
+  {% include 'tenancy/partials/metric.html' with label='Potongan kasbon' value=summary.total_advance is_currency=True icon='coins' %}
+</section>
+
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Informasi payroll</h2>
+      <p class="ledger-panel__description">Jadwal {{ schedule.name }} · Periode {{ period.start_date|date:'d-m-Y' }} – {{ period.end_date|date:'d-m-Y' }} · {{ summary.item_count }} pekerja.</p>
+    </div>
+  </div>
+</section>
+
+<section class="ledger-panel mt-7">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Item payroll</h2>
+      <p class="ledger-panel__description">Snapshot komponen per pekerja; PPh 21 dan BPJS berupa nominal manual.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Pekerja</th>
+          <th>Kode</th>
+          <th>Jenis</th>
+          <th>Hari Hadir</th>
+          <th>Upah Dasar</th>
+          <th>Lembur</th>
+          <th>Bonus</th>
+          <th>Uang Makan</th>
+          <th>Tunjangan Jabatan</th>
+          <th>Tunjangan Hadir</th>
+          <th>Penyesuaian Lain</th>
+          <th>Upah Bruto</th>
+          <th>PPh 21</th>
+          <th>BPJS</th>
+          <th>Kasbon</th>
+          <th>Total Potongan</th>
+          <th>Upah Bersih</th>
+          <th>Slip</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+          <tr>
+            <td>{{ item.worker_name }}</td>
+            <td class="font-mono">{{ item.employee_code|default:'—' }}</td>
+            <td>{{ item.get_pay_type_display }}</td>
+            <td>{{ item.days_present }}</td>
+            <td>{{ item.base_wage|angka_ringkas }}</td>
+            <td>{{ item.overtime_amount|angka_ringkas }}</td>
+            <td>{{ item.bonus_amount|angka_ringkas }}</td>
+            <td>{{ item.meal_allowance_amount|angka_ringkas }}</td>
+            <td>{{ item.position_allowance_amount|angka_ringkas }}</td>
+            <td>{{ item.attendance_allowance_amount|angka_ringkas }}</td>
+            <td>{{ item.adjustment_amount|angka_ringkas }}</td>
+            <td>{{ item.gross_wage|angka_ringkas }}</td>
+            <td>{{ item.pph21_deduction|angka_ringkas }}</td>
+            <td>{{ item.bpjs_deduction|angka_ringkas }}</td>
+            <td>{{ item.advance_deduction|angka_ringkas }}</td>
+            <td>{{ item.total_deductions|angka_ringkas }}</td>
+            <td>{{ item.net_wage|angka_ringkas }}</td>
+            <td><a class="font-semibold text-primary hover:underline" href="{% url 'hr-payroll-slip-pdf' run.pk item.pk %}">PDF</a></td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="18" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada item' description='Hitung ulang payroll untuk mengisi item dari data periode terkunci.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if run.status == 'draft' %}
+<section class="ledger-panel mt-7">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Penyesuaian payroll</h2>
+      <p class="ledger-panel__description">Penyesuaian baru dimuat setelah draf dihitung ulang. Setelah final, buat penyesuaian di periode berikutnya.</p>
+    </div>
+  </div>
+  <div class="ledger-panel__body">
+    <a href="{% url 'hr-payroll-adjustment-create' run.pk %}" class="btn-secondary">Tambah penyesuaian</a>
+  </div>
+</section>
+{% endif %}
+
+<div class="page-actions mt-6">
+  <div class="page-actions__group page-actions__group--end">
+    <a href="{% url 'hr-payroll-list' %}?schedule={{ schedule.pk }}" class="btn-secondary">Kembali ke daftar</a>
+  </div>
+</div>
+{% endblock %}

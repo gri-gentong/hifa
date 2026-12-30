@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from . import attendance_views, views
+from . import attendance_views, payroll_views, views
 
 urlpatterns = [
     path("", views.hr_dashboard, name="hr-dashboard"),
@@ -141,5 +141,47 @@ urlpatterns = [
         "kasbon/<int:pk>/tolak/",
         attendance_views.hr_advance_reject,
         name="hr-advance-reject",
+    ),
+    # payroll
+    path("payroll/", payroll_views.hr_payroll_list, name="hr-payroll-list"),
+    path(
+        "payroll/baru/",
+        payroll_views.hr_payroll_create,
+        name="hr-payroll-create",
+    ),
+    path(
+        "payroll/<int:pk>/",
+        payroll_views.hr_payroll_detail,
+        name="hr-payroll-detail",
+    ),
+    path(
+        "payroll/<int:pk>/hitung-ulang/",
+        payroll_views.hr_payroll_recalculate,
+        name="hr-payroll-recalculate",
+    ),
+    path(
+        "payroll/<int:pk>/hapus/",
+        payroll_views.hr_payroll_delete,
+        name="hr-payroll-delete",
+    ),
+    path(
+        "payroll/<int:pk>/finalisasi/",
+        payroll_views.hr_payroll_finalize,
+        name="hr-payroll-finalize",
+    ),
+    path(
+        "payroll/<int:pk>/penyesuaian/baru/",
+        payroll_views.hr_payroll_adjustment_create,
+        name="hr-payroll-adjustment-create",
+    ),
+    path(
+        "payroll/<int:run_pk>/slip/<int:item_pk>/pdf/",
+        payroll_views.hr_payroll_slip_pdf,
+        name="hr-payroll-slip-pdf",
+    ),
+    path(
+        "payroll/<int:pk>/excel/",
+        payroll_views.hr_payroll_excel,
+        name="hr-payroll-excel",
     ),
 ]
