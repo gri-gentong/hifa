@@ -2,29 +2,24 @@
 
 from __future__ import annotations
 
-from decimal import Decimal, ROUND_HALF_UP
-from datetime import date, datetime, timedelta
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
-from django.db.models import Q, Sum, Count, Exists, OuterRef
 from django.utils import timezone
 
 from tenancy.models import Tenant
-from .models import (
-    HrSetting,
-    PayPeriod,
-    PieceWorkRecord,
-    PayrollComponentEntry,
-    PayrollAdjustment,
-    PayrollRun,
-    Worker,
-    AttendanceEvent,
-    AttendanceCorrection,
-)
-from .errors import HRActionError
-from .periods import local_day_bounds
-from .preferences import get_hr_setting
 
+from .errors import HRActionError
+from .models import (
+    PayPeriod,
+    PayrollAdjustment,
+    PayrollComponentEntry,
+    PayrollRun,
+    PieceWorkRecord,
+    Worker,
+)
+from .preferences import get_hr_setting
 
 ZERO = Decimal("0")
 
@@ -56,7 +51,10 @@ def create_piecework_record(
 ) -> PieceWorkRecord:
     """Buat entri borongan; tolak jika worker bukan piece_rate; locked period error."""
     if worker.pay_type != Worker.PayType.PIECE_RATE:
-        raise HRActionError("Hanya pekerja tipe borongan yang dapat memiliki catatan borongan.", status_code=400)
+        raise HRActionError(
+            "Hanya pekerja tipe borongan yang dapat memiliki catatan borongan.",
+            status_code=400,
+        )
 
     if not work_date:
         raise HRActionError("Tanggal kerja wajib diisi.", status_code=400)
@@ -206,7 +204,11 @@ def create_component_entry(
     description: str,
     user,
 ) -> PayrollComponentEntry:
-    """Buat entri komponen gaji; tolak komponen nonaktif, locked period, entry_date mandatory untuk overtime & rentang."""
+    """Buat entri komponen gaji.
+
+    Tolak komponen nonaktif, periode terkunci, dan entry_date wajib untuk
+    lembur (harus dalam rentang periode).
+    """
     # cek flag aktif
     setting = get_hr_setting(tenant)
     enabled = {
