@@ -290,7 +290,7 @@ def _write_kehadiran_sheet(sheet, data):
                 "Ya" if row.is_present else "Tidak",
                 row.check_in,
                 row.check_out,
-                row.source,
+                row.source_label,
             ]
         )
         row_number = sheet.max_row

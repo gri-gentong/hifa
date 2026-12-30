@@ -431,6 +431,13 @@ CORRECTION_STATUS_MESSAGE = (
 )
 
 
+SOURCE_LABELS = {
+    "event": "Event",
+    "correction": "Koreksi",
+    "none": "Tidak ada",
+}
+
+
 @dataclass(frozen=True)
 class DailyAttendanceRow:
     """Satu baris rekap kehadiran harian seorang pekerja."""
@@ -446,6 +453,11 @@ class DailyAttendanceRow:
     @property
     def worker_id(self):
         return self.worker.pk
+
+    @property
+    def source_label(self):
+        """Label Indonesia sumber rekap untuk tampilan dan ekspor."""
+        return SOURCE_LABELS.get(self.source, self.source)
 
 
 def is_date_in_locked_period(tenant, worker, target_date: date) -> bool:

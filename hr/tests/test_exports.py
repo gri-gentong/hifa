@@ -353,7 +353,7 @@ class TestPayrollExcel:
         assert date_cell.value == datetime(2026, 12, 1)
         assert date_cell.number_format == "DD-MM-YYYY"
         assert ws.cell(2, 4).value == "Tidak"
-        assert ws.cell(2, 7).value == "none"
+        assert ws.cell(2, 7).value == "Tidak ada"
 
         # baris 5: 02 Des, Worker Harian, hadir via koreksi
         assert ws.cell(5, 1).value == "Worker Harian"
@@ -362,7 +362,7 @@ class TestPayrollExcel:
         assert ws.cell(5, 5).value == time(8, 0)
         assert ws.cell(5, 5).number_format == "HH:MM"
         assert ws.cell(5, 6).value == time(17, 0)
-        assert ws.cell(5, 7).value == "correction"
+        assert ws.cell(5, 7).value == "Koreksi"
 
         assert ws.freeze_panes == "A2"
         assert ws.sheet_view.showGridLines is False

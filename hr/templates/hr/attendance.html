@@ -79,7 +79,7 @@
             <td>{% if row.is_present %}Ya{% else %}Tidak{% endif %}</td>
             <td>{{ row.check_in|time:'H:i'|default:'—' }}</td>
             <td>{{ row.check_out|time:'H:i'|default:'—' }}</td>
-            <td>{{ row.source }}</td>
+            <td>{{ row.source_label }}</td>
           </tr>
         {% empty %}
           <tr>
