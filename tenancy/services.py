@@ -6,7 +6,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .audit_trail import record_bulk_update
-from .models import Feature, Membership, Subscription, Tenant, TenantFeatureAddon
+from .models import Feature, Membership, Subscription, TenantFeatureAddon
 
 OPEN_SUBSCRIPTION_STATUSES = (
     Subscription.Status.ACTIVE,
@@ -166,7 +166,7 @@ def expire_due_subscriptions(now=None, *, tenant=None):
     # seperti jalur save() biasa.
     with transaction.atomic():
         due_subscriptions = list(
-            queryset.select_for_update().select_related("tenant", "plan")
+            queryset.select_for_update(of=("self",)).select_related("tenant", "plan")
         )
         if not due_subscriptions:
             return 0
