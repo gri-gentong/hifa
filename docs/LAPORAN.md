@@ -52,14 +52,41 @@ menangani laporan operasional lintas modul dan ekspornya.
   tetap `provisional` dan belum ada late cost.
 - Sumber angka: snapshot baris tagihan (`SalesInvoiceLine`), dokumen
   `SalesLateCost`, pembayaran tagihan, dan saldo tagihan; query tenant-scoped
-  eksplisit. Belum ada ekspor PDF/Excel khusus laporan penjualan pada tahap ini.
+  eksplisit.
+- Ekspor: halaman cetak, PDF server-side `GET /laporan/penjualan/pdf/`
+  (A4 landscape, WeasyPrint), dan Excel `GET /laporan/penjualan/excel/`
+  (openpyxl) dengan lembar `Ringkasan`, `Per Jenis Produk`, `Per Produk`,
+  `Per Pelanggan`, `Tagihan`, `Late Cost`, `Pembayaran`, dan `Piutang`. Semua
+  ekspor mengikuti gating fitur `sales` dan peran owner/admin/manager; teks
+  pengguna di Excel dinetralkan lewat `sanitize_excel_text`.
 
 ### 2.3 Rekap operasional
 
-- Rekap bulanan Jamur Segar: kg panen, tarif fruiting, HPP/kg rata-rata,
-  kg terjual, pendapatan, HPP penjualan, margin, write-off.
-- Ringkasan produksi bulanan per tahap (mixing, logging, sterilisasi,
-  inokulasi) dan stok baglog/rak.
+- Halaman `/laporan/operasional/` (fitur `reporting`, peran
+  owner/admin/manager) dengan filter bulan (GET), navigasi bulan lalu/berikutnya,
+  dan mode cetak.
+- Ringkasan tahap produksi bulanan (mixing, logging, sterilisasi, inokulasi):
+  jumlah dokumen, qty masuk, reject, qty baik, dan total biaya.
+- Stok baglog saat ini per rak Inkubasi dan Kumbung: lokasi, rak, kapasitas, lot
+  aktif, stok baglog, dan sisa kapasitas. Stok adalah snapshot posisi saat
+  laporan dibuat dan tidak difilter bulan; rak tanpa kapasitas menampilkan `—`.
+- Panen bulan terpilih per varietas (jumlah catatan dan total kg) serta rincian
+  panen individual (tanggal, varietas, grade, rak, qty, catatan). Bulan tanpa
+  aktivitas tetap menampilkan laporan dengan angka nol dan empty state.
+- Ekspor: PDF `GET /laporan/operasional/pdf/` dan Excel
+  `GET /laporan/operasional/excel/` dengan lembar `Rekap Produksi`, `Stok Rak`,
+  `Panen per Varietas`, dan `Rincian Panen`; seluruh teks pengguna di Excel
+  dinetralkan lewat `sanitize_excel_text`.
+- Panel dashboard "Hasil kumbung": satu kartu per Kumbung aktif berisi tabel
+  per varietas (baglog aktif, total panen s/d kini, rata-rata kg/baglog), baris
+  Total, dan tautan ke daftar Kumbung. Rata-rata memakai pembagi total baglog
+  yang pernah masuk ke Kumbung untuk varietas tersebut (bukan hanya baglog
+  aktif); varietas tetap tampil walau baglog aktif 0, dan varietas tanpa data
+  baglog memakai rata-rata 0. Panel hanya tampil bila fitur `production-baglog`
+  dan `reporting` aktif.
+- Rekap bulanan Jamur Segar (kg panen, tarif fruiting, HPP/kg rata-rata, kg
+  terjual, pendapatan, HPP penjualan, margin, write-off) masih menunggu desain
+  stok/HPP panen.
 - Ringkasan penjualan baglog: pesanan, tagihan, pembayaran, piutang, late cost
   (laporan bulanan tersedia di §2.2).
 - Ringkasan dashboard: kartu metrik utama sesuai fitur tenant yang aktif.
@@ -72,11 +99,15 @@ menangani laporan operasional lintas modul dan ekspornya.
 
 ## 3. Fitur dan hak akses
 
-- Kode fitur katalog: `hpp-report` untuk Laporan HPP dan `sales` untuk Laporan
-  Penjualan Bulanan (laporan keuangan mengikuti fitur `finance`; kode laporan
-  lain ditambahkan bila tersedia).
-- Hanya peran owner/admin/manager tenant yang boleh melihat laporan; gating
-  fitur diperiksa di setiap view dan endpoint API.
+- Kode fitur katalog: `hpp-report` untuk Laporan HPP, `reporting` untuk Rekap
+  Operasional (termasuk kartu "Hasil kumbung" di dashboard yang juga memerlukan
+  `production-baglog`), dan `sales` untuk Laporan Penjualan Bulanan beserta
+  ekspor PDF/Excel-nya (laporan keuangan mengikuti fitur `finance`; kode
+  laporan lain ditambahkan bila tersedia).
+- Hanya peran owner/admin/manager tenant yang boleh melihat laporan dan
+  ekspornya; gating fitur diperiksa di setiap view HTML, PDF, dan Excel serta
+  endpoint API. Penolakan fitur Rekap Operasional memakai pesan "Fitur Rekap
+  Operasional belum aktif untuk tenant ini.".
 - Ekspor dan unduhan besar dapat dijalankan lewat Celery bila volumenya besar.
 
 ## 4. Rencana implementasi

@@ -559,6 +559,38 @@ Implementasi **Penjualan Bibit dan Bahan Baku (tahap 2)** selesai (lihat
   (jurnal penjualan tunggal, mutasi `sale`, rollback stok kurang, riwayat saat
   fitur/nonaktif), dan laporan penjualan multi-jenis.
 
+Implementasi **Modul `reporting` (rekap operasional, ekspor laporan, kartu
+Hasil kumbung)** selesai (lihat
+`docs/superpowers/specs/2026-12-29-modul-reporting-operasional-design.md`):
+
+- Domain `reporting/operational.py` (`build_operational_report`) menghitung
+  ringkasan tahap produksi bulanan (mixing, logging, sterilisasi, inokulasi),
+  snapshot stok baglog per rak Inkubasi/Kumbung, panen bulanan per varietas, dan
+  rincian panen dengan query eksplisit `tenant=tenant` serta total `Decimal`.
+- Halaman `/laporan/operasional/` (fitur `reporting`, peran
+  owner/admin/manager) dengan filter bulan, navigasi bulan lalu/berikutnya,
+  signal strip, tabel tahap, stok rak, panen per varietas, rincian panen,
+  empty state, dan mode cetak. Navigasi sidebar dan tab modul pelaporan memuat
+  "Rekap Operasional".
+- Ekspor PDF `/laporan/operasional/pdf/` dan Excel
+  `/laporan/operasional/excel/` (lembar `Rekap Produksi`, `Stok Rak`,
+  `Panen per Varietas`, `Rincian Panen`; sanitasi formula Excel). Ekspor
+  Laporan Penjualan `/laporan/penjualan/pdf/` dan
+  `/laporan/penjualan/excel/` (8 lembar: `Ringkasan`, `Per Jenis Produk`,
+  `Per Produk`, `Per Pelanggan`, `Tagihan`, `Late Cost`, `Pembayaran`,
+  `Piutang`) memakai `build_sales_report()` yang sama dengan halaman HTML dan
+  gating fitur `sales`; tautan PDF/Excel ditambahkan di halaman penjualan.
+- Kartu dashboard "Hasil kumbung" (`reporting/kumbung.py`) menampilkan satu
+  kartu per Kumbung aktif berisi baglog aktif per varietas, total panen
+  kumulatif, rata-rata kg/baglog dengan pembagi total baglog yang pernah masuk,
+  baris Total, dan tautan `Buka kumbung`. Panel hanya tampil bila fitur
+  `production-baglog` dan `reporting` aktif; isolasi tenant dan empty state
+  (Kumbung kosong/tanpa Kumbung aktif) ikut diuji.
+- Tes domain/view untuk agregasi, isolasi tenant dan bulan, peran/gating
+  (HTML, PDF, Excel), bulan kosong, sanitasi formula Excel, kartu Kumbung, dan
+  gating panel dashboard. Tidak ada migrasi, kelas CSS baru, warna hardcoded,
+  atau kenaikan `STATIC_VERSION`.
+
 ## Tahap berikutnya
 
 Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
@@ -568,7 +600,7 @@ Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
 3. ~~Modul inventori & keuangan inti~~ (selesai).
 4. ~~UI Produksi Baglog (Mixing, Logging, Sterilisasi, Inokulasi)~~ (selesai).
 5. ~~Overhead Produksi dan Laporan HPP~~ (selesai); ~~Penjualan Order-to-Cash tahap baglog~~ (selesai); ~~Penjualan bibit dan bahan baku tahap 2~~ (selesai); ~~Portal Mitra dan Catatan Panen~~ (selesai); ~~Platform admin lanjutan (siklus langganan, add-on bertanggal/harga, detail tenant)~~ (selesai); jamur segar menunggu desain stok/HPP panen; lanjut ke Modul `reporting` (tahap 6).
-6. Modul `reporting`: rekap produksi/panen/penjualan dan laporan lanjutan, ekspor PDF/Excel.
+6. Modul `reporting`: ~~rekap operasional produksi/stok/panen + ekspor PDF/Excel, ekspor Laporan Penjualan PDF/Excel, kartu Hasil kumbung di dashboard~~ (selesai); sisa: ekspor PDF/Excel laporan keuangan dan rekap Jamur Segar setelah desain stok/HPP panen.
 7. Modul `hr`: pekerja, absensi BYOD, koreksi, kasbon, payroll (PPh 21/BPJS opsional).
 8. Modul `iot`: perangkat kumbung, ingest sensor, alert, jadwal penyiraman + override.
 9. Backend/API per modul di `/api/v1/`.
