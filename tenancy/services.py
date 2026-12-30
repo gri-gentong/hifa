@@ -5,7 +5,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from .models import Feature, Membership, Subscription, TenantFeatureAddon
+from .models import Feature, Membership, Subscription, Tenant, TenantFeatureAddon
 
 OPEN_SUBSCRIPTION_STATUSES = (
     Subscription.Status.ACTIVE,
