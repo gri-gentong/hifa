@@ -159,7 +159,7 @@ def sales_month_metrics(tenant, month_start):
     from .models import SalesInvoice, SalesInvoiceLine, SalesLateCost, SalesPayment
 
     month_filter = Q(invoice_date__gte=start, invoice_date__lt=next_start)
-    invoice_totals = SalesInvoice.objects.filter(tenant_id=tenant_id).aggregate(
+    invoice_totals = SalesInvoice.objects.filter(tenant_id=tenant_id, invoice_date__lte=end).aggregate(
         revenue=Sum("total", filter=month_filter, default=ZERO),
         invoice_count=Count("pk", filter=month_filter),
         invoiced_to_date=Sum("total", filter=Q(invoice_date__lte=end), default=ZERO),
@@ -172,7 +172,7 @@ def sales_month_metrics(tenant, month_start):
     late_cost = SalesLateCost.objects.filter(
         tenant_id=tenant_id, overhead_period__period=start
     ).aggregate(total=Sum("amount", default=ZERO))["total"]
-    payment_totals = SalesPayment.objects.filter(invoice__tenant_id=tenant_id).aggregate(
+    payment_totals = SalesPayment.objects.filter(\n        invoice__tenant_id=tenant_id, payment_date__lte=end\n    ).aggregate(
         payments_total=Sum(
             "amount",
             filter=Q(payment_date__gte=start, payment_date__lt=next_start),
