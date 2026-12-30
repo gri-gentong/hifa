@@ -579,4 +579,3 @@ def test_material_metrics_uses_database_aggregates_and_counts_missing_balances(t
     assert len(queries) == 2
     assert metrics["material_count"] == 3
     assert metrics["low_stock"] == 2
-\n
