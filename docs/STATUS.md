@@ -1,6 +1,6 @@
 # Status Proyek — Hifa
 
-Diperbarui: 2026-12-28.
+Diperbarui: 2026-12-30.
 
 ## Tahap saat ini
 
@@ -14,6 +14,7 @@ Diperbarui: 2026-12-28.
 **Tambahan — Penjualan Order-to-Cash Tahap 1: Baglog (selesai).**
 **Tambahan — Portal Mitra dan Catatan Panen (selesai).**
 **Tambahan — Penjualan Bibit dan Bahan Baku tahap 2 (selesai).**
+**Tambahan — Modul HR Inti: pekerja, absensi BYOD, payroll (selesai).**
 
 Fondasi Tahap 0 tetap tersedia:
 
@@ -559,6 +560,45 @@ Implementasi **Penjualan Bibit dan Bahan Baku (tahap 2)** selesai (lihat
   (jurnal penjualan tunggal, mutasi `sale`, rollback stok kurang, riwayat saat
   fitur/nonaktif), dan laporan penjualan multi-jenis.
 
+Yang ditambahkan pada Modul HR Inti (lihat
+`docs/superpowers/specs/2026-12-30-modul-hr-inti-design.md`):
+
+- Model HR lengkap (`hr`): `HrSetting` (flag komponen opsional), `PaySchedule`
+  (mingguan/dua mingguan/bulanan + tanggal acuan), `PayPeriod` (terkunci/terbuka
+  per jadwal), `Worker` (harian/borongan), `AttendanceDevice` + token ter-hash,
+  `WorkerDeviceIdentity`, `AttendanceEvent`, `AttendanceCorrection`,
+  `PieceWorkRecord`, `PayrollComponentEntry`, `PayrollAdjustment`,
+  `EmployeeAdvance`, `AdvanceRepayment`, `PayrollRun`, `PayrollItem` (snapshot).
+- Absensi BYOD: registry perangkat dengan token SHA-256 (mentah sekali tampil),
+  endpoint ingest `/api/v1/hr/attendance-events/` idempoten (duplikat dihitung,
+  batch ≤500, datetime wajib aware), pemetaan identitas perangkat ke pekerja
+  dengan backfill event lama (event periode terkunci ditandai terlambat),
+  rekap harian dari event `is_late=False` yang ditimpa koreksi `approved`
+  terbaru, dan koreksi kehadiran (owner/admin langsung disetujui, manager
+  pending; tanggal periode terkunci ditolak).
+- Master data & operasional via UI `/hr/`: dashboard (metrik upah khusus
+  owner/admin), jadwal gaji, pekerja (field komponen mengikuti flag tenant),
+  perangkat (rotasi token, toggle, pemetaan identitas), pengaturan komponen
+  gaji, kehadiran + kunci/buka periode, borongan, entri komponen, dan kasbon
+  (pengajuan manager pending; persetujuan owner/admin).
+- Payroll: kunci periode per jadwal (tolak koreksi pending), draft/final per
+  periode, perhitungan snapshot `PayrollItem` (upah dasar hari hadir × tarif
+  atau jumlah borongan, lembur/bonus dari entri, uang makan & tunjangan hadir
+  per-hari-hadir/per-periode, tunjangan jabatan, penyesuaian, PPh 21/BPJS
+  manual), potongan kasbon berurutan dibatasi `net_wage >= 0`, finalisasi
+  berurutan per jadwal dengan repayment atomik (saldo lunas → status paid),
+  slip gaji PDF (WeasyPrint, A4 portrait) dan ekspor Excel 4 lembar
+  (Rekap Payroll, Kehadiran, Borongan, Kasbon) dengan sanitasi formula.
+- Gating & audit: fitur `hr` nonaktif 403, peran owner/admin/manager
+  (`HR_MANAGER_ROLES`/`HR_WAGE_ROLES`), manager hanya dashboard/kehadiran/pengajuan
+  kasbon, pembacaan data upah owner/admin menulis `TenantAuditLog` READ web,
+  navigasi sidebar grup SDM + tab modul HR.
+- 400 tes Python HR (model, periode, preferensi, akses, audit, attendance,
+  rekap, records, advances, payroll, exports, API, forms, views, navigasi);
+  seluruh suite 985 tes lulus, `ruff check .` bersih, `manage.py check` dan
+  `makemigrations --check` bersih, tanpa perubahan skema app lain dan tanpa
+  kelas CSS baru.
+
 ## Tahap berikutnya
 
 Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
@@ -569,7 +609,7 @@ Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
 4. ~~UI Produksi Baglog (Mixing, Logging, Sterilisasi, Inokulasi)~~ (selesai).
 5. ~~Overhead Produksi dan Laporan HPP~~ (selesai); ~~Penjualan Order-to-Cash tahap baglog~~ (selesai); ~~Penjualan bibit dan bahan baku tahap 2~~ (selesai); ~~Portal Mitra dan Catatan Panen~~ (selesai); ~~Platform admin lanjutan (siklus langganan, add-on bertanggal/harga, detail tenant)~~ (selesai); jamur segar menunggu desain stok/HPP panen; lanjut ke Modul `reporting` (tahap 6).
 6. Modul `reporting`: rekap produksi/panen/penjualan dan laporan lanjutan, ekspor PDF/Excel.
-7. Modul `hr`: pekerja, absensi BYOD, koreksi, kasbon, payroll (PPh 21/BPJS opsional).
+7. ~~Modul `hr`: pekerja, absensi BYOD, koreksi, kasbon, payroll (PPh 21/BPJS opsional).~~ (selesai — rincian di bawah).
 8. Modul `iot`: perangkat kumbung, ingest sensor, alert, jadwal penyiraman + override.
 9. Backend/API per modul di `/api/v1/`.
 
