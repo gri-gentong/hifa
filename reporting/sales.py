@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+from django.db.models import F, Q, Sum
+
 from core.periods import month_label as format_month_label
 from core.periods import shift_month
 from sales.costs import (
@@ -192,34 +194,28 @@ def _receivable_rows(tenant_id, end):
             tenant_id=tenant_id,
             invoice_date__lte=end,
         )
-        .prefetch_related("payments")
-        .order_by("invoice_date", "invoice_number", "id")
-    )
-    rows = []
-    for invoice in invoices:
-        paid = sum(
-            (
-                payment.amount
-                for payment in invoice.payments.all()
-                if payment.payment_date <= end
-            ),
-            ZERO,
-        )
-        balance = invoice.total - paid
-        if balance <= ZERO:
-            continue
-        rows.append(
-            SalesReceivableRow(
-                number=invoice.invoice_number,
-                date=invoice.invoice_date,
-                customer_name=invoice.customer_name,
-                total=invoice.total,
-                paid=paid,
-                balance=balance,
+        .annotate(
+            paid=Sum(
+                "payments__amount",
+                filter=Q(payments__payment_date__lte=end),
+                default=ZERO,
             )
         )
-    return rows
-
+        .annotate(balance=F("total") - F("paid"))
+        .filter(balance__gt=ZERO)
+        .order_by("invoice_date", "invoice_number", "id")
+    )
+    return [
+        SalesReceivableRow(
+            number=invoice.invoice_number,
+            date=invoice.invoice_date,
+            customer_name=invoice.customer_name,
+            total=invoice.total,
+            paid=invoice.paid,
+            balance=invoice.balance,
+        )
+        for invoice in invoices
+    ]
 
 def build_sales_report(tenant, month_start):
     """Susun laporan penjualan bulanan memakai helper metrik tunggal."""
