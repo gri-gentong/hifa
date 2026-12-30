@@ -716,4 +716,3 @@ def test_sales_report_metrics_and_receivables_use_database_aggregates(tenant, ow
         data["invoice_a"].invoice_number,
         data["invoice_b"].invoice_number,
     }
-\n
