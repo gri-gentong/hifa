@@ -341,7 +341,7 @@ def component_entries_queryset(
     if schedule_id is not None:
         qs = qs.filter(worker__pay_schedule_id=schedule_id)
     if period_id is not None:
-        qs = qs.filter(pk=period_id)
+        qs = qs.filter(period_id=period_id)
     return qs
 
 

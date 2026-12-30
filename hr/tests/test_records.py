@@ -243,6 +243,30 @@ class TestComponentEntry:
             )
         assert "harus berada dalam rentang" in str(exc.value).lower()
 
+    def test_queryset_period_filter(self, owner):
+        from hr.records import component_entries_queryset
+        from datetime import date as d
+
+        u, t = owner
+        sched = PaySchedule.objects.create(tenant=t, name="Mingguan", frequency="weekly", anchor_date=d(2026, 12, 1))
+        w = Worker.objects.create(
+            tenant=t, full_name="Test", employee_code="T-005", phone="08123456789",
+            pay_type="daily", daily_rate=Decimal("50000"), pay_schedule=sched,
+            start_date=d(2026, 11, 1),
+        )
+        HrSetting.objects.get_or_create(tenant=t, defaults={"enable_overtime": True})
+        p1 = PayPeriod.objects.create(tenant=t, schedule=sched, start_date=d(2026, 12, 1), end_date=d(2026, 12, 7))
+        create_component_entry(t, worker=w, period=p1, component="overtime", entry_date=d(2026, 12, 2), quantity=Decimal("1"), rate=Decimal("10000"), description="Lembur 1", user=u)
+        create_component_entry(t, worker=w, period=p1, component="overtime", entry_date=d(2026, 12, 3), quantity=Decimal("2"), rate=Decimal("10000"), description="Lembur 2", user=u)
+        p2 = PayPeriod.objects.create(tenant=t, schedule=sched, start_date=d(2026, 12, 8), end_date=d(2026, 12, 14))
+        create_component_entry(t, worker=w, period=p2, component="overtime", entry_date=d(2026, 12, 9), quantity=Decimal("1"), rate=Decimal("10000"), description="Lembur 3", user=u)
+
+        # ordering model: -created_at, -id; bandingkan sebagai set terurut
+        qs_p1 = component_entries_queryset(t, period_id=p1.pk)
+        assert sorted(e.description for e in qs_p1) == ["Lembur 1", "Lembur 2"]
+        qs_p2 = component_entries_queryset(t, period_id=p2.pk)
+        assert sorted(e.description for e in qs_p2) == ["Lembur 3"]
+
     def test_create_adjustment_zero_blocked(self, owner):
         u, t = owner
         sched = PaySchedule.objects.create(tenant=t, name="Mingguan", frequency="weekly", anchor_date=timezone.now().date().replace(day=1))
