@@ -21,6 +21,7 @@ NAV_ROUTE_MAP = {
     "customer": "sales-customer-list",
     "portal-customer": "portal-manage-home",
     "finance": "finance-dashboard",
+    "hr": "hr-dashboard",
     "audit-trail": "audit-trail",
 }
 
@@ -37,6 +38,7 @@ NAV_ACTIVE_PREFIXES = {
     "portal-customer": ("portal-manage-",),
     "sales": ("sales-",),
     "finance": ("finance-",),
+    "hr": ("hr-", "api-hr-"),
     "audit-trail": ("audit-trail",),
 }
 
@@ -48,6 +50,7 @@ WORKFLOW_GROUPS = (
     ("penjualan", "Penjualan & Distribusi"),
     ("keuangan", "Keuangan"),
     ("laporan", "Laporan"),
+    ("sdm", "SDM"),
     ("pengaturan", "Pengaturan"),
     ("platform", "Platform"),
 )
@@ -332,6 +335,17 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
                     description="Jurnal, posting, saldo awal, dan laporan.",
                 ),
             )
+        elif feature.code == "hr":
+            add(
+                "sdm",
+                _nav_item(
+                    "SDM / HR",
+                    item["url_name"],
+                    "users",
+                    active=active_code == "hr",
+                    description="Pekerja, jadwal gaji, kehadiran, dan payroll.",
+                ),
+            )
 
     finance = feature_by_code.get("finance")
     if finance or "reporting" in feature_by_code:
@@ -455,6 +469,7 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
             "penjualan": "cart",
             "keuangan": "coins",
             "laporan": "file-spreadsheet",
+            "sdm": "users",
             "pengaturan": "settings",
             "platform": "warehouse",
         }.get(key, "layers")

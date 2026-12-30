@@ -85,7 +85,7 @@ def operator(make_member):
 
 
 @pytest.fixture
-def no_feature_user(owner):
+def no_feature_user(owner, plan):
     tenant = Tenant.objects.create(
         name="Tanpa HR", slug="tanpa-hr-3",
         status=Tenant.Status.ACTIVE, email=owner.email,

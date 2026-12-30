@@ -53,14 +53,14 @@
   </div>
 </section>
 
+{% if is_wage_manager %}
 <div class="page-actions mt-6">
   <div class="page-actions__group page-actions__group--end">
     <a href="{% url 'hr-worker-list' %}" class="btn-secondary">Pekerja</a>
     <a href="{% url 'hr-schedule-list' %}" class="btn-secondary">Jadwal gaji</a>
     <a href="{% url 'hr-device-list' %}" class="btn-secondary">Perangkat</a>
-    {% if is_wage_manager %}
-      <a href="{% url 'hr-component-settings' %}" class="btn-secondary">Komponen gaji</a>
-    {% endif %}
+    <a href="{% url 'hr-component-settings' %}" class="btn-secondary">Komponen gaji</a>
   </div>
 </div>
+{% endif %}
 {% endblock %}

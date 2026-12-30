@@ -92,7 +92,7 @@ def viewer(make_member):
 
 
 @pytest.fixture
-def no_feature_user(owner):
+def no_feature_user(owner, plan):
     """Pengguna tenant tanpa subscription: fitur HR tidak aktif."""
     tenant = Tenant.objects.create(
         name="Tanpa HR", slug="tanpa-hr",
