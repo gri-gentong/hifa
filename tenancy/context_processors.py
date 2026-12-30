@@ -6,7 +6,7 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
 from .models import Feature, Membership
-from .services import feature_enabled, nav_cache_key
+from .services import enabled_feature_codes, feature_enabled, nav_cache_key
 
 # Peta fitur katalog ke nama route yang sudah tersedia pada tahap berjalan.
 NAV_ROUTE_MAP = {
@@ -91,34 +91,42 @@ def active_feature_code(request):
 
 
 def get_nav_features(user_id, tenant):
-    """Susun menu fitur aktif tenant dengan cache 5 menit."""
+    """Susun menu fitur aktif tenant dengan entitlement batch dan cache 5 menit."""
     key = nav_cache_key(user_id, tenant.pk if tenant else "none")
     cached = cache.get(key)
     if cached is not None:
         return cached
+
     nav_features = []
     if tenant:
-        features = (
+        features = list(
             Feature.objects.filter(is_active=True, parent__isnull=True)
             .prefetch_related("children")
             .order_by("sort_order", "name")
         )
+        all_features = features + [
+            child for feature in features for child in feature.children.all()
+        ]
+        enabled_codes = enabled_feature_codes(tenant, all_features)
+
         for feature in features:
-            if not feature_enabled(tenant, feature.code):
+            if feature.code not in enabled_codes:
                 continue
             children = [
                 {"feature": child, "url_name": NAV_ROUTE_MAP.get(child.code)}
                 for child in feature.children.all()
                 if child.is_active
                 and child.code in NAV_ROUTE_MAP
-                and feature_enabled(tenant, child.code)
+                and child.code in enabled_codes
             ]
             url_name = NAV_ROUTE_MAP.get(feature.code)
             if url_name or children:
-                nav_features.append({"feature": feature, "url_name": url_name, "children": children})
+                nav_features.append(
+                    {"feature": feature, "url_name": url_name, "children": children}
+                )
+
     cache.set(key, nav_features, 300)
     return nav_features
-
 
 def _nav_item(
     label,
