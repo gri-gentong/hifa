@@ -182,7 +182,9 @@ def expire_due_subscriptions(now=None, *, tenant=None):
             subscription.tenant_id: subscription.tenant
             for subscription in due_subscriptions
         }
-        count = queryset.update(\n            status=Subscription.Status.EXPIRED, updated_at=timezone.now()\n        )
+        count = queryset.update(
+            status=Subscription.Status.EXPIRED, updated_at=timezone.now()
+        )
         for subscription in due_subscriptions:
             previous_status = subscription.status
             subscription.status = Subscription.Status.EXPIRED
