@@ -21,6 +21,7 @@ NAV_ROUTE_MAP = {
     "customer": "sales-customer-list",
     "portal-customer": "portal-manage-home",
     "finance": "finance-dashboard",
+    "reporting": "operational-report",
     "audit-trail": "audit-trail",
 }
 
@@ -363,6 +364,23 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
                 description="HPP per lot baglog dan rekap 12 bulan.",
             ),
         )
+    reporting = feature_by_code.get("reporting")
+    if reporting and reporting.get("url_name"):
+        add(
+            "laporan",
+            _nav_item(
+                "Rekap Operasional",
+                reporting["url_name"],
+                "file-spreadsheet",
+                active=url_name
+                in {
+                    "operational-report",
+                    "operational-report-pdf",
+                    "operational-report-excel",
+                },
+                description="Rekap produksi, stok rak, dan panen bulanan.",
+            ),
+        )
 
     settings_children = []
     if tenant:
@@ -665,6 +683,7 @@ def shell_context(request):
             "audit_trail_available": False,
             "sales_features": {"sales": False, "customer": False},
             "sales_report_available": False,
+            "operational_report_available": False,
             "active_feature_code": "",
             "STATIC_VERSION": settings.STATIC_VERSION,
         }
@@ -712,6 +731,9 @@ def shell_context(request):
         "audit_trail_available": can_audit,
         "sales_features": sales_features,
         "sales_report_available": sales_features["sales"],
+        "operational_report_available": bool(
+            tenant and feature_enabled(tenant, "reporting")
+        ),
         "active_feature_code": active_feature_code(request),
         "STATIC_VERSION": settings.STATIC_VERSION,
     }
