@@ -1,26 +1,33 @@
 """Test kasbon dan alokasi potongan."""
 
-import pytest
 from decimal import Decimal
-from django.contrib.auth import get_user_model
 
-from tenancy.models import Tenant, Membership, Plan, Subscription
+import pytest
+from django.contrib.auth import get_user_model
 from django.utils import timezone
+
 from hr.models import Worker
+from tenancy.models import Membership, Plan, Subscription, Tenant
 
 User = get_user_model()
 
 
 @pytest.fixture
 def plan():
-    p = Plan.objects.create(code="basic", name="Basic", monthly_price=100000, yearly_price=1000000, max_users=5)
+    p = Plan.objects.create(
+        code="basic", name="Basic", monthly_price=100000,
+        yearly_price=1000000, max_users=5,
+    )
     return p
 
 
 @pytest.fixture
 def owner(plan):
     u = User.objects.create_user(email="pemilik@hifa", password="rahasia-kuat-123")
-    t = Tenant.objects.create(name="Perusahaan A", slug="perusahaan-a", status=Tenant.Status.ACTIVE, email=u.email)
+    t = Tenant.objects.create(
+        name="Perusahaan A", slug="perusahaan-a",
+        status=Tenant.Status.ACTIVE, email=u.email,
+    )
     Membership.objects.create(user=u, tenant=t, role=Membership.Role.OWNER)
     Subscription.objects.create(tenant=t, plan=plan, status=Subscription.Status.ACTIVE)
     return u, t
@@ -31,7 +38,10 @@ def worker(owner):
     u, t = owner
     # create a weekly schedule for the worker
     from hr.models import PaySchedule
-    sched = PaySchedule.objects.create(tenant=t, name="Mingguan", frequency="weekly", anchor_date=timezone.now().date().replace(day=1))
+    sched = PaySchedule.objects.create(
+        tenant=t, name="Mingguan", frequency="weekly",
+        anchor_date=timezone.now().date().replace(day=1),
+    )
     w = Worker.objects.create(
         tenant=t, full_name="Test Worker", employee_code="W-001", phone="08123456789",
         pay_type="daily", daily_rate=Decimal("50000"), pay_schedule=sched,
@@ -56,10 +66,12 @@ class TestSubmitAdvanceRequest:
         assert advance.remaining_balance == Decimal("500000")
         assert advance.requested_by_id == u.pk
         assert advance.requested_at is not None
+        assert advance.reason == "Butuh uang tunai"
 
     def test_submit_zero_principal(self, owner, worker):
-        from hr.errors import HRActionError
         from datetime import date as d
+
+        from hr.errors import HRActionError
         with pytest.raises(HRActionError) as exc:
             from hr.advances import submit_advance_request
             submit_advance_request(
@@ -72,8 +84,9 @@ class TestSubmitAdvanceRequest:
         assert "pokok kasbon" in str(exc.value).lower()
 
     def test_submit_installment_gt_principal(self, owner, worker):
-        from hr.errors import HRActionError
         from datetime import date as d
+
+        from hr.errors import HRActionError
         with pytest.raises(HRActionError) as exc:
             from hr.advances import submit_advance_request
             submit_advance_request(
@@ -86,8 +99,9 @@ class TestSubmitAdvanceRequest:
         assert "cicilan harus" in str(exc.value).lower()
 
     def test_submit_zero_installment(self, owner, worker):
-        from hr.errors import HRActionError
         from datetime import date as d
+
+        from hr.errors import HRActionError
         with pytest.raises(HRActionError) as exc:
             from hr.advances import submit_advance_request
             submit_advance_request(
@@ -100,8 +114,9 @@ class TestSubmitAdvanceRequest:
         assert "cicilan harus" in str(exc.value).lower()
 
     def test_submit_no_reason(self, owner, worker):
-        from hr.errors import HRActionError
         from datetime import date as d
+
+        from hr.errors import HRActionError
         with pytest.raises(HRActionError) as exc:
             from hr.advances import submit_advance_request
             submit_advance_request(
@@ -131,12 +146,13 @@ class TestCreateAdvance:
         assert advance.approved_by_id == u.pk
         assert advance.approved_at is not None
         assert advance.remaining_balance == Decimal("300000")
+        assert advance.reason == "Alasan owner"
 
 
 @pytest.mark.django_db
 class TestApproveRejectAdvance:
     def test_approve_advance_pending(self, owner, worker):
-        from hr.advances import submit_advance_request, approve_advance
+        from hr.advances import approve_advance, submit_advance_request
         u, t = owner
         advance = submit_advance_request(
             tenant=t, worker=worker,
@@ -152,7 +168,7 @@ class TestApproveRejectAdvance:
         assert approved.approved_at is not None
 
     def test_reject_advance_pending(self, owner, worker):
-        from hr.advances import submit_advance_request, reject_advance
+        from hr.advances import reject_advance, submit_advance_request
         u, t = owner
         advance = submit_advance_request(
             tenant=t, worker=worker,
@@ -171,7 +187,7 @@ class TestApproveRejectAdvance:
 @pytest.mark.django_db
 class TestDeductibleAdvances:
     def test_deductible_active_only(self, owner, worker):
-        from hr.advances import submit_advance_request, create_advance, deductible_advances
+        from hr.advances import create_advance, deductible_advances, submit_advance_request
         u, t = owner
         # submit one pending
         sub = submit_advance_request(
@@ -182,7 +198,7 @@ class TestDeductibleAdvances:
             reason="test", user=u,
         )
         # submit one active from owner
-        adv = create_advance(
+        create_advance(
             tenant=t, worker=worker,
             principal_amount=Decimal("200000"),
             installment_amount=Decimal("50000"),
@@ -191,14 +207,14 @@ class TestDeductibleAdvances:
         )
         # now set pending one to active via owner
         from hr.advances import approve_advance
-        approved = approve_advance(sub, user=u)
+        approve_advance(sub, user=u)
         
         advances = deductible_advances(worker, timezone.now().date(), for_update=False)
         # should have 2 active advances
         assert len(advances) == 2  # both active
 
     def test_deductible_start_date_filter(self, owner, worker):
-        from hr.advances import submit_advance_request, deductible_advances
+        from hr.advances import deductible_advances, submit_advance_request
         u, t = owner
         # advance with start_date in the future
         f = submit_advance_request(
@@ -236,9 +252,10 @@ class TestAllocateAdvanceDeductions:
 @pytest.mark.django_db
 class TestApplyAdvanceRepayments:
     def test_apply_repayments_partial(self, owner, worker):
-        from hr.advances import submit_advance_request, create_advance, apply_advance_repayments
-        from hr.models import PayrollRun, PayPeriod, EmployeeAdvance, AdvanceRepayment
         from datetime import date as d
+
+        from hr.advances import apply_advance_repayments, create_advance
+        from hr.models import PayPeriod, PayrollRun
         
         # create active advance
         adv = create_advance(
@@ -271,9 +288,10 @@ class TestApplyAdvanceRepayments:
         assert adv.status != "paid"  # still has remaining balance
 
     def test_apply_repayments_full(self, owner, worker):
-        from hr.advances import submit_advance_request, create_advance, apply_advance_repayments
-        from hr.models import PayrollRun, PayPeriod, EmployeeAdvance, AdvanceRepayment
         from datetime import date as d
+
+        from hr.advances import apply_advance_repayments, create_advance
+        from hr.models import PayPeriod, PayrollRun
         
         # create active advance with small principal
         adv = create_advance(
@@ -293,7 +311,7 @@ class TestApplyAdvanceRepayments:
         )
 
         # apply full repayment
-        repayments = apply_advance_repayments(
+        apply_advance_repayments(
             [(adv, Decimal("50000"))], run, user=owner[0]
         )
         

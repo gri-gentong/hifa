@@ -2,26 +2,22 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
 from datetime import date
-from django.utils import timezone
+from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Q, F, Sum
+from django.db.models import F
+from django.utils import timezone
 
 from tenancy.models import Tenant
-from .models import (
-    Worker,
-    HrSetting,
-    EmployeeAdvance,
-    AdvanceRepayment,
-    PayrollRun,
-    PayrollItem,
-    PayPeriod,
-)
-from .errors import HRActionError
-from .records import _quantize_money, _quantize_quantity
 
+from .errors import HRActionError
+from .models import (
+    AdvanceRepayment,
+    EmployeeAdvance,
+    Worker,
+)
+from .records import _quantize_money
 
 ZERO = Decimal("0")
 
@@ -54,6 +50,7 @@ def submit_advance_request(
             remaining_balance=_quantize_money(principal_amount),
             installment_amount=_quantize_money(installment_amount),
             start_date=start_date,
+            reason=reason,
             status=EmployeeAdvance.Status.PENDING,
             requested_by=user,
             requested_at=timezone.now(),
@@ -89,6 +86,7 @@ def create_advance(
             remaining_balance=_quantize_money(principal_amount),
             installment_amount=_quantize_money(installment_amount),
             start_date=start_date,
+            reason=reason,
             status=EmployeeAdvance.Status.ACTIVE,
             approved_by=user,
             approved_at=timezone.now(),
