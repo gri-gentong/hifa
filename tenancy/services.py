@@ -164,14 +164,17 @@ def expire_due_subscriptions(now=None, *, tenant=None):
     # Bulk UPDATE menghindari satu statement UPDATE per subscription. Objek
     # tetap dimuat agar setiap perubahan memperoleh audit append-only yang sama
     # seperti jalur save() biasa.
-    due_subscriptions = list(queryset.select_related("tenant", "plan"))
-    if not due_subscriptions:
-        return 0
-
-    affected_tenants = {
-        subscription.tenant_id: subscription.tenant for subscription in due_subscriptions
-    }
     with transaction.atomic():
+        due_subscriptions = list(
+            queryset.select_for_update().select_related("tenant", "plan")
+        )
+        if not due_subscriptions:
+            return 0
+
+        affected_tenants = {
+            subscription.tenant_id: subscription.tenant
+            for subscription in due_subscriptions
+        }
         count = queryset.update(status=Subscription.Status.EXPIRED, updated_at=now)
         for subscription in due_subscriptions:
             previous_status = subscription.status
