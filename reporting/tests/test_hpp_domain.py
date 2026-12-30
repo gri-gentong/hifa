@@ -126,6 +126,22 @@ def test_report_has_twelve_month_recap_and_isolates_month_and_tenant(
     assert report.months[2].totals.total_cost == Decimal("0")
 
 
+def test_hpp_trend_query_count_does_not_grow_with_month_count(tenant, owner):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    factory = ChainFactory(tenant, owner)
+    factory.chain(process_date=date(2026, 12, 10), lot_number="BGL-DEC")
+    factory.chain(process_date=date(2026, 11, 10), lot_number="BGL-NOV")
+
+    with CaptureQueriesContext(connection) as one_month_queries:
+        build_report(tenant, date(2026, 12, 1), month_count=1)
+    with CaptureQueriesContext(connection) as twelve_month_queries:
+        build_report(tenant, date(2026, 12, 1), month_count=12)
+
+    assert len(twelve_month_queries) == len(one_month_queries)
+
+
 def test_zero_good_count_cost_per_baglog_is_zero():
     from reporting.hpp import HppTotals
 

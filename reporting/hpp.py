@@ -206,16 +206,13 @@ def allocation_cost_snapshot(allocation, *, rates=None, final_months=None):
     )
 
 
-def hpp_lots(tenant, month_start, rates=None, final_months=None):
-    """Ambil snapshot HPP lot yang selesai pada bulan tertentu."""
-    if rates is None or final_months is None:
-        rates, final_months = _overhead_rate_data(tenant)
-    next_month = shift_month(month_start, 1)
+def _hpp_lots_between(tenant, start, end, rates, final_months):
+    """Ambil lot dalam rentang tanggal dengan seluruh relasi biaya diprefetch."""
     allocations = (
         InoculationAllocation.objects.filter(
             run__tenant=tenant,
-            run__process_date__gte=month_start,
-            run__process_date__lt=next_month,
+            run__process_date__gte=start,
+            run__process_date__lt=end,
         )
         .select_related("run", "variety")
         .prefetch_related(
@@ -229,6 +226,15 @@ def hpp_lots(tenant, month_start, rates=None, final_months=None):
         )
         for allocation in allocations
     ]
+
+
+def hpp_lots(tenant, month_start, rates=None, final_months=None):
+    """Ambil snapshot HPP lot yang selesai pada bulan tertentu."""
+    if rates is None or final_months is None:
+        rates, final_months = _overhead_rate_data(tenant)
+    return _hpp_lots_between(
+        tenant, month_start, shift_month(month_start, 1), rates, final_months
+    )
 
 
 def summarize_lots(rows):
@@ -250,20 +256,37 @@ def summarize_lots(rows):
 
 
 def build_report(tenant, month_start, *, month_count=12):
-    """Bangun laporan HPP tenant untuk bulan terpilih dan tren sebelumnya."""
+    """Bangun laporan HPP dengan satu pembacaan rentang untuk tren bulanan."""
     rates, final_months = _overhead_rate_data(tenant)
-    rows = hpp_lots(tenant, month_start, rates, final_months)
-    months = []
-    for offset in range(month_count):
-        start = shift_month(month_start, -offset)
-        month_rows = rows if offset == 0 else hpp_lots(tenant, start, rates, final_months)
-        months.append(
-            HppMonth(
-                month_start=start,
-                label=month_label(start),
-                totals=summarize_lots(month_rows),
-            )
+    month_starts = [
+        shift_month(month_start, -offset) for offset in range(max(month_count, 0))
+    ]
+    if month_starts:
+        # Satu queryset untuk seluruh rentang tren menghindari 11 pengulangan
+        # query utama dan prefetch graph yang sebelumnya terjadi per bulan.
+        lots = _hpp_lots_between(
+            tenant,
+            month_starts[-1],
+            shift_month(month_start, 1),
+            rates,
+            final_months,
         )
+        lots_by_month = {start: [] for start in month_starts}
+        for lot in lots:
+            lots_by_month.setdefault(lot.process_date.replace(day=1), []).append(lot)
+        rows = lots_by_month.get(month_start, [])
+    else:
+        rows = hpp_lots(tenant, month_start, rates, final_months)
+        lots_by_month = {}
+
+    months = [
+        HppMonth(
+            month_start=start,
+            label=month_label(start),
+            totals=summarize_lots(lots_by_month.get(start, [])),
+        )
+        for start in month_starts
+    ]
     return HppReport(
         month_start=month_start,
         month_label=month_label(month_start),
