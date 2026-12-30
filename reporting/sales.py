@@ -217,6 +217,7 @@ def _receivable_rows(tenant_id, end):
         for invoice in invoices
     ]
 
+
 def build_sales_report(tenant, month_start):
     """Susun laporan penjualan bulanan memakai helper metrik tunggal."""
     start, next_start = _month_bounds(month_start)
