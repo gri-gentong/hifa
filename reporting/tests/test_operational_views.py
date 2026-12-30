@@ -1,13 +1,15 @@
 import re
 from datetime import date
 from decimal import Decimal
+from io import BytesIO
 
 import pytest
 from django.urls import reverse
 from django.utils import timezone
+from openpyxl import load_workbook
 
 from core.periods import month_value
-from production.models import HarvestRecord
+from production.models import HarvestRecord, IncubationRack, IncubationRackLot
 from reporting.tests.helpers import ChainFactory
 from tenancy.models import Membership, PlanFeature
 
@@ -122,3 +124,84 @@ def test_operational_report_empty_month_shows_empty_states(client, tenant, owner
     assert "Belum ada aktivitas produksi pada bulan ini." in html
     assert "Belum ada stok baglog di rak." in html
     assert "Belum ada catatan panen pada bulan ini." in html
+
+
+def test_operational_report_pdf_export_and_gate(
+    client, tenant, owner, make_member, features
+):
+    client.force_login(owner)
+    response = client.get(reverse("operational-report-pdf"), {"month": "2026-12"})
+    assert response.status_code == 200
+    assert response["Content-Type"] == "application/pdf"
+    assert response.content.startswith(b"%PDF")
+    assert 'inline; filename="operasional-2026-12.pdf"' in response["Content-Disposition"]
+
+    operator = make_member("operator-export@hifa", Membership.Role.OPERATOR)
+    client.force_login(operator)
+    assert client.get(reverse("operational-report-pdf")).status_code == 403
+    assert client.get(reverse("operational-report-excel")).status_code == 403
+    PlanFeature.objects.filter(feature=features["reporting"]).delete()
+    client.force_login(owner)
+    assert client.get(reverse("operational-report-pdf")).status_code == 403
+    assert client.get(reverse("operational-report-excel")).status_code == 403
+
+
+def test_operational_report_excel_export_contains_sheets_and_sanitized_text(
+    client, tenant, owner
+):
+    allocation = ChainFactory(tenant, owner).chain(
+        process_date=date(2026, 12, 10), variety_name="=SUM(1,1)"
+    )
+    rack = IncubationRack.objects.create(tenant=tenant, name="Rak XLS", capacity=10)
+    IncubationRackLot.objects.create(
+        tenant=tenant,
+        rack=rack,
+        inoculation_allocation=allocation,
+        quantity=4,
+        incubation_start=date(2026, 12, 11),
+    )
+    HarvestRecord.objects.create(
+        tenant=tenant,
+        variety=allocation.variety,
+        harvest_date=date(2026, 12, 15),
+        quantity_kg=Decimal("1.5"),
+    )
+    client.force_login(owner)
+    response = client.get(reverse("operational-report-excel"), {"month": "2026-12"})
+    assert response.status_code == 200
+    assert (
+        response["Content-Type"]
+        == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    assert (
+        'attachment; filename="operasional-2026-12.xlsx"'
+        in response["Content-Disposition"]
+    )
+    workbook = load_workbook(BytesIO(response.content))
+    assert workbook.sheetnames == [
+        "Rekap Produksi",
+        "Stok Rak",
+        "Panen per Varietas",
+        "Rincian Panen",
+    ]
+    stages = workbook["Rekap Produksi"]
+    assert [cell.value for cell in stages[1]] == [
+        "Tahap",
+        "Dokumen",
+        "Qty Masuk",
+        "Reject",
+        "Qty Baik",
+        "Total Biaya",
+    ]
+    assert stages["A2"].value == "Mixing"
+    assert stages["B2"].value == 1
+    stock = workbook["Stok Rak"]
+    assert stock["A2"].value == "Inkubasi"
+    assert stock["B2"].value == "Rak XLS"
+    assert stock["E2"].value == 4
+    harvest = workbook["Panen per Varietas"]
+    assert harvest["A2"].value == "'=SUM(1,1)"
+    assert harvest["C2"].value == 1.5
+    detail = workbook["Rincian Panen"]
+    assert detail["B2"].value == "'=SUM(1,1)"
+    assert detail["E2"].value == 1.5

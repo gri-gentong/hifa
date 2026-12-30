@@ -14,12 +14,12 @@ urlpatterns = [
     ),
     path(
         "operasional/pdf/",
-        operational_views.operational_report,
+        operational_views.operational_report_pdf,
         name="operational-report-pdf",
     ),
     path(
         "operasional/excel/",
-        operational_views.operational_report,
+        operational_views.operational_report_excel,
         name="operational-report-excel",
     ),
 ]
