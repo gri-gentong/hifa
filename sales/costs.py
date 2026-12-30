@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
 from core.periods import shift_month
@@ -148,59 +149,43 @@ def _zero_metrics():
 
 
 def sales_month_metrics(tenant, month_start):
-    """Metrik tunggal laporan penjualan satu bulan untuk satu tenant."""
+    """Metrik tunggal laporan penjualan satu bulan dengan agregasi database."""
     start, next_start = _month_bounds(month_start)
     end = next_start - timedelta(days=1)
     tenant_id = _tenant_id(tenant)
     if not tenant_id:
         return _zero_metrics()
 
-    from .models import (
-        SalesInvoice,
-        SalesLateCost,
-        SalesPayment,
+    from .models import SalesInvoice, SalesInvoiceLine, SalesLateCost, SalesPayment
+
+    month_filter = Q(invoice_date__gte=start, invoice_date__lt=next_start)
+    invoice_totals = SalesInvoice.objects.filter(tenant_id=tenant_id, invoice_date__lte=end).aggregate(
+        revenue=Sum("total", filter=month_filter, default=ZERO),
+        invoice_count=Count("pk", filter=month_filter),
+        invoiced_to_date=Sum("total", filter=Q(invoice_date__lte=end), default=ZERO),
+    )
+    snapshot_cost = SalesInvoiceLine.objects.filter(
+        invoice__tenant_id=tenant_id,
+        invoice__invoice_date__gte=start,
+        invoice__invoice_date__lt=next_start,
+    ).aggregate(total=Sum("cost_total", default=ZERO))["total"]
+    late_cost = SalesLateCost.objects.filter(
+        tenant_id=tenant_id, overhead_period__period=start
+    ).aggregate(total=Sum("amount", default=ZERO))["total"]
+    payment_totals = SalesPayment.objects.filter(
+        invoice__tenant_id=tenant_id, payment_date__lte=end
+    ).aggregate(
+        payments_total=Sum(
+            "amount",
+            filter=Q(payment_date__gte=start, payment_date__lt=next_start),
+            default=ZERO,
+        ),
+        paid_to_date=Sum("amount", filter=Q(payment_date__lte=end), default=ZERO),
     )
 
-    invoices = list(
-        SalesInvoice.objects.filter(
-            tenant_id=tenant_id,
-            invoice_date__gte=start,
-            invoice_date__lt=next_start,
-        ).prefetch_related("lines")
-    )
-    revenue = sum((invoice.total for invoice in invoices), ZERO)
-    snapshot_cost = sum(
-        (line.cost_total for invoice in invoices for line in invoice.lines.all()),
-        ZERO,
-    )
-    late_cost = sum(
-        SalesLateCost.objects.filter(
-            tenant_id=tenant_id, overhead_period__period=start
-        ).values_list("amount", flat=True),
-        ZERO,
-    )
+    revenue = invoice_totals["revenue"]
     cogs_total = snapshot_cost + late_cost
-    payments_total = sum(
-        SalesPayment.objects.filter(
-            invoice__tenant_id=tenant_id,
-            payment_date__gte=start,
-            payment_date__lt=next_start,
-        ).values_list("amount", flat=True),
-        ZERO,
-    )
-    invoiced_to_date = sum(
-        SalesInvoice.objects.filter(
-            tenant_id=tenant_id, invoice_date__lte=end
-        ).values_list("total", flat=True),
-        ZERO,
-    )
-    paid_to_date = sum(
-        SalesPayment.objects.filter(
-            invoice__tenant_id=tenant_id, payment_date__lte=end
-        ).values_list("amount", flat=True),
-        ZERO,
-    )
-    receivable_end = invoiced_to_date - paid_to_date
+    receivable_end = invoice_totals["invoiced_to_date"] - payment_totals["paid_to_date"]
     if receivable_end < ZERO:
         receivable_end = ZERO
     return {
@@ -209,8 +194,8 @@ def sales_month_metrics(tenant, month_start):
         "late_cost": late_cost,
         "cogs_total": cogs_total,
         "margin": revenue - cogs_total,
-        "invoice_count": len(invoices),
-        "payments_total": payments_total,
+        "invoice_count": invoice_totals["invoice_count"],
+        "payments_total": payment_totals["payments_total"],
         "receivable_end": receivable_end,
     }
 

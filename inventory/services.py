@@ -3,7 +3,7 @@
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
-from django.db.models import Case, IntegerField, Q, Sum, Value, When
+from django.db.models import Case, Count, F, IntegerField, Q, Sum, Value, When
 from django.utils import timezone
 
 from core.material_costing import post_stock_change
@@ -104,15 +104,18 @@ def material_metrics(tenant):
     """Ringkasan material aktif, stok menipis, dan nilai persediaan."""
     materials = Material.objects.filter(tenant=tenant, is_active=True)
     balances = MaterialBalance.objects.filter(material__tenant=tenant, material__is_active=True)
-    low_stock = sum(
-        1
-        for material in materials.select_related("balance")
-        if material.current_stock <= material.minimum_stock
+    summary = materials.aggregate(
+        material_count=Count("pk"),
+        low_stock=Count(
+            "pk",
+            filter=Q(balance__isnull=True)
+            | Q(balance__on_hand__lte=F("minimum_stock")),
+        ),
     )
     stock_value = balances.aggregate(total=Sum("inventory_value"))["total"] or Decimal("0")
     return {
-        "material_count": materials.count(),
-        "low_stock": low_stock,
+        "material_count": summary["material_count"],
+        "low_stock": summary["low_stock"],
         "stock_value": stock_value,
     }
 

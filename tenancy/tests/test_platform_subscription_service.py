@@ -2,11 +2,15 @@ from datetime import timedelta
 
 import pytest
 from django.core.cache import cache
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from tenancy.models import (
+    Feature,
     Membership,
     Plan,
+    PlanFeature,
     Subscription,
     Tenant,
     TenantAuditLog,
@@ -15,6 +19,7 @@ from tenancy.models import (
 from tenancy.services import (
     OPEN_SUBSCRIPTION_STATUSES,
     change_subscription,
+    enabled_feature_codes,
     expire_due_subscriptions,
     feature_enabled,
     nav_cache_key,
@@ -236,3 +241,24 @@ def test_expire_due_subscriptions_addon_tidak_diproses(tenant, features):
         Subscription.Status.TRIALING,
         Subscription.Status.PAST_DUE,
     )
+
+
+def test_enabled_feature_codes_mengambil_entitlement_dalam_dua_query(tenant, plan, features):
+    extra_features = [
+        Feature.objects.create(code=f"extra-{index}", name=f"Fitur ekstra {index}")
+        for index in range(20)
+    ]
+    PlanFeature.objects.bulk_create(
+        [PlanFeature(plan=plan, feature=feature) for feature in extra_features]
+    )
+    TenantFeatureAddon.objects.create(
+        tenant=tenant, feature=features["iot"], is_enabled=True
+    )
+
+    all_features = [*features.values(), *extra_features]
+    with CaptureQueriesContext(connection) as queries:
+        enabled = enabled_feature_codes(tenant, all_features)
+
+    assert len(queries) == 2
+    assert {"dashboard", "sales", "iot", "extra-0", "extra-19"} <= enabled
+    assert "unknown-feature" not in enabled

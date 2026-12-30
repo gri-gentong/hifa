@@ -5,6 +5,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from .audit_trail import record_bulk_update
 from .models import Feature, Membership, Subscription, TenantFeatureAddon
 
 OPEN_SUBSCRIPTION_STATUSES = (
@@ -61,6 +62,47 @@ def models_q_addon_expiry(now):
     return _expiry_query(now, "ends_at")
 
 
+def enabled_feature_codes(tenant, features, now=None):
+    """Hitung entitlement beberapa fitur dengan dua query, bukan per fitur."""
+    if tenant is None:
+        return set()
+
+    active_features = tuple(feature for feature in features if feature.is_active)
+    enabled = {feature.code for feature in active_features if feature.is_core}
+    billable_features = tuple(feature for feature in active_features if not feature.is_core)
+    if not billable_features:
+        return enabled
+
+    now = now or timezone.now()
+    feature_ids = [feature.pk for feature in billable_features]
+    plan_codes = set(
+        Subscription.objects.filter(
+            tenant=tenant,
+            status__in=(Subscription.Status.ACTIVE, Subscription.Status.TRIALING),
+            plan__is_active=True,
+            plan__features__in=feature_ids,
+        ).filter(_expiry_query(now, "expires_at")).values_list(
+            "plan__features__code", flat=True
+        ).distinct()
+    )
+    enabled.update(plan_codes)
+
+    remaining_feature_ids = [
+        feature.pk for feature in billable_features if feature.code not in plan_codes
+    ]
+    if remaining_feature_ids:
+        addon_codes = TenantFeatureAddon.objects.filter(
+            tenant=tenant,
+            feature_id__in=remaining_feature_ids,
+            is_enabled=True,
+            starts_at__lte=now,
+        ).filter(_expiry_query(now, "ends_at")).values_list(
+            "feature__code", flat=True
+        )
+        enabled.update(addon_codes)
+    return enabled
+
+
 def feature_enabled(tenant, code):
     """Cek hak satu fitur secara eksplisit; induk tidak otomatis memberi subfitur."""
     if tenant is None:
@@ -68,31 +110,7 @@ def feature_enabled(tenant, code):
     feature = Feature.objects.filter(code=code, is_active=True).first()
     if feature is None:
         return False
-    if feature.is_core:
-        return True
-    now = timezone.now()
-    plan_grant = (
-        Subscription.objects.filter(
-            tenant=tenant,
-            status__in=[Subscription.Status.ACTIVE, Subscription.Status.TRIALING],
-            plan__is_active=True,
-            plan__features=feature,
-        )
-        .filter(_expiry_query(now, "expires_at"))
-        .exists()
-    )
-    if plan_grant:
-        return True
-    return (
-        TenantFeatureAddon.objects.filter(
-            tenant=tenant,
-            feature=feature,
-            is_enabled=True,
-            starts_at__lte=now,
-        )
-        .filter(_expiry_query(now, "ends_at"))
-        .exists()
-    )
+    return code in enabled_feature_codes(tenant, (feature,))
 
 
 def invalidate_nav_cache(user_id, tenant_id):
@@ -146,16 +164,37 @@ def expire_due_subscriptions(now=None, *, tenant=None):
         status__in=OPEN_SUBSCRIPTION_STATUSES,
         expires_at__isnull=False,
         expires_at__lte=now,
-    ).select_related("tenant")
+    )
     if tenant is not None:
         queryset = queryset.filter(tenant=tenant)
-    count = 0
-    affected_tenants = {}
-    for subscription in queryset:
-        subscription.status = Subscription.Status.EXPIRED
-        subscription.save(update_fields=["status", "updated_at"])
-        affected_tenants[subscription.tenant_id] = subscription.tenant
-        count += 1
+
+    # Bulk UPDATE menghindari satu statement UPDATE per subscription. Objek
+    # tetap dimuat agar setiap perubahan memperoleh audit append-only yang sama
+    # seperti jalur save() biasa.
+    with transaction.atomic():
+        due_subscriptions = list(
+            queryset.select_for_update(of=("self",)).select_related("tenant", "plan")
+        )
+        if not due_subscriptions:
+            return 0
+
+        affected_tenants = {
+            subscription.tenant_id: subscription.tenant
+            for subscription in due_subscriptions
+        }
+        count = queryset.update(
+            status=Subscription.Status.EXPIRED, updated_at=timezone.now()
+        )
+        for subscription in due_subscriptions:
+            previous_status = subscription.status
+            subscription.status = Subscription.Status.EXPIRED
+            record_bulk_update(
+                subscription,
+                before={"status": previous_status},
+                after={"status": Subscription.Status.EXPIRED},
+                identity=(subscription.tenant_id, subscription.tenant.name),
+            )
+
     for affected in affected_tenants.values():
         invalidate_tenant_nav_cache(affected)
     return count

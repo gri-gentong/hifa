@@ -5,6 +5,8 @@ from io import BytesIO
 from uuid import uuid4
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
@@ -13,7 +15,7 @@ from core.periods import month_label, month_value, shift_month
 from inventory.models import Material, MaterialMovement
 from inventory.services import ensure_default_units, post_material_movement
 from production.models import BibitProduct, ProductionOverheadPeriod, Variety
-from reporting.sales import build_sales_report
+from reporting.sales import _receivable_rows, build_sales_report
 from reporting.tests.helpers import ChainFactory
 from sales.costs import invoice_totals, sales_month_metrics
 from sales.models import SalesLateCost
@@ -694,3 +696,23 @@ def test_sales_report_pdf_and_excel_exports(client, tenant, owner):
     assert customers["A2"].value == "'=SUM(1,1) Alpha"
     invoices = workbook["Tagihan"]
     assert invoices["C2"].value == "'=SUM(1,1) Alpha"
+
+
+def test_sales_report_metrics_and_receivables_use_database_aggregates(tenant, owner):
+    data = _seed_month_data(tenant, owner)
+    month = data["month"]
+    end = shift_month(month, 1) - timedelta(days=1)
+
+    with CaptureQueriesContext(connection) as metric_queries:
+        metrics = sales_month_metrics(tenant, month)
+    assert len(metric_queries) == 4
+    assert metrics["revenue"] == Decimal("100000.00")
+    assert metrics["receivable_end"] == Decimal("136000.00")
+
+    with CaptureQueriesContext(connection) as receivable_queries:
+        rows = _receivable_rows(tenant.pk, end)
+    assert len(receivable_queries) == 1
+    assert {row.number for row in rows} == {
+        data["invoice_a"].invoice_number,
+        data["invoice_b"].invoice_number,
+    }
