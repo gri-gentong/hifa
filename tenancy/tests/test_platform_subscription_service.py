@@ -262,4 +262,3 @@ def test_enabled_feature_codes_mengambil_entitlement_dalam_dua_query(tenant, pla
     assert len(queries) == 2
     assert {"dashboard", "sales", "iot", "extra-0", "extra-19"} <= enabled
     assert "unknown-feature" not in enabled
-\n
