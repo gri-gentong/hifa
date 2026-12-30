@@ -542,12 +542,8 @@ def daily_recap(tenant, schedule, start_date: date, end_date: date) -> list[Dail
     rows = []
     one_day = timedelta(days=1)
     for worker in workers:
-        first_day = max(start_date, worker.start_date) if worker.start_date else start_date
-        last_day = min(end_date, worker.end_date) if worker.end_date else end_date
-        if first_day > last_day:
-            continue
-        current_day = first_day
-        while current_day <= last_day:
+        current_day = start_date
+        while current_day <= end_date:
             key = (worker.pk, current_day)
             event_info = event_days.get(key)
             correction = latest_corrections.get(key)

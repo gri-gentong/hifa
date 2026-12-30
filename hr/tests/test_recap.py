@@ -498,12 +498,55 @@ def test_rekap_hanya_pekerja_jadwal_dan_jendela_kerja(tenant, schedule, worker):
 
     assert {row.worker_id for row in rows} == {worker.pk, late_worker.pk}
     late_rows = [row for row in rows if row.worker_id == late_worker.pk]
-    assert [row.date for row in late_rows] == [date(2026, 1, 7), date(2026, 1, 8)]
+    assert [row.date for row in late_rows] == [
+        date(2026, 1, 5),
+        date(2026, 1, 6),
+        date(2026, 1, 7),
+        date(2026, 1, 8),
+        date(2026, 1, 9),
+    ]
     # urut tanggal lalu nama
     assert rows[0].date == date(2026, 1, 5)
     assert [(row.date, row.worker.full_name) for row in rows] == sorted(
         [(row.date, row.worker.full_name) for row in rows]
     )
+
+
+def test_rekap_event_dan_koreksi_di_luar_jendela_kerja_tetap_dihitung(
+    tenant, schedule, owner, device
+):
+    worker = Worker.objects.create(
+        tenant=tenant,
+        full_name="Pekerja Jendela",
+        pay_type=Worker.PayType.DAILY,
+        daily_rate="100000",
+        pay_schedule=schedule,
+        start_date=date(2026, 1, 7),
+        end_date=date(2026, 1, 8),
+    )
+    _make_event(tenant, device, worker, _at(date(2026, 1, 5), 8, 0))
+    AttendanceCorrection.objects.create(
+        tenant=tenant,
+        worker=worker,
+        date=date(2026, 1, 6),
+        is_present=True,
+        check_in=time(9, 0),
+        reason="Koreksi di luar jendela",
+        status=AttendanceCorrection.Status.APPROVED,
+        approved_by=owner,
+        approved_at=timezone.now(),
+    )
+
+    rows = daily_recap(tenant, schedule, date(2026, 1, 5), date(2026, 1, 9))
+
+    assert len(rows) == 5
+    by_date = {row.date: row for row in rows}
+    assert by_date[date(2026, 1, 5)].is_present is True
+    assert by_date[date(2026, 1, 5)].source == "event"
+    assert by_date[date(2026, 1, 6)].is_present is True
+    assert by_date[date(2026, 1, 6)].source == "correction"
+    assert by_date[date(2026, 1, 9)].is_present is False
+    assert by_date[date(2026, 1, 9)].source == "none"
 
 
 def test_rekap_banyak_pekerja_query_konstan(
