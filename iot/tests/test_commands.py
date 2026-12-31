@@ -178,6 +178,33 @@ def test_double_open_allowed_after_terminal(tenant, kumbung, owner, device_creds
     assert second.status == IrrigationCommand.Status.PENDING
 
 
+def test_double_open_allowed_for_sibling_kumbung(
+    tenant, kumbung, owner, device_creds
+):
+    first = _claimable(device_creds[0], kumbung, owner)
+    sibling = _make_kumbung(tenant)
+    sibling_controller = _make_device(
+        tenant,
+        sibling,
+        code="IOT-TEST-SIBLING-CONTROLLER",
+        is_controller=True,
+    )
+
+    second = _claimable(sibling_controller, sibling, owner)
+
+    assert first.status == IrrigationCommand.Status.PENDING
+    assert second.kumbung_id == sibling.id
+    assert second.status == IrrigationCommand.Status.PENDING
+    assert IrrigationCommand.objects.filter(
+        tenant=tenant,
+        kind=IrrigationCommand.Kind.OPEN,
+        status__in=[
+            IrrigationCommand.Status.PENDING,
+            IrrigationCommand.Status.DISPATCHED,
+        ],
+    ).count() == 2
+
+
 def test_stop_cancels_pending_open(tenant, kumbung, owner, device_creds):
     open_cmd = _claimable(device_creds[0], kumbung, owner)
 

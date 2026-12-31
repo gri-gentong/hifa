@@ -454,6 +454,9 @@ def create_command(kumbung, kind, *, duration_seconds=None, user):
 
     tenant = kumbung.tenant
     with transaction.atomic():
+        type(kumbung).objects.select_for_update().get(
+            pk=kumbung.pk, tenant_id=kumbung.tenant_id
+        )
         has_controller = IoTDevice.objects.filter(
             tenant=tenant,
             kumbung=kumbung,
