@@ -4,7 +4,7 @@
 {% block content %}
 {% include 'tenancy/partials/page_header.html' with eyebrow='Persediaan bahan' title='Catat Pembelian Bahan' description='Lengkapi data berikut. Data akan divalidasi sebelum disimpan.' %}
 {% include 'tenancy/partials/module_tabs.html' with module='inventory' %}
-<section class="form-page" aria-labelledby="form-page-title">
+<section class="form-page" aria-labelledby="purchase-title">
 <form method="post" action="{% url 'material-purchase-create' %}" class="form-page__form" novalidate>{% csrf_token %}
     <div class="form-page__header">
       <div>
