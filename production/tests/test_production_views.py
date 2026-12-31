@@ -203,16 +203,17 @@ def test_dropdown_bahan_dalam_repeater_ditandai_unik_dan_utilitas_global_dimuat(
 ):
     client.force_login(owner)
     checks = {
-        "production-mixing": ("recipe-lines-0-material", "lines-0-material"),
-        "production-logging": ("lines-0-material",),
-        "production-sterilization": ("sources-0-logging", "lines-0-material"),
-        "production-inoculation": (
+        "production-mixing-recipe-create": ("recipe-lines-0-material",),
+        "production-mixing-create": ("lines-0-material",),
+        "production-logging-create": ("lines-0-material",),
+        "production-sterilization-create": ("sources-0-logging", "lines-0-material"),
+        "production-inoculation-create": (
             "sources-0-run",
             "alloc-0-variety",
             "alloc-0-seed_material",
             "lines-0-material",
         ),
-        "production-bibit": ("recipe-lines-0-material",),
+        "production-bibit-recipe-create": ("recipe-lines-0-material",),
     }
     for url_name, names in checks.items():
         response = client.get(reverse(url_name))
@@ -263,15 +264,16 @@ def test_alur_lengkap_lewat_view_dan_modal_gagal_terbuka_kembali(client, tenant,
         html = response.content.decode()
         assert text in html
         assert "filter-form" in html
-        assert 'data-angka="int"' in html or 'data-angka="qty"' in html
         if form_name:
             form_response = client.get(reverse(form_name))
             assert form_response.status_code == 200
             form_html = form_response.content.decode()
             assert 'class="form-page"' in form_html
             assert "data-line-repeater" in form_html
+            assert 'data-angka="int"' in form_html or 'data-angka="qty"' in form_html
         else:
             assert "data-line-repeater" in html
+            assert 'data-angka="int"' in html or 'data-angka="qty"' in html
 
     # Mixing tidak valid kembali ke Form Page dan menampilkan pesan galat.
     response = client.post(
