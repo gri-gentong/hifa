@@ -16,6 +16,7 @@ urlpatterns = [
     path("auth/token/verify/", TokenVerifyView.as_view(), name="api-token-verify"),
     path("auth/token/revoke/", TokenBlacklistView.as_view(), name="api-token-revoke"),
     path("hr/", include("hr.api_urls")),
+    path("iot/", include("iot.api_urls")),
     path("schema/", SpectacularAPIView.as_view(), name="api-schema"),
     path("docs/", SpectacularSwaggerView.as_view(url_name="api-schema"), name="api-docs"),
     path("redoc/", SpectacularRedocView.as_view(url_name="api-schema"), name="api-redoc"),
