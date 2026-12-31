@@ -22,7 +22,7 @@
 				<p class="ledger-panel__description">{{ kumbung.racks.all|length }} rak terdaftar</p>
 			</div>
 			{% if can_manage %}
-			<button type="button" class="btn-secondary btn-sm" data-modal-open="kumbung-rack-modal-{{ kumbung.pk }}">
+			<button type="button" class="btn-secondary btn-sm" data-modal-template="kumbung-rack-template-{{ kumbung.pk }}">
 				{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah rak
 			</button>
 			{% endif %}
@@ -47,7 +47,7 @@
 		</div>
 	</article>
 	{% if can_manage %}
-	<dialog id="kumbung-rack-modal-{{ kumbung.pk }}" class="mp-form-dialog" aria-labelledby="kumbung-rack-title-{{ kumbung.pk }}">
+	<template id="kumbung-rack-template-{{ kumbung.pk }}" class="mp-form-dialog">
 		<form method="post" action="{% url 'production-kumbung-rack-create' kumbung.pk %}" class="mp-form-dialog__body">
 			{% csrf_token %}
 			<div class="mp-form-dialog__header" data-modal-header>
@@ -76,7 +76,36 @@
 				<button type="submit" class="btn-primary">Simpan rak</button>
 			</div>
 		</form>
-	</dialog>
+	>
+		<form method="post" action="{% url 'production-kumbung-rack-create' kumbung.pk %}" class="mp-form-dialog__body">
+			{% csrf_token %}
+			<div class="mp-form-dialog__header" data-modal-header>
+				<div>
+					<h2 id="kumbung-rack-title-{{ kumbung.pk }}" class="text-lg font-bold">Tambah rak</h2>
+					<p class="mt-1 text-sm text-fg-muted">Lokasi Kumbung: {{ kumbung.name }}</p>
+				</div>
+				<button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">
+					{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}
+				</button>
+			</div>
+			<div class="mp-form-dialog__scroll-body">
+				<div class="form-grid">
+					<div class="form-grid__cell form-grid__cell--full">
+						<label for="kumbung-rack-name-{{ kumbung.pk }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Nama/kode rak <span class="text-danger">*</span></label>
+						<input id="kumbung-rack-name-{{ kumbung.pk }}" name="name" required maxlength="80" placeholder="Contoh: Rak A-01" class="form-field">
+					</div>
+					<div class="form-grid__cell form-grid__cell--full">
+						<label for="kumbung-rack-capacity-{{ kumbung.pk }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Kapasitas baglog <span class="text-danger">*</span></label>
+						<input id="kumbung-rack-capacity-{{ kumbung.pk }}" name="capacity" type="number" min="1" step="1" required placeholder="Jumlah maksimum baglog" class="form-field">
+					</div>
+				</div>
+			</div>
+			<div class="mp-form-dialog__footer" data-modal-footer>
+				<button type="button" class="btn-secondary" data-modal-close>Batal</button>
+				<button type="submit" class="btn-primary">Simpan rak</button>
+			</div>
+		</form>
+	</template>
 	{% endif %}
 	{% empty %}
 	<div class="ledger-panel">
@@ -85,6 +114,7 @@
 	{% endfor %}
 </section>
 {% if can_manage %}
+<dialog id="hifa-shared-modal" class="mp-form-dialog mp-form-dialog--narrow" aria-label="Tambah rak kumbung"><div data-modal-content></div></dialog>
 <dialog id="kumbung-create-modal" class="mp-form-dialog" aria-labelledby="kumbung-create-title">
 	<form method="post" action="{% url 'production-kumbung-create' %}" class="mp-form-dialog__body">
 		{% csrf_token %}
