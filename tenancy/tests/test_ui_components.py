@@ -598,12 +598,12 @@ def test_form_containers_are_explicit_and_repeaters_are_not_inside_dialogs():
     repeater_templates = []
     for path in sorted(root.glob("*/templates/**/*.html")):
         content = path.read_text(encoding="utf-8")
-        if "data-line-repeater" not in content:
-            continue
-        repeater_templates.append(path)
         for line in content.splitlines():
             if "<dialog id=" in line:
                 assert "{{" not in line, path
+        if "data-line-repeater" not in content:
+            continue
+        repeater_templates.append(path)
         for chunk in content.split("<dialog")[1:]:
             dialog = chunk.split("</dialog>", 1)[0]
             assert "data-line-repeater" not in dialog, path
