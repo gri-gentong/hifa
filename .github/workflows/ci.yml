@@ -40,6 +40,8 @@ jobs:
       CELERY_TASK_ALWAYS_EAGER: "1"
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
       - name: Dependensi sistem PDF
         run: |
           sudo apt-get update
