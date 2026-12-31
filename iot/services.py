@@ -13,6 +13,10 @@ from iot.models import IoTAlert, IoTReading, IoTThreshold
 
 MAX_INGEST_BATCH = 500
 DEVICE_LOG_ID_MAX_LENGTH = 100
+ALERT_MESSAGE_MAX_LENGTH = 200
+ALERT_VALUE_MAX = Decimal("999.99")
+ALERT_VALUE_QUANTUM = Decimal("0.01")
+SENSOR_VALUE_TEXT_MAX = 40
 
 TEMP_MIN_PLAUSIBLE = Decimal("-20")
 TEMP_MAX_PLAUSIBLE = Decimal("60")
@@ -121,16 +125,37 @@ def _implausible_metric(item: dict):
     return None
 
 
+def _format_sensor_value(value: Decimal) -> str:
+    if -ALERT_VALUE_MAX <= value <= ALERT_VALUE_MAX:
+        return f"{value:.2f}"
+    text = str(value)
+    if len(text) > SENSOR_VALUE_TEXT_MAX:
+        text = f"{text[: SENSOR_VALUE_TEXT_MAX - 3]}..."
+    return text
+
+
+def _alert_value_for(value: Decimal):
+    if not (-ALERT_VALUE_MAX <= value <= ALERT_VALUE_MAX):
+        return None
+    quantized = value.quantize(ALERT_VALUE_QUANTUM)
+    if abs(quantized) > ALERT_VALUE_MAX:
+        return None
+    return quantized
+
+
 def _sensor_invalid_message(kumbung, label: str, value: Decimal) -> str:
+    value_text = _format_sensor_value(value)
     if label == "suhu":
-        return (
-            f"Sensor {kumbung.name}: suhu {value:.2f}°C di luar rentang layak "
+        message = (
+            f"Sensor {kumbung.name}: suhu {value_text}°C di luar rentang layak "
             "(-20..60°C)."
         )
-    return (
-        f"Sensor {kumbung.name}: kelembapan {value:.2f}% di luar rentang "
-        "layak (0..100%)."
-    )
+    else:
+        message = (
+            f"Sensor {kumbung.name}: kelembapan {value_text}% di luar rentang "
+            "layak (0..100%)."
+        )
+    return message[:ALERT_MESSAGE_MAX_LENGTH]
 
 
 def _alert_threshold_params(tenant_id, kumbung_id, kind):
@@ -181,7 +206,7 @@ def ingest_readings(device, readings) -> dict:
                     message=_sensor_invalid_message(
                         kumbung, label, offending_value
                     ),
-                    value=offending_value,
+                    value=_alert_value_for(offending_value),
                 )
                 if alert is not None:
                     alerts_created += 1

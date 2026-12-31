@@ -400,6 +400,60 @@ def test_existing_reading_from_other_device_does_not_collide(
     assert IoTReading.objects.filter(tenant=tenant).count() == 2
 
 
+@pytest.mark.parametrize("raw_value", [1000, 65535, "1e99", "1e1000000"])
+def test_oversized_implausible_value_produces_safe_alert(
+    tenant, kumbung, device_creds, raw_value
+):
+    device, _ = device_creds
+
+    result = ingest_readings(
+        device, [_payload("log-oversized", temperature_c=raw_value)]
+    )
+
+    assert result == {"accepted": 0, "duplicates": 0, "alerts_created": 1}
+    assert not IoTReading.objects.filter(
+        tenant=tenant, device=device, device_log_id="log-oversized"
+    ).exists()
+    alert = IoTAlert.objects.get(
+        tenant=tenant, kumbung=kumbung, kind=IoTAlert.Kind.SENSOR_INVALID
+    )
+    assert alert.device_id == device.id
+    assert alert.value is None
+    assert len(alert.message) <= 200
+
+
+def test_mixed_batch_preserves_valid_reading(
+    tenant, kumbung, device_creds
+):
+    device, _ = device_creds
+    base = datetime(2026, 12, 31, 1, 0, tzinfo=UTC)
+
+    result = ingest_readings(
+        device,
+        [
+            _payload("log-oversized", occurred_at=base, temperature_c=1000),
+            _payload(
+                "log-valid",
+                occurred_at=base + timedelta(minutes=1),
+                temperature_c=24,
+                humidity_pct=80,
+            ),
+        ],
+    )
+
+    assert result == {"accepted": 1, "duplicates": 0, "alerts_created": 1}
+    assert IoTReading.objects.filter(
+        tenant=tenant, device=device, device_log_id="log-valid"
+    ).exists()
+    assert not IoTReading.objects.filter(
+        tenant=tenant, device=device, device_log_id="log-oversized"
+    ).exists()
+    alert = IoTAlert.objects.get(
+        tenant=tenant, kumbung=kumbung, kind=IoTAlert.Kind.SENSOR_INVALID
+    )
+    assert alert.value is None
+
+
 def test_existing_log_id_duplicate_skips_alerts(tenant, device_creds):
     device, _ = device_creds
     ingest_readings(device, [_payload("log-same", temperature_c=24)])
