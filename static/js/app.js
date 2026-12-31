@@ -746,6 +746,7 @@ function showDiscardConfirmation(dialog) {
     layer.dataset.discardConfirmation = '';
     layer.setAttribute('role', 'alertdialog');
     layer.setAttribute('aria-modal', 'true');
+    layer.setAttribute('aria-label', 'Konfirmasi buang perubahan');
     layer.innerHTML = '<div class="mp-dialog-discard-confirmation__panel"><h2 class="text-base font-bold">Buang perubahan?</h2><p class="mt-2 text-sm text-fg-muted">Perubahan yang belum disimpan akan hilang jika formulir ditutup.</p><div class="mt-5 flex flex-wrap justify-end gap-2"><button type="button" class="btn-secondary" data-discard-stay>Lanjut mengedit</button><button type="button" class="btn-danger" data-discard-confirm>Buang perubahan</button></div></div>';
     dialog.append(layer);
   }
@@ -949,10 +950,4 @@ document.addEventListener('close', (event) => {
   if (trigger?.isConnected && !trigger.disabled) trigger.focus();
 }, true);
 
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') {
-    document.querySelectorAll('dialog.mp-form-dialog[open]').forEach((dialog) => {
-      if (dialog.open) dialog.close();
-    });
-  }
-});
+
