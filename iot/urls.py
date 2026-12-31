@@ -26,5 +26,30 @@ urlpatterns = [
         name="iot-device-toggle",
     ),
     path("kumbung/", views.iot_kumbung_list, name="iot-kumbung-list"),
+    path(
+        "kumbung/<int:pk>/",
+        views.iot_kumbung_detail,
+        name="iot-kumbung-detail",
+    ),
+    path(
+        "kumbung/<int:pk>/ambang/",
+        views.iot_kumbung_threshold,
+        name="iot-kumbung-threshold",
+    ),
+    path(
+        "kumbung/<int:pk>/jadwal/baru/",
+        views.iot_schedule_create,
+        name="iot-schedule-create",
+    ),
+    path(
+        "kumbung/<int:pk>/jadwal/<int:schedule_id>/ubah/",
+        views.iot_schedule_update,
+        name="iot-schedule-update",
+    ),
+    path(
+        "kumbung/<int:pk>/kontrol/",
+        views.iot_control,
+        name="iot-control",
+    ),
     path("perintah/", views.iot_command_list, name="iot-command-list"),
 ]

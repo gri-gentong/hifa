@@ -4,8 +4,13 @@ Bagian perangkat dimiliki Task 11; Task 12-13 menambahkan bagian
 dashboard, Kumbung, perintah, dan kontrol ke berkas yang sama.
 """
 
+from datetime import time as dt_time
+from datetime import timedelta
+from decimal import Decimal
+
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
 from iot.device_auth import (
     generate_device_token,
@@ -13,7 +18,14 @@ from iot.device_auth import (
     verify_device_credentials,
 )
 from iot.errors import DeviceAuthError
-from iot.models import IoTDevice
+from iot.models import (
+    IoTDevice,
+    IoTThreshold,
+    IrrigationCommand,
+    IrrigationExecution,
+    WateringSchedule,
+)
+from iot.services import report_executions
 from production.models import Kumbung
 from tenancy.models import Membership, PlanFeature
 
@@ -234,3 +246,386 @@ def test_feature_disabled_403_verbatim(features, plan, tenant, owner, client):
         response.content.decode()
         == "Fitur Monitor IoT belum aktif untuk tenant ini."
     )
+
+
+# ---------- kumbung ----------
+
+
+def test_kumbung_list_scoped(tenant, owner, kumbung, other_tenant, client):
+    other, _other_owner = other_tenant
+    other_kumbung = Kumbung.objects.create(
+        tenant=other, name="Kumbung Rahasia"
+    )
+    inactive = Kumbung.objects.create(
+        tenant=tenant, name="Kumbung Tutup", is_active=False
+    )
+    IoTThreshold.objects.create(
+        tenant=tenant,
+        kumbung=kumbung,
+        temp_min=Decimal("25"),
+        temp_max=Decimal("30"),
+        enabled=True,
+    )
+    WateringSchedule.objects.create(
+        tenant=tenant,
+        kumbung=kumbung,
+        name="Siram Pagi",
+        start_time=dt_time(6, 0),
+        duration_seconds=300,
+        daily=True,
+        enabled=True,
+    )
+    WateringSchedule.objects.create(
+        tenant=tenant,
+        kumbung=kumbung,
+        name="Siram Nonaktif",
+        start_time=dt_time(18, 0),
+        duration_seconds=300,
+        daily=True,
+        enabled=False,
+    )
+    client.force_login(owner)
+
+    response = client.get(reverse("iot-kumbung-list"))
+
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert kumbung.name in content
+    # Kumbung nonaktif tetap tampil dengan penanda status.
+    assert inactive.name in content
+    assert "Nonaktif" in content
+    # Ringkasan ambang dan jumlah jadwal aktif per Kumbung.
+    assert "25,00" in content
+    assert "Belum diset" in content
+    # Kumbung tenant lain tidak boleh bocor.
+    assert other_kumbung.name not in content
+
+
+def test_kumbung_detail_404_cross_tenant(tenant, owner, other_tenant, client):
+    other, _other_owner = other_tenant
+    other_kumbung = Kumbung.objects.create(
+        tenant=other, name="Kumbung Lain"
+    )
+    client.force_login(owner)
+
+    detail_url = reverse("iot-kumbung-detail", args=[other_kumbung.pk])
+    threshold_url = reverse("iot-kumbung-threshold", args=[other_kumbung.pk])
+    schedule_create_url = reverse(
+        "iot-schedule-create", args=[other_kumbung.pk]
+    )
+    schedule_update_url = reverse(
+        "iot-schedule-update", args=[other_kumbung.pk, 999999]
+    )
+    control_url = reverse("iot-control", args=[other_kumbung.pk])
+
+    assert client.get(detail_url).status_code == 404
+    assert client.post(threshold_url).status_code == 404
+    assert client.post(schedule_create_url).status_code == 404
+    assert client.post(schedule_update_url).status_code == 404
+    assert client.post(control_url).status_code == 404
+
+
+def test_threshold_set(tenant, owner, kumbung, client):
+    client.force_login(owner)
+    detail_url = reverse("iot-kumbung-detail", args=[kumbung.pk])
+    threshold_url = reverse("iot-kumbung-threshold", args=[kumbung.pk])
+
+    response = client.post(
+        threshold_url,
+        {
+            "temp_min": "25",
+            "temp_max": "30",
+            "humidity_min": "70",
+            "humidity_max": "90",
+            "enabled": "on",
+        },
+    )
+
+    assert response.status_code == 302
+    assert response.headers["Location"] == detail_url
+    threshold = IoTThreshold.objects.get(tenant=tenant, kumbung=kumbung)
+    assert threshold.temp_min == Decimal("25")
+    assert threshold.temp_max == Decimal("30")
+    assert threshold.humidity_min == Decimal("70")
+    assert threshold.humidity_max == Decimal("90")
+    assert threshold.enabled is True
+
+    # min >= max ditolak: pesan error, nilai lama tidak berubah.
+    response = client.post(
+        threshold_url,
+        {
+            "temp_min": "35",
+            "temp_max": "30",
+            "humidity_min": "70",
+            "humidity_max": "90",
+            "enabled": "on",
+        },
+    )
+    assert response.status_code == 302
+    assert response.headers["Location"] == detail_url
+    followed = client.get(response.headers["Location"])
+    assert (
+        "Suhu minimum harus lebih kecil dari suhu maksimum."
+        in followed.content.decode()
+    )
+    threshold.refresh_from_db()
+    assert threshold.temp_min == Decimal("25")
+    assert threshold.temp_max == Decimal("30")
+
+
+def test_schedule_crud(tenant, owner, kumbung, client):
+    client.force_login(owner)
+    detail_url = reverse("iot-kumbung-detail", args=[kumbung.pk])
+    create_url = reverse("iot-schedule-create", args=[kumbung.pk])
+
+    response = client.post(
+        create_url,
+        {
+            "name": "Siram Pagi",
+            "start_time": "06:00",
+            "duration_seconds": "300",
+            "daily": "on",
+            "weekdays": "",
+            "enabled": "on",
+        },
+    )
+
+    assert response.status_code == 302
+    assert response.headers["Location"] == detail_url
+    schedule = WateringSchedule.objects.get(
+        tenant=tenant, kumbung=kumbung, name="Siram Pagi"
+    )
+    assert schedule.created_by_id == owner.pk
+    followed = client.get(detail_url)
+    assert "Siram Pagi" in followed.content.decode()
+
+    # Tumpang tindih dengan jadwal aktif lain ditolak.
+    response = client.post(
+        create_url,
+        {
+            "name": "Siram Bentrok",
+            "start_time": "06:02",
+            "duration_seconds": "600",
+            "daily": "on",
+            "weekdays": "",
+            "enabled": "on",
+        },
+    )
+    assert response.status_code == 302
+    followed = client.get(response.headers["Location"])
+    assert (
+        "Jadwal penyiraman tidak boleh tumpang tindih dengan jadwal aktif "
+        "lain di Kumbung yang sama." in followed.content.decode()
+    )
+    assert not WateringSchedule.objects.filter(name="Siram Bentrok").exists()
+
+    # Ubah jadwal → tersimpan.
+    update_url = reverse("iot-schedule-update", args=[kumbung.pk, schedule.pk])
+    response = client.post(
+        update_url,
+        {
+            "name": "Siram Pagi",
+            "start_time": "07:00",
+            "duration_seconds": "600",
+            "daily": "on",
+            "weekdays": "",
+            "enabled": "on",
+        },
+    )
+    assert response.status_code == 302
+    followed = client.get(response.headers["Location"])
+    assert "Jadwal penyiraman berhasil diperbarui." in followed.content.decode()
+    schedule.refresh_from_db()
+    assert schedule.start_time == dt_time(7, 0)
+    assert schedule.duration_seconds == 600
+
+
+def test_control_open_creates_command(
+    tenant, owner, kumbung, device_creds, client
+):
+    # device_creds: perangkat pengendali aktif di Kumbung ini.
+    client.force_login(owner)
+    detail_url = reverse("iot-kumbung-detail", args=[kumbung.pk])
+    control_url = reverse("iot-control", args=[kumbung.pk])
+
+    # Buka tanpa durasi → error, tidak ada perintah.
+    response = client.post(control_url, {"action": "open"})
+    assert response.status_code == 302
+    followed = client.get(response.headers["Location"])
+    assert (
+        "Durasi wajib diisi untuk perintah buka." in followed.content.decode()
+    )
+    assert not IrrigationCommand.objects.exists()
+
+    # Jenis perintah tidak valid → error.
+    response = client.post(control_url, {"action": "putus"})
+    assert response.status_code == 302
+    followed = client.get(response.headers["Location"])
+    assert "Jenis perintah tidak valid." in followed.content.decode()
+    assert not IrrigationCommand.objects.exists()
+
+    # Buka dengan durasi valid → perintah pending.
+    response = client.post(control_url, {"action": "open", "duration": "600"})
+    assert response.status_code == 302
+    assert response.headers["Location"] == detail_url
+    command = IrrigationCommand.objects.get(
+        tenant=tenant, kumbung=kumbung
+    )
+    assert command.kind == IrrigationCommand.Kind.OPEN
+    assert command.status == IrrigationCommand.Status.PENDING
+    assert command.duration_seconds == 600
+    assert command.created_by_id == owner.pk
+    followed = client.get(detail_url)
+    assert (
+        "Perintah buka dikirim ke perangkat controller."
+        in followed.content.decode()
+    )
+
+    # Buka kedua saat masih pending → ditolak guard.
+    response = client.post(control_url, {"action": "open", "duration": "600"})
+    assert response.status_code == 302
+    followed = client.get(response.headers["Location"])
+    assert (
+        "Perintah penyiraman sudah pending untuk Kumbung ini."
+        in followed.content.decode()
+    )
+    assert (
+        IrrigationCommand.objects.filter(
+            tenant=tenant, kumbung=kumbung
+        ).count()
+        == 1
+    )
+
+
+def test_control_stop_cancels_open(
+    tenant, owner, kumbung, device_creds, client
+):
+    client.force_login(owner)
+    control_url = reverse("iot-control", args=[kumbung.pk])
+
+    response = client.post(control_url, {"action": "open", "duration": "600"})
+    assert response.status_code == 302
+    response = client.post(control_url, {"action": "stop"})
+    assert response.status_code == 302
+
+    open_command = IrrigationCommand.objects.get(
+        tenant=tenant, kumbung=kumbung, kind=IrrigationCommand.Kind.OPEN
+    )
+    assert open_command.status == IrrigationCommand.Status.CANCELLED
+    stop_command = IrrigationCommand.objects.get(
+        tenant=tenant, kumbung=kumbung, kind=IrrigationCommand.Kind.STOP
+    )
+    assert stop_command.status == IrrigationCommand.Status.PENDING
+    assert stop_command.duration_seconds is None
+
+
+def test_control_without_controller_rejected(tenant, owner, kumbung, client):
+    client.force_login(owner)
+
+    response = client.post(
+        reverse("iot-control", args=[kumbung.pk]),
+        {"action": "open", "duration": "60"},
+    )
+
+    assert response.status_code == 302
+    followed = client.get(response.headers["Location"])
+    assert (
+        "Kumbung ini tidak memiliki perangkat pengendali aktif."
+        in followed.content.decode()
+    )
+    assert not IrrigationCommand.objects.exists()
+
+
+def test_execution_history_shown(
+    tenant, owner, kumbung, device_creds, client
+):
+    device, _raw = device_creds
+    schedule = WateringSchedule.objects.create(
+        tenant=tenant,
+        kumbung=kumbung,
+        name="Siram Sore",
+        start_time=dt_time(17, 0),
+        duration_seconds=300,
+        daily=True,
+    )
+    started = timezone.now() - timedelta(hours=2)
+    ended = started + timedelta(minutes=5)
+    report_executions(
+        device,
+        [
+            {
+                "device_log_id": "exec-1",
+                "schedule_id": schedule.pk,
+                "started_at": started.isoformat(),
+                "ended_at": ended.isoformat(),
+                "status": IrrigationExecution.Status.COMPLETED,
+                "note": "Selesai sesuai jadwal",
+            }
+        ],
+    )
+    client.force_login(owner)
+
+    response = client.get(reverse("iot-kumbung-detail", args=[kumbung.pk]))
+
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert "Siram Sore" in content
+    assert "Selesai sesuai jadwal" in content
+    assert "Berhasil" in content
+    assert device.name in content
+
+
+def test_manager_can_control(
+    tenant, owner, make_member, kumbung, device_creds, client
+):
+    manager = make_member("manager@hifa", Membership.Role.MANAGER)
+    client.force_login(manager)
+
+    assert client.get(reverse("iot-kumbung-list")).status_code == 200
+    assert (
+        client.get(
+            reverse("iot-kumbung-detail", args=[kumbung.pk])
+        ).status_code
+        == 200
+    )
+
+    response = client.post(
+        reverse("iot-control", args=[kumbung.pk]), {"action": "close"}
+    )
+
+    assert response.status_code == 302
+    command = IrrigationCommand.objects.get(
+        tenant=tenant, kumbung=kumbung
+    )
+    assert command.kind == IrrigationCommand.Kind.CLOSE
+    assert command.created_by_id == manager.pk
+
+
+def test_operator_403(
+    tenant, owner, make_member, kumbung, device_creds, client
+):
+    operator = make_member("operator@hifa", Membership.Role.OPERATOR)
+    client.force_login(operator)
+
+    list_response = client.get(reverse("iot-kumbung-list"))
+    assert list_response.status_code == 403
+    assert (
+        list_response.content.decode()
+        == "Anda tidak memiliki hak untuk tindakan ini."
+    )
+
+    detail_response = client.get(
+        reverse("iot-kumbung-detail", args=[kumbung.pk])
+    )
+    assert detail_response.status_code == 403
+
+    control_response = client.post(
+        reverse("iot-control", args=[kumbung.pk]),
+        {"action": "open", "duration": "60"},
+    )
+    assert control_response.status_code == 403
+    assert (
+        control_response.content.decode()
+        == "Anda tidak memiliki hak untuk tindakan ini."
+    )
+    assert not IrrigationCommand.objects.exists()

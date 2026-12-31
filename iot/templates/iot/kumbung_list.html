@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+{% block title %}Kumbung · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Monitor IoT' title='Kumbung' description='Pantau ambang, jadwal penyiraman, dan kendali irigasi tiap Kumbung; kelola dari halaman detail.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='iot' %}
+
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Daftar Kumbung</h2>
+      <p class="ledger-panel__description">Kumbung nonaktif tetap tampil; ringkasan ambang dan jumlah jadwal aktif membantu memilih Kumbung untuk dipantau.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Nama</th>
+          <th>Status</th>
+          <th>Ambang</th>
+          <th>Jadwal aktif</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            <td><div class="font-semibold">{{ row.kumbung.name }}</div></td>
+            <td>
+              {% if row.kumbung.is_active %}
+                {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Aktif' %}
+              {% else %}
+                {% include 'tenancy/partials/status_badge.html' with tone='danger' icon='close' label='Nonaktif' %}
+              {% endif %}
+            </td>
+            <td>{{ row.threshold_summary }}</td>
+            <td>{{ row.active_schedules }}</td>
+            <td>
+              <a class="font-semibold text-primary hover:underline" href="{% url 'iot-kumbung-detail' row.kumbung.pk %}">Detail</a>
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="5" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada Kumbung' description='Tambahkan Kumbung di modul Produksi untuk mulai memantau lingkungan dan penyiraman.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% include 'tenancy/partials/pagination.html' with page_obj=page_obj %}
+  </div>
+</section>
+{% endblock %}
