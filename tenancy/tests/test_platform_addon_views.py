@@ -73,7 +73,7 @@ def test_addon_rentang_terbalik_ditolak_dan_dialog_dibuka(
     assert response.status_code == 200
     html = response.content.decode()
     assert "Tanggal berakhir tidak boleh mendahului tanggal mulai." in html
-    assert f'id="addon-modal-{features["iot"].pk}"' in html
+    assert f'id="addon-template-{features["iot"].pk}"' in html
     assert 'data-open-on-load="true"' in html
     assert not TenantFeatureAddon.objects.filter(tenant=tenant, feature=features["iot"]).exists()
 
@@ -98,7 +98,7 @@ def test_addon_invalid_di_halaman_lanjut_menampilkan_modal_target(
 
     assert response.status_code == 200
     assert response.context["page_obj"].number == 2
-    assert f'id="addon-modal-{features["iot"].pk}"' in html
+    assert f'id="addon-template-{features["iot"].pk}"' in html
     assert 'data-open-on-load="true"' in html
     assert "wajib diisi" in html.lower()
 
