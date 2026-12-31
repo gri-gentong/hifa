@@ -49,7 +49,7 @@ def test_halaman_inventori_dan_modal(client, tenant, owner):
     assert response.status_code == 200
     html = response.content.decode()
     assert "Tambah Material" in html
-    assert 'data-open-on-load="true"' in html
+    assert 'class="form-page"' in html
     assert 'data-angka="qty"' in html
     assert 'data-angka="tarif"' in html
     assert "Penggunaan" in html
