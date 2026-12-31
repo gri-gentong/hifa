@@ -137,7 +137,7 @@
               <details class="row-menu">
                 <summary class="row-menu__trigger" aria-label="Aksi material {{ item.name }}">{% include 'tenancy/partials/icon.html' with name='chevron-down' size='h-4 w-4' %}</summary>
                 <div class="row-menu__content" role="menu">
-                  <button type="button" class="row-menu__item" data-modal-open="material-detail-{{ item.id }}">Detail</button>
+                  <button type="button" class="row-menu__item" data-modal-template="material-detail-{{ item.id }}">Detail</button>
                   <a class="row-menu__item" href="{% url 'pricing-history' 'inventory' 'material' item.id %}">Riwayat harga</a>
                   {% if can_manage %}
                     <a class="row-menu__item" href="{% url 'material-edit' item.id %}">Edit</a>
@@ -162,6 +162,10 @@
     {% include 'inventory/partials/material_detail_modal.html' with item=item %}
   {% endfor %}
 </section>
+<dialog id="hifa-shared-modal" class="mp-form-dialog mp-form-dialog--compact" aria-label="Rincian atau tindakan record">
+  <div data-modal-content></div>
+</dialog>
+
 
 <section class="ledger-panel mt-7">
   <div class="ledger-panel__header flex-col sm:flex-row sm:items-center">
