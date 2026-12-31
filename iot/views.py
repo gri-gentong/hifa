@@ -111,10 +111,25 @@ def iot_dashboard(request):
         # Last execution
         last_execution = IrrigationExecution.objects.filter(tenant=tenant, kumbung=k).order_by("-started_at").first()
         
+        threshold = IoTThreshold.objects.filter(tenant=tenant, kumbung=k).first()
+        threshold_status = "OK"
+        if not threshold or not threshold.enabled:
+            threshold_status = "Wait"
+        elif last_reading:
+            if threshold.temp_max is not None and last_reading.temperature_c is not None and last_reading.temperature_c > threshold.temp_max:
+                threshold_status = "High"
+            elif threshold.temp_min is not None and last_reading.temperature_c is not None and last_reading.temperature_c < threshold.temp_min:
+                threshold_status = "Low"
+            elif threshold.humidity_max is not None and last_reading.humidity_pct is not None and last_reading.humidity_pct > threshold.humidity_max:
+                threshold_status = "High"
+            elif threshold.humidity_min is not None and last_reading.humidity_pct is not None and last_reading.humidity_pct < threshold.humidity_min:
+                threshold_status = "Low"
+
         kumbung_data.append({
             "kumbung": k,
             "last_reading": last_reading,
             "device_status": device_status,
+            "threshold_status": threshold_status,
             "open_alerts_count": open_alerts_count,
             "schedules": schedules,
             "last_execution": last_execution,

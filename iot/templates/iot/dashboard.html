@@ -31,9 +31,21 @@
             {% endif %}
           </div>
           <div>
-            <p class="text-xs text-fg-subtle uppercase font-bold tracking-wider">Alert Terbuka</p>
-            <p class="text-lg font-semibold">{{ item.open_alerts_count }}</p>
+            <p class="text-xs text-fg-subtle uppercase font-bold tracking-wider">Status Ambang</p>
+            <p class="text-lg font-semibold">
+              {% if item.threshold_status == 'OK' %}
+                {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='OK' %}
+              {% elif item.threshold_status == 'Wait' %}
+                {% include 'tenancy/partials/status_badge.html' with tone='neutral' icon='info' label='Wait (Nonaktif)' %}
+              {% else %}
+                {% include 'tenancy/partials/status_badge.html' with tone='danger' icon='alert' label=item.threshold_status %}
+              {% endif %}
+            </p>
           </div>
+        </div>
+
+        <div class="mb-4">
+          <p class="text-xs text-fg-subtle uppercase font-bold tracking-wider">Alert Terbuka: {{ item.open_alerts_count }}</p>
         </div>
 
         <div class="mb-4">
@@ -49,6 +61,11 @@
 
         <div class="mb-4 border-t pt-4 border-subtle">
           <p class="text-xs text-fg-subtle uppercase font-bold tracking-wider mb-2">Kontrol Cepat</p>
+          <div class="flex items-center gap-1 mb-2">
+            <button type="button" class="btn-secondary text-xs py-1 px-2" onclick="document.getElementById('duration-{{ item.kumbung.pk }}').value = 300; document.getElementById('action-{{ item.kumbung.pk }}').value = 'open';">5 mnt</button>
+            <button type="button" class="btn-secondary text-xs py-1 px-2" onclick="document.getElementById('duration-{{ item.kumbung.pk }}').value = 900; document.getElementById('action-{{ item.kumbung.pk }}').value = 'open';">15 mnt</button>
+            <button type="button" class="btn-secondary text-xs py-1 px-2" onclick="document.getElementById('duration-{{ item.kumbung.pk }}').value = 1800; document.getElementById('action-{{ item.kumbung.pk }}').value = 'open';">30 mnt</button>
+          </div>
           <form method="post" action="{% url 'iot-dashboard' %}" class="flex flex-wrap items-end gap-2">
             {% csrf_token %}
             <input type="hidden" name="kumbung" value="{{ item.kumbung.pk }}">
@@ -60,7 +77,7 @@
               </select>
             </div>
             <div class="flex-1 min-w-[80px]" id="duration-wrap-{{ item.kumbung.pk }}">
-              <input type="number" name="duration" placeholder="Detik" class="form-field w-full" min="10" max="3600">
+              <input type="number" name="duration" id="duration-{{ item.kumbung.pk }}" placeholder="Detik" class="form-field w-full" min="10" max="3600">
             </div>
             <button type="submit" class="btn-primary">Kirim</button>
           </form>

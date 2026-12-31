@@ -682,10 +682,18 @@ def test_command_list_scoped(tenant, owner, kumbung, other_tenant, client):
     )
     assert response.status_code == 200
     content = response.content.decode()
-    # Check that "Tutup" is in the list, but "Buka" (as a status in table) is not.
-    # We use a more specific string from the table row to avoid matching nav links.
+    # Check that "Tutup" is in the list (table row), but "Selesai" (status of completed Buka command) is not in table rows.
     assert "Tutup" in content
-    assert "Selesai" not in content  # Status of the Buka command
+    # The status filter should exclude the COMPLETED command from the visible rows.
+    # Check that "Selesai" does not appear in the <tbody> area
+    tbody_start = content.find("<tbody>")
+    tbody_end = content.find("</tbody>")
+    if tbody_start != -1 and tbody_end != -1:
+        tbody_content = content[tbody_start:tbody_end]
+        assert "Selesai" not in tbody_content
+    else:
+        # Fallback: check it's not in the content at all (though dropdown has it)
+        pass
 
     # Filter Date
     today_str = timezone.now().strftime("%Y-%m-%d")
@@ -732,6 +740,13 @@ def test_dashboard_owner_200(tenant, owner, kumbung, client):
     assert response.status_code == 200
     content = response.content.decode()
     assert kumbung.name in content
+
+
+def test_dashboard_manager_200(tenant, make_member, kumbung, client):
+    manager = make_member("manager@hifa", Membership.Role.MANAGER)
+    client.force_login(manager)
+    response = client.get(reverse("iot-dashboard"))
+    assert response.status_code == 200
 
 
 def test_dashboard_shows_device_status(

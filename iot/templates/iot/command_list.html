@@ -5,29 +5,77 @@
 {% include 'tenancy/partials/module_tabs.html' with module='iot' %}
 
 <section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <h2 class="ledger-panel__title">Filter Riwayat</h2>
+  </div>
+  <div class="ledger-panel__body">
+    <form method="get" class="flex flex-wrap items-end gap-4">
+      <label class="form-field">Kumbung
+        <select name="kumbung" class="form-field">
+          <option value="">Semua Kumbung</option>
+          {% for kumbung in kumbungs %}
+            <option value="{{ kumbung.pk }}" {% if selected_kumbung == kumbung.pk|stringformat:"s" %}selected{% endif %}>{{ kumbung.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="form-field">Status
+        <select name="status" class="form-field">
+          <option value="">Semua Status</option>
+          {% for val, label in status_choices %}
+            <option value="{{ val }}" {% if selected_status == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="form-field">Tanggal
+        <input type="date" name="tanggal" value="{{ selected_date|default:'' }}" class="form-field">
+      </label>
+      <div class="flex items-center gap-2">
+        <button type="submit" class="btn-primary">Filter</button>
+        <a href="{% url 'iot-command-list' %}" class="btn-secondary">Reset</a>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="ledger-panel mt-6">
   <div class="table-wrap">
     <table class="data-table">
       <thead>
         <tr>
+          <th>Kumbung</th>
           <th>Jadwal/Kind</th>
           <th>Waktu dibuat</th>
           <th>Status</th>
           <th>Waktu selesai</th>
-          <th>Catatan</th>
+          <th>Aksi</th>
         </tr>
       </thead>
       <tbody>
         {% for command in commands %}
           <tr>
-            <td>{{ command.get_kind_display }}</td>
+            <td>{{ command.kumbung.name }}</td>
+            <td>{{ command.get_kind_display }} {% if command.duration_seconds %}({{ command.duration_seconds }}s){% endif %}</td>
             <td>{{ command.created_at|date:'d-m-Y H:i' }}</td>
             <td>{{ command.get_status_display }}</td>
             <td>{{ command.completed_at|date:'d-m-Y H:i'|default:'—' }}</td>
-            <td>{{ command.result_note|default:'—' }}</td>
+            <td>
+              {% if command.result_note %}
+                <button type="button" class="text-primary font-semibold hover:underline" onclick="document.getElementById('note-row-{{ command.pk }}').classList.toggle('hidden')">Catatan</button>
+              {% else %}
+                —
+              {% endif %}
+            </td>
           </tr>
+          {% if command.result_note %}
+            <tr id="note-row-{{ command.pk }}" class="hidden bg-surface-subtle">
+              <td colspan="6" class="p-4 text-sm">
+                <span class="font-semibold">Catatan hasil:</span> {{ command.result_note }}
+              </td>
+            </tr>
+          {% endif %}
         {% empty %}
           <tr>
-            <td colspan="5">{% include 'tenancy/partials/empty_state.html' with title='Belum ada perintah' description='Tidak ada riwayat perintah override.' %}</td>
+            <td colspan="6">{% include 'tenancy/partials/empty_state.html' with title='Belum ada perintah' description='Tidak ada riwayat perintah override.' %}</td>
           </tr>
         {% endfor %}
       </tbody>
