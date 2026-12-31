@@ -180,8 +180,8 @@ def _assert_add_line_buttons_at_bottom_left(html):
 def test_tombol_tambah_baris_repeater_di_bawah_kiri_form_page(client, tenant, owner):
     client.force_login(owner)
     cases = (
-        ("production-mixing", None),
-        ("production-logging", None),
+        ("production-mixing", "production-mixing-create"),
+        ("production-logging", "production-logging-create"),
         ("production-sterilization", "production-sterilization-create"),
         ("production-inoculation", "production-inoculation-create"),
         ("production-bibit", "production-bibit-recipe-create"),
@@ -273,7 +273,7 @@ def test_alur_lengkap_lewat_view_dan_modal_gagal_terbuka_kembali(client, tenant,
         else:
             assert "data-line-repeater" in html
 
-    # Mixing tidak valid membuka kembali modal dan menampilkan pesan galat.
+    # Mixing tidak valid kembali ke Form Page dan menampilkan pesan galat.
     response = client.post(
         reverse("production-mixing-create"),
         {
@@ -284,7 +284,7 @@ def test_alur_lengkap_lewat_view_dan_modal_gagal_terbuka_kembali(client, tenant,
     )
     assert response.status_code == 200
     html = response.content.decode()
-    assert 'data-open-on-load="true"' in html
+    assert 'class="form-page"' in html
     assert "Tambahkan minimal satu bahan" in html
 
     response = client.post(
@@ -407,7 +407,7 @@ def test_validasi_stok_dan_sumber_gagal_tanpa_error_500(client, tenant, owner):
     )
     assert response.status_code == 200
     html = response.content.decode()
-    assert 'data-open-on-load="true"' in html
+    assert 'class="form-page"' in html
     assert "tidak mencukupi" in html
     assert not MixingBatch.objects.filter(tenant=tenant).exists()
 
@@ -786,10 +786,16 @@ def test_resep_mixing_lewat_view_dipilih_dan_menghitung_estimasi_batch(
     assert page.status_code == 200
     html = page.content.decode()
     assert "Pengaturan Resep Mixing" in html
-    assert 'id="mixing-recipe-modal"' in html
-    assert 'id="mixing-recipe-data"' in html
-    assert 'name="recipe_version"' in html
-    assert "data-mixing-recipe-form" in html
+    recipe_page = client.get(reverse("production-mixing-recipe-create"))
+    assert recipe_page.status_code == 200
+    recipe_html = recipe_page.content.decode()
+    assert 'class="form-page"' in recipe_html
+    assert "data-line-repeater" in recipe_html
+    batch_page = client.get(reverse("production-mixing-create"))
+    batch_html = batch_page.content.decode()
+    assert 'id="mixing-recipe-data"' in batch_html
+    assert 'name="recipe_version"' in batch_html
+    assert "data-mixing-recipe-form" in batch_html
 
     response = client.post(
         reverse("production-mixing-recipe-create"),
@@ -909,7 +915,7 @@ def test_resep_mixing_validasi_isolasi_peran_dan_fitur(
     )
     assert response.status_code == 200
     html = response.content.decode()
-    assert 'data-open-on-load="true"' in html
+    assert 'class="form-page"' in html
     assert "Bahan tidak tersedia untuk resep Mixing tenant ini." in html
     assert not MixingRecipe.objects.filter(tenant=tenant).exists()
 
