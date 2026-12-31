@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% load number_format %}
-{% block title %}Pengguna Tenant · Hifa{% endblock %}
+{% block title %}Pengguna Tenant · Hifa<dialog id="hifa-shared-modal" class="mp-form-dialog mp-form-dialog--narrow" aria-label="Ubah akses anggota"><div data-modal-content></div></dialog>
+{% endblock %}
 {% block content %}
 <header class="page-header">
   <div class="page-header__intro">
@@ -37,7 +38,7 @@
       <tbody>
         {% for membership in members %}
           {% if can_manage %}
-          <dialog id="member-modal-{{ membership.id }}" class="mp-form-dialog" aria-labelledby="member-modal-title-{{ membership.id }}">
+          <template id="member-template-{{ membership.id }}" class="mp-form-dialog">
             <form method="post" action="{% url 'member-update' membership.id %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
               <div class="mp-form-dialog__header" data-modal-header>
                 <div><h2 id="member-modal-title-{{ membership.id }}" class="text-lg font-bold">Ubah akses {{ membership.user.get_full_name|default:membership.user.email }}</h2><p class="mt-1 text-sm text-fg-muted">Perubahan langsung berlaku untuk tenant ini.</p></div>
@@ -57,7 +58,27 @@
               </div>
               <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Simpan</button></div>
             </form>
-          </dialog>
+          >
+            <form method="post" action="{% url 'member-update' membership.id %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
+              <div class="mp-form-dialog__header" data-modal-header>
+                <div><h2 id="member-modal-title-{{ membership.id }}" class="text-lg font-bold">Ubah akses {{ membership.user.get_full_name|default:membership.user.email }}</h2><p class="mt-1 text-sm text-fg-muted">Perubahan langsung berlaku untuk tenant ini.</p></div>
+                <button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+              </div>
+              <div class="mp-form-dialog__scroll-body">
+                <div class="form-grid">
+                  <div class="form-grid__cell form-grid__cell--half">
+                    <label for="member-role-{{ membership.id }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Peran</label>
+                    <select id="member-role-{{ membership.id }}" name="role" class="form-field">{% for value,label in role_choices %}<option value="{{ value }}" {% if membership.role == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+                  </div>
+                  <div class="form-grid__cell form-grid__cell--half">
+                    <label for="member-status-{{ membership.id }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">Status</label>
+                    <select id="member-status-{{ membership.id }}" name="is_active" class="form-field"><option value="1" {% if membership.is_active %}selected{% endif %}>Aktif</option><option value="0" {% if not membership.is_active %}selected{% endif %}>Nonaktif</option></select>
+                  </div>
+                </div>
+              </div>
+              <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Simpan</button></div>
+            </form>
+          </template>
           {% endif %}
           <tr>
             <td data-label="Nama">
@@ -74,7 +95,7 @@
               {% endif %}
             </td>
             <td data-label="Bergabung">{{ membership.joined_at|date:'d M Y' }}</td>
-            <td data-label="Aksi">{% if can_manage %}<button type="button" class="btn-secondary btn-sm" data-modal-open="member-modal-{{ membership.id }}">Ubah</button>{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
+            <td data-label="Aksi">{% if can_manage %}<button type="button" class="btn-secondary btn-sm" data-modal-template="member-template-{{ membership.id }}">Ubah</button>{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
           </tr>
         {% empty %}
           <tr>
