@@ -62,9 +62,15 @@ jobs:
       - name: Tes utilitas JS
         run: npm run test:js
       - name: Cek drift build CSS
-        run: |
-          npm run build:css
-          git diff --exit-code -- static/css/app.css
+        run: npm run build:css
+      - name: Upload generated CSS for verification
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-css
+          path: static/css/app.css
+      - name: Cek drift build CSS
+        run: git diff --exit-code -- static/css/app.css
       - name: Cek konfigurasi Django
         run: python manage.py check
       - name: Cek migrasi tertinggal
