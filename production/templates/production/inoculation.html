@@ -9,7 +9,7 @@
 {% if can_manage %}
 <div class="page-actions">
   <div class="page-actions__group page-actions__group--end">
-    <button type="button" class="btn-primary" data-modal-open="inoculation-modal">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Catat Inokulasi</button>
+    <a href="{% url 'production-inoculation-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Catat Inokulasi</a>
   </div>
 </div>
 {% endif %}
