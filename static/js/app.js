@@ -788,6 +788,23 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('dialog.mp-form-dialog[data-open-on-load="true"]').forEach((dialog) => {
     if (!dialog.open) dialog.showModal();
   });
+  document.querySelectorAll('template[data-open-on-load="true"]').forEach((template) => {
+    const dialog = document.getElementById('hifa-shared-modal');
+    const content = dialog?.querySelector('[data-modal-content]');
+    if (!dialog?.showModal || !content) return;
+    content.replaceChildren(template.content.cloneNode(true));
+    const heading = content.querySelector('h1[id], h2[id], h3[id]');
+    const description = content.querySelector('.mp-form-dialog__header p');
+    if (heading) dialog.setAttribute('aria-labelledby', heading.id);
+    if (description) {
+      if (!description.id) description.id = 'hifa-shared-modal-description';
+      dialog.setAttribute('aria-describedby', description.id);
+    }
+    initializeFormErrors(dialog);
+    initializeModals(dialog);
+    dialog.showModal();
+    focusValidationErrors(dialog);
+  });
   focusValidationErrors(document);
 });
 
