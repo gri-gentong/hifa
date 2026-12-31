@@ -1,7 +1,6 @@
 {% extends 'base.html' %}
 {% load number_format %}
-{% block title %}Admin Tenant · Hifa<dialog id="hifa-shared-modal" class="mp-form-dialog mp-form-dialog--compact" aria-label="Pengelolaan tenant"><div data-modal-content></div></dialog>
-{% endblock %}
+{% block title %}Admin Tenant · Hifa{% endblock %}
 {% block content %}
 {% include 'tenancy/partials/page_header.html' with eyebrow='Pusat kendali platform' title='Admin Tenant' description='Kelola tenant, paket langganan, status, dan jumlah add-on.' %}
 
@@ -183,4 +182,5 @@
   </div>
 </section>
 <footer class="mt-8 flex justify-between border-t border-line pt-4 text-xs text-fg-subtle"><span>© {% now 'Y' %} Hifa · Platform administration</span><span>Data langganan tenant</span></footer>
+<dialog id="hifa-shared-modal" class="mp-form-dialog mp-form-dialog--compact" aria-label="Pengelolaan tenant"><div data-modal-content></div></dialog>
 {% endblock %}
