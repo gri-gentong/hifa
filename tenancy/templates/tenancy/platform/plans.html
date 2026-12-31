@@ -1,7 +1,6 @@
 {% extends 'base.html' %}
 {% load number_format %}
-{% block title %}Paket Langganan · Hifa<dialog id="hifa-shared-modal" class="mp-form-dialog mp-form-dialog--compact" aria-label="Edit paket"><div data-modal-content></div></dialog>
-{% endblock %}
+{% block title %}Paket Langganan · Hifa{% endblock %}
 {% block content %}
 {% include 'tenancy/partials/page_header.html' with eyebrow='Pusat kendali platform' title='Paket Langganan' description='Atur harga, batas pengguna, dan fitur setiap paket.' %}
 
@@ -68,12 +67,13 @@
   </form>
 </dialog>
 {% for plan in plans %}
-<dialog id="plan-edit-modal-{{ plan.pk }}" class="mp-form-dialog" aria-labelledby="plan-edit-title-{{ plan.pk }}"{% if open_modal == 'edit' and edit_plan_id == plan.pk %} data-open-on-load="true"{% endif %}>
+<template id="plan-edit-template-{{ plan.pk }}" class="mp-form-dialog" aria-labelledby="plan-edit-title-{{ plan.pk }}"{% if open_modal == 'edit' and edit_plan_id == plan.pk %} data-open-on-load="true"{% endif %}>
   <form method="post" action="{% url 'plan-edit' plan.pk %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
     <div class="mp-form-dialog__header" data-modal-header><div><h2 id="plan-edit-title-{{ plan.pk }}" class="text-lg font-bold">Edit paket {{ plan.name }}</h2><p class="mt-1 text-sm text-fg-muted">Centang modul dan subfitur yang diberikan. Perubahan langsung memengaruhi tenant aktif.</p></div><button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button></div>
     <div class="mp-form-dialog__scroll-body">{% if plan.edit_form.non_field_errors %}<div class="form-alert mb-4" role="alert">{% for error in plan.edit_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}{% include 'tenancy/platform/_plan_form_fields.html' with form=plan.edit_form %}</div>
     <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Simpan perubahan</button></div>
   </form>
-</dialog>
+</template>
 {% endfor %}
+<dialog id="hifa-shared-modal" class="mp-form-dialog mp-form-dialog--compact" aria-label="Edit paket"><div data-modal-content></div></dialog>
 {% endblock %}
