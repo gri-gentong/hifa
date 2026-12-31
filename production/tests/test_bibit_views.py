@@ -310,7 +310,7 @@ def test_form_inokulasi_hanya_menawarkan_bibit_f2(client, tenant, owner):
     variety = _variety(tenant)
     products = _products(tenant, variety)
     client.force_login(owner)
-    response = client.get(reverse("production-inoculation"))
+    response = client.get(reverse("production-inoculation-create"))
     assert response.status_code == 200
     form = response.context["allocation_form_template"]
     offered = set(form.fields["seed_material"].queryset.values_list("pk", flat=True))
@@ -321,20 +321,20 @@ def test_form_inokulasi_hanya_menawarkan_bibit_f2(client, tenant, owner):
 
 def test_halaman_inokulasi_menampilkan_peringatan_varietas_dan_f2(client, tenant, owner):
     client.force_login(owner)
-    response = client.get(reverse("production-inoculation"))
+    response = client.get(reverse("production-inoculation-create"))
     html = response.content.decode()
     assert "Belum ada jenis jamur aktif" in html
     assert reverse("business-settings") in html
 
     variety = _variety(tenant)
-    response = client.get(reverse("production-inoculation"))
+    response = client.get(reverse("production-inoculation-create"))
     html = response.content.decode()
     assert "Stok Bibit F2 masih nol" in html
     assert reverse("production-bibit") in html
 
     products = _products(tenant, variety)
     _stock(tenant, owner, products["F2"].material, "2", "1000")
-    response = client.get(reverse("production-inoculation"))
+    response = client.get(reverse("production-inoculation-create"))
     html = response.content.decode()
     assert "Stok Bibit F2 masih nol" not in html
 
