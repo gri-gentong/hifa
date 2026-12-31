@@ -1536,9 +1536,10 @@ def production_bibit_list(request):
 
 
 @production_bibit_manager_required
-@require_POST
 def production_bibit_recipe_create(request):
     tenant = request.tenant
+    if request.method != "POST":
+        return render(request, "production/bibit_recipe_form.html", _bibit_context(request))
     header = BibitRecipeForm(request.POST, tenant=tenant)
     line_forms, rows, line_invalid, limit_exceeded = _bibit_recipe_material_lines(
         request, tenant
@@ -1558,7 +1559,7 @@ def production_bibit_recipe_create(request):
             return redirect("production-bibit")
     messages.error(request, "Resep Produksi Bibit belum tersimpan. Periksa kembali bahan dan takarannya.")
     return render(
-        request, "production/bibit.html",
+        request, "production/bibit_recipe_form.html",
         _bibit_context(
             request, recipe_form=header, recipe_line_forms=line_forms,
             recipe_modal_open=True,
