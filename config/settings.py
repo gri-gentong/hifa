@@ -3,6 +3,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
@@ -285,6 +286,17 @@ CELERY_TIMEZONE = TIME_ZONE
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
+CELERY_BEAT_SCHEDULE = {
+    "iot-watchdog": {
+        "task": "iot.tasks.run_watchdog",
+        "schedule": 300.0,
+    },
+    "iot-cleanup-readings": {
+        "task": "iot.tasks.cleanup_readings",
+        "schedule": crontab(hour=3),
+    },
+}
+IOT_READING_RETENTION_DAYS = env_int("IOT_READING_RETENTION_DAYS", 90)
 
 # ===== REST API =====
 REST_FRAMEWORK = {
