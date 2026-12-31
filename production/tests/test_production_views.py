@@ -253,8 +253,8 @@ def test_alur_lengkap_lewat_view_dan_modal_gagal_terbuka_kembali(client, tenant,
     today = timezone.localdate()
 
     for url_name, text, form_name in (
-        ("production-mixing", "Mixing Baglog", None),
-        ("production-logging", "Logging Baglog", None),
+        ("production-mixing", "Mixing Baglog", "production-mixing-create"),
+        ("production-logging", "Logging Baglog", "production-logging-create"),
         ("production-sterilization", "Sterilisasi Baglog", "production-sterilization-create"),
         ("production-inoculation", "Inokulasi Baglog", "production-inoculation-create"),
     ):
