@@ -66,13 +66,17 @@ def test_halaman_inventori_dan_modal(client, tenant, owner):
     assert "Pembelian Bahan" in html
     assert "filter-form" in html
     assert "Catat pembelian" in html
-    assert "data-line-repeater" in html
-    assert "data-next-index" in html
+    form_response = client.get(reverse("material-purchase-create"))
+    assert form_response.status_code == 200
+    form_html = form_response.content.decode()
+    assert 'class="form-page"' in form_html
+    assert "data-line-repeater" in form_html
+    assert "data-next-index" in form_html
 
 
-def test_tombol_tambah_baris_pembelian_di_bawah_kiri_modal(client, tenant, owner):
+def test_tombol_tambah_baris_pembelian_di_bawah_kiri_form_page(client, tenant, owner):
     client.force_login(owner)
-    response = client.get(reverse("material-purchases"))
+    response = client.get(reverse("material-purchase-create"))
     assert response.status_code == 200
     html = response.content.decode()
     repeater = html.split("data-line-repeater", 1)[1]
@@ -203,7 +207,7 @@ def test_buat_material_pemasok_dan_pembelian_lewat_form(client, tenant, owner):
     )
     assert response.status_code == 200
     html = response.content.decode()
-    assert 'data-open-on-load="true"' in html
+    assert 'class="form-page"' in html
     assert "Tambahkan minimal satu baris" in html
 
     response = client.post(
@@ -371,16 +375,16 @@ def test_tabel_material_ringkas_dan_modal_detail_memuat_semua_informasi(
         "Kondisi",
         "Aksi",
     ]
-    assert f'data-modal-open="material-detail-{material.pk}"' in section
+    assert f'data-modal-template="material-detail-{material.pk}"' in section
     assert f'id="material-detail-{material.pk}"' in section
     assert f'id="material-detail-{other.pk}"' in section
 
     dialog = section.split(
-        f'<dialog id="material-detail-{material.pk}"', 1
-    )[1].split("</dialog>", 1)[0]
+        f'<template id="material-detail-{material.pk}"', 1
+    )[1].split("</template>", 1)[0]
     other_dialog = section.split(
-        f'<dialog id="material-detail-{other.pk}"', 1
-    )[1].split("</dialog>", 1)[0]
+        f'<template id="material-detail-{other.pk}"', 1
+    )[1].split("</template>", 1)[0]
     assert "Serbuk Kayu" in dialog
     assert "Serbuk Kayu" not in other_dialog
     assert "Air" in other_dialog
@@ -418,7 +422,7 @@ def test_operator_melihat_detail_tanpa_aksi_kelola_material(
     html = client.get(reverse("material-list")).content.decode()
     section = html.split("Daftar material", 1)[1].split("Riwayat mutasi stok", 1)[0]
 
-    assert f'data-modal-open="material-detail-{material.pk}"' in section
+    assert f'data-modal-template="material-detail-{material.pk}"' in section
     assert "Riwayat harga" in section
     assert reverse("material-edit", args=[material.pk]) not in section
     assert reverse("material-price-correction", args=[material.pk]) not in section
