@@ -1,7 +1,6 @@
 {% extends 'base.html' %}
 {% load number_format %}
-{% block title %}Pengguna Tenant · Hifa<dialog id="hifa-shared-modal" class="mp-form-dialog mp-form-dialog--narrow" aria-label="Ubah akses anggota"><div data-modal-content></div></dialog>
-{% endblock %}
+{% block title %}Pengguna Tenant · Hifa{% endblock %}
 {% block content %}
 <header class="page-header">
   <div class="page-header__intro">
@@ -110,4 +109,5 @@
   </div>
 </section>
 <footer class="mt-8 flex justify-between border-t border-line pt-4 text-xs text-fg-subtle"><span>© {% now 'Y' %} Hifa · Administrasi akses</span><span>{{ tenant.name }}</span></footer>
+<dialog id="hifa-shared-modal" class="mp-form-dialog mp-form-dialog--narrow" aria-label="Ubah akses anggota"><div data-modal-content></div></dialog>
 {% endblock %}
