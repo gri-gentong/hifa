@@ -33,8 +33,9 @@ Pembagian tanggung jawab:
 
 Tidak ada endpoint cloud untuk memicu slot jadwal terjadwal — slot dimiliki
 perangkat. Dengan demikian tidak ada penyiraman ganda secara desain: command
-cloud hanya untuk override. Setiap respons API yang berhasil memperbarui
-`last_seen_at` perangkat (heartbeat).
+cloud hanya untuk override. Setiap permintaan yang lolos autentikasi
+memperbarui `last_seen_at` perangkat sebagai heartbeat, termasuk respons `400`
+(validasi payload), `403`, dan `404` — bukan hanya respons `200`.
 
 Satu Kumbung dapat memiliki banyak perangkat sensor, tetapi **maksimal satu
 perangkat aktif dengan `is_controller=True`**. Hanya controller yang menerima
@@ -313,9 +314,11 @@ opsional berupa teks ≤200 karakter (`"Catatan hasil perintah harus berupa teks
 - **Interval poll 5–15 detik** untuk controller (mis. 10 detik); perangkat sensor
   cukup mengirim pembacaan setiap 1–5 menit sambil menjaga heartbeat minimal
   satu kali per 15 menit agar tidak terpicu alert `device_offline`.
-- Satu siklus controller: sinkronkan jam (bila perlu) → `GET /schedules/` →
-  `GET /commands/` → bila ada command, `claim`, eksekusi, `result` → flush
-  antrean `POST /readings/` dan `POST /executions/` (pecah per ≤500 item).
+- Satu siklus controller: sinkronkan jam (bila perlu) → `GET /commands/` dan
+  `GET /schedules/` (fetch jadwal **hanya untuk memperbarui cache**, bukan
+  memicu relay) → bila ada command, `claim`, eksekusi, `result` dengan
+  **pengecekan command mendahului aktivasi relay / slot jadwal lokal** (§5.5)
+  → flush antrean `POST /readings/` dan `POST /executions/` (pecah per ≤500 item).
 - **Retry/backoff eksponensial** saat timeout koneksi, TLS/DNS gagal, atau 5xx:
   mis. 2 → 4 → 8 → 16 → 30 → 60 detik dengan jitter, plafon 60 detik; kembali
   ke interval normal setelah satu siklus sukses. Jangan mengulang request yang
@@ -323,10 +326,18 @@ opsional berupa teks ≤200 karakter (`"Catatan hasil perintah harus berupa teks
 - **Idempotensi `device_log_id`**: setiap item antrean diberi ID unik stabil
   yang **tidak berubah saat retry** (mis. gabungan prefix `rd-`/`ex-`, counter
   monotonic, dan waktu kejadian, ≤100 karakter). Simpan antrean log di media
-  persisten perangkat (LittleFS/SPIFFS/NVS/EEPROM) **sebelum** mengirim; hapus
-  entri hanya setelah menerima HTTP `200` dengan `accepted + duplicates` yang
-  mencakup item tersebut. Dengan begitu retry setelah timeout tidak menggandakan
-  data maupun alert.
+  persisten perangkat (LittleFS/SPIFFS/NVS/EEPROM) **sebelum** mengirim.
+  **HTTP `200` adalah ACK untuk seluruh batch yang dikirim**; field
+  `accepted`, `duplicates`, dan `alerts_created` hanya informasi, bukan syarat
+  ACK. Setelah `200`, hapus semua entri batch dari antrean — termasuk pembacaan
+  di luar rentang layak (suhu -20..60 °C, kelembapan 0..100 %): server sengaja
+  tidak menyimpannya dan tidak menaikkan `accepted` maupun `duplicates`, tetapi
+  tetap menaikkan `alerts_created` bila alert `sensor_invalid` baru dibuat
+  (dedup berlaku). **Jangan mengulang item tersebut**, karena akan memicu retry
+  tanpa akhir. Retry dengan `device_log_id` yang sama hanya untuk timeout,
+  gangguan jaringan, atau 5xx; bila menerima `400` (payload ditolak), perbaiki
+  payload terlebih dahulu tanpa mengganti `device_log_id`. Dengan begitu retry
+  tidak menggandakan data maupun alert.
 - Antrean wajib bertahan saat reboot, fitur lapsed (`403`), dan internet putus.
   Bila kapasitas penuh, prioritaskan laporan eksekusi dan hasil perintah, lalu
   pembacaan terbaru; jangan menimpa entri yang belum di-ACK sembarangan.
@@ -398,7 +409,9 @@ dapat menggantikannya.
 ### 5.5 Prioritas perintah cloud atas jadwal lokal
 
 - Pada setiap siklus poll, periksa `GET /commands/` **lebih dulu** sebelum
-  memulai slot jadwal lokal yang jatuh pada siklus itu.
+  mengaktifkan relay atau memulai slot jadwal lokal yang jatuh pada siklus itu;
+  `GET /schedules/` pada siklus yang sama hanya memperbarui cache jadwal, bukan
+  perintah untuk menyiram.
 - Bila ada command `pending`: `claim` terlebih dahulu. Command `stop`/`close`
   segera menutup katup dan membatalkan/menghentikan eksekusi jadwal lokal yang
   sedang berjalan; command `open` membuka katup selama `duration_seconds`
@@ -498,7 +511,7 @@ Jenis alert yang dikenal: `temp_low`, `temp_high`, `humidity_low`,
 
 const char* HOST = "https://hifa.example/api/v1/iot/";
 const char* DEVICE_CODE = "KMB-A-SENSOR-01";
-const char* DEVICE_TOKEN = "isi-token-dari-UI-saat-provisioning";
+const char* DEVICE_TOKEN = "placeholder-saat-provisioning"; // ganti dari UI, simpan di flash perangkat; jangan commit token mentah ke source bersama
 // Konstanta board (sesuaikan wiring): RELAY_PIN, RELAY_CLOSED, WIFI_SSID, WIFI_PASS.
 uint32_t seq = 0; // counter monotonic untuk device_log_id unik
 
@@ -529,6 +542,7 @@ http.addHeader("X-Device-Code", DEVICE_CODE);
 http.addHeader("X-Device-Token", DEVICE_TOKEN);
 int code = http.POST(body);
 http.end();
-// if (code == 200) hapus entri dari antrean flash; else retry dengan backoff
-// (2, 4, 8, 16, 30, 60 dtk) memakai logId yang SAMA — jangan buat ID baru.
+// if (code == 200) hapus seluruh batch dari antrean flash (200 = ACK,
+// termasuk untuk pembacaan di luar rentang yang memicu sensor_invalid);
+// else retry dengan backoff (2, 4, 8, 16, 30, 60 dtk) memakai logId yang SAMA.
 ```
