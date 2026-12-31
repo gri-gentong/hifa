@@ -1,8 +1,5 @@
 name: CI
 
-permissions:
-  contents: write
-
 on:
   push:
     branches: [main]
@@ -40,8 +37,6 @@ jobs:
       CELERY_TASK_ALWAYS_EAGER: "1"
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.head_ref || github.ref_name }}
       - name: Dependensi sistem PDF
         run: |
           sudo apt-get update
@@ -67,18 +62,9 @@ jobs:
       - name: Tes utilitas JS
         run: npm run test:js
       - name: Cek drift build CSS
-        run: npm run build:css
-      - name: Commit generated CSS to this branch
         run: |
-          if ! git diff --quiet -- static/css/app.css; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add static/css/app.css
-            git commit -m "build(css): sync generated stylesheet"
-            git push origin "HEAD:${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
-          fi
-      - name: Verify CSS build is clean
-        run: git diff --exit-code -- static/css/app.css
+          npm run build:css
+          git diff --exit-code -- static/css/app.css
       - name: Cek konfigurasi Django
         run: python manage.py check
       - name: Cek migrasi tertinggal
