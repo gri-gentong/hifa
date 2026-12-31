@@ -601,7 +601,8 @@ def test_form_containers_are_explicit_and_repeaters_are_not_inside_dialogs():
         if "data-line-repeater" not in content:
             continue
         repeater_templates.append(path)
-        for dialog in re.findall(r"<dialog\\b[\\s\\S]*?</dialog>", content):
+        for chunk in content.split("<dialog")[1:]:
+            dialog = chunk.split("</dialog>", 1)[0]
             assert "data-line-repeater" not in dialog, path
     assert repeater_templates
     for relative in (
