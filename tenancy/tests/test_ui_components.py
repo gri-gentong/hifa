@@ -580,3 +580,36 @@ def test_css_workspace_panel_memuaskan_hierarki_visual():
     assert ".nav-workflow-group__items" in css
     assert ".sidebar-mini .nav-workflow-group__items" in css
     assert ".app-sidebar" in css
+
+
+
+def test_form_containers_are_explicit_and_repeaters_are_not_inside_dialogs():
+    root = Path(settings.BASE_DIR)
+    app_js = (root / "static/js/app.js").read_text(encoding="utf-8")
+    css = (root / "static/css/input.css").read_text(encoding="utf-8")
+
+    # Form layout must be selected by the template, not wrapped globally.
+    assert "document.createElement('dialog')" not in app_js
+    assert "Form dan overlay eksplisit" in app_js
+    assert ".mp-form-dialog--narrow" in css
+    assert ".mp-form-dialog--drawer" in css
+    assert ".form-page__footer" in css
+
+    repeater_templates = []
+    for path in sorted(root.glob("*/templates/**/*.html")):
+        content = path.read_text(encoding="utf-8")
+        if "data-line-repeater" not in content:
+            continue
+        repeater_templates.append(path)
+        for dialog in re.findall(r"<dialog\\b[\\s\\S]*?</dialog>", content):
+            assert "data-line-repeater" not in dialog, path
+    assert repeater_templates
+    for relative in (
+        "inventory/templates/inventory/purchase_form.html",
+        "production/templates/production/sterilization_form.html",
+        "production/templates/production/inoculation_form.html",
+    ):
+        page = (root / relative).read_text(encoding="utf-8")
+        assert 'class="form-page"' in page
+        assert "data-line-repeater" in page
+        assert "<dialog" not in page
