@@ -801,6 +801,38 @@ function initializeFormErrors(root) {
         field.classList.add('field-invalid');
       });
     });
+
+    const invalidFields = [...form.querySelectorAll('[aria-invalid="true"]')];
+    const summaryMessages = errors
+      .filter((error) => error.classList.contains('form-alert'))
+      .map((error) => error.textContent.trim())
+      .filter(Boolean);
+    if ((invalidFields.length || summaryMessages.length) && !form.querySelector(':scope > .form-error-summary')) {
+      const summary = document.createElement('div');
+      summary.className = 'form-error-summary';
+      summary.setAttribute('role', 'alert');
+      const heading = document.createElement('h2');
+      heading.className = 'text-sm font-semibold';
+      heading.textContent = 'Periksa kembali formulir';
+      summary.append(heading);
+      const list = document.createElement('ul');
+      summaryMessages.forEach((message) => {
+        const item = document.createElement('li');
+        item.textContent = message;
+        list.append(item);
+      });
+      invalidFields.forEach((field) => {
+        const item = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = '#' + field.id;
+        link.textContent = form.querySelector('label[for="' + field.id + '"]')?.textContent.trim() || field.name || 'Field wajib';
+        link.addEventListener('click', () => field.focus());
+        item.append(link);
+        list.append(item);
+      });
+      summary.append(list);
+      form.prepend(summary);
+    }
   });
 }
 
@@ -1017,6 +1049,15 @@ document.addEventListener('click', (event) => {
     return;
   }
   applyPaySelection();
+});
+
+window.addEventListener('beforeunload', (event) => {
+  const dirty = [...document.querySelectorAll('form[data-hifa-dirty="true"]')]
+    .some((form) => form.dataset.submitting !== 'true');
+  if (dirty) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
 });
 
 document.addEventListener('close', (event) => {
