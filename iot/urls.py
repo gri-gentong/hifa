@@ -52,4 +52,5 @@ urlpatterns = [
         name="iot-control",
     ),
     path("perintah/", views.iot_command_list, name="iot-command-list"),
+    path("alert/<int:pk>/ack/", views.iot_alert_ack, name="iot-alert-ack"),
 ]

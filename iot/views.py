@@ -12,6 +12,7 @@ from production.models import Kumbung
 from tenancy.access import tenant_role
 
 from .access import IOT_DEVICE_ROLES, IOT_MANAGER_ROLES, iot_roles_required
+from .alerts import acknowledge_alert, open_alerts_queryset
 from .device_auth import generate_device_token
 from .forms import DeviceForm, IoTThresholdForm, WateringScheduleForm
 from .models import (
@@ -46,12 +47,140 @@ def _paginate(items, request, *, page_size=PAGE_SIZE):
 # ---------- placeholder ----------
 
 
+@iot_roles_required(*IOT_MANAGER_ROLES)
 def iot_dashboard(request):
-    return HttpResponse("", status=200)
+    tenant = request.tenant
+    if request.method == "POST":
+        kumbung_id = request.POST.get("kumbung")
+        kumbung = get_object_or_404(Kumbung, pk=kumbung_id, tenant=tenant)
+        action = (request.POST.get("action") or "").strip()
+        kind = CONTROL_ACTIONS.get(action)
+        if kind is None:
+            messages.error(request, "Jenis perintah tidak valid.")
+            return redirect("iot-dashboard")
+        duration_seconds = None
+        if kind == IrrigationCommand.Kind.OPEN:
+            raw_duration = (request.POST.get("duration") or "").strip()
+            if raw_duration:
+                try:
+                    duration_seconds = int(raw_duration)
+                except ValueError:
+                    duration_seconds = None
+        try:
+            create_command(
+                kumbung,
+                kind,
+                duration_seconds=duration_seconds,
+                user=request.user,
+            )
+        except ValidationError as error:
+            messages.error(request, str(error))
+            return redirect("iot-dashboard")
+        messages.success(request, CONTROL_SUCCESS_MESSAGES[kind])
+        return redirect("iot-dashboard")
+
+    kumbungs = Kumbung.objects.filter(tenant=tenant).order_by("name", "id")
+    kumbung_data = []
+    
+    # Needs timezone for checking offline devices
+    from django.utils import timezone
+    from datetime import timedelta
+    from .models import IoTReading
+    
+    now = timezone.now()
+    offline_threshold = now - timedelta(minutes=15)
+    
+    for k in kumbungs:
+        last_reading = IoTReading.objects.filter(tenant=tenant, kumbung=k).order_by("-occurred_at").first()
+        controller = IoTDevice.objects.filter(tenant=tenant, kumbung=k, is_active=True, is_controller=True).first()
+        
+        device_status = "Offline"
+        if controller:
+            if controller.last_seen_at and controller.last_seen_at >= offline_threshold:
+                device_status = "Online"
+            else:
+                device_status = "Offline"
+        else:
+            device_status = "Tidak ada controller"
+            
+        open_alerts_count = IoTAlert.objects.filter(tenant=tenant, kumbung=k, acknowledged_at__isnull=True).count()
+        
+        # Today's schedules
+        schedules = WateringSchedule.objects.filter(tenant=tenant, kumbung=k, enabled=True)
+        
+        # Last execution
+        last_execution = IrrigationExecution.objects.filter(tenant=tenant, kumbung=k).order_by("-started_at").first()
+        
+        kumbung_data.append({
+            "kumbung": k,
+            "last_reading": last_reading,
+            "device_status": device_status,
+            "open_alerts_count": open_alerts_count,
+            "schedules": schedules,
+            "last_execution": last_execution,
+            "controller": controller,
+        })
+        
+    alerts = open_alerts_queryset(tenant)
+    
+    return render(
+        request,
+        "iot/dashboard.html",
+        {
+            **_base_context(request, page_title="Dashboard IoT"),
+            "kumbungs": kumbung_data,
+            "alerts": alerts,
+        },
+    )
 
 
+@iot_roles_required(*IOT_MANAGER_ROLES)
+@require_GET
 def iot_command_list(request):
-    return HttpResponse("", status=200)
+    tenant = request.tenant
+    commands = IrrigationCommand.objects.filter(tenant=tenant).select_related("kumbung", "created_by").order_by("-created_at", "-id")
+    
+    # Query param filtering
+    kumbung_id = request.GET.get("kumbung")
+    if kumbung_id:
+        commands = commands.filter(kumbung_id=kumbung_id)
+        
+    status = request.GET.get("status")
+    if status:
+        commands = commands.filter(status=status)
+        
+    date_str = request.GET.get("tanggal")
+    if date_str:
+        # Assuming format YYYY-MM-DD
+        commands = commands.filter(created_at__date=date_str)
+
+    page_obj = _paginate(commands, request)
+    kumbungs = Kumbung.objects.filter(tenant=tenant).order_by("name")
+    
+    return render(
+        request,
+        "iot/command_list.html",
+        {
+            **_base_context(request, page_title="Riwayat Perintah"),
+            "commands": list(page_obj.object_list),
+            "page_obj": page_obj,
+            "kumbungs": kumbungs,
+            "selected_kumbung": kumbung_id,
+            "selected_status": status,
+            "selected_date": date_str,
+            "status_choices": IrrigationCommand.Status.choices,
+        },
+    )
+
+@iot_roles_required(*IOT_MANAGER_ROLES)
+@require_POST
+def iot_alert_ack(request, pk):
+    tenant = request.tenant
+    alert = get_object_or_404(IoTAlert, pk=pk, tenant=tenant)
+    acknowledge_alert(alert, user=request.user)
+    messages.success(request, "Alert berhasil diakui.")
+    return redirect(request.META.get("HTTP_REFERER", "iot-dashboard"))
+
 
 
 # ---------- perangkat ----------

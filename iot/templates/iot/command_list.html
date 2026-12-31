@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}Riwayat Perintah · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Monitor IoT' title='Riwayat Perintah' description='Daftar perintah override irigasi yang dikirim ke perangkat.' %}
+{% include 'tenancy/partials/module_tabs.html' with module='iot' %}
+
+<section class="ledger-panel mt-6">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Jadwal/Kind</th>
+          <th>Waktu dibuat</th>
+          <th>Status</th>
+          <th>Waktu selesai</th>
+          <th>Catatan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for command in commands %}
+          <tr>
+            <td>{{ command.get_kind_display }}</td>
+            <td>{{ command.created_at|date:'d-m-Y H:i' }}</td>
+            <td>{{ command.get_status_display }}</td>
+            <td>{{ command.completed_at|date:'d-m-Y H:i'|default:'—' }}</td>
+            <td>{{ command.result_note|default:'—' }}</td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="5">{% include 'tenancy/partials/empty_state.html' with title='Belum ada perintah' description='Tidak ada riwayat perintah override.' %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

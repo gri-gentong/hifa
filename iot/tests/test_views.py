@@ -19,6 +19,7 @@ from iot.device_auth import (
 )
 from iot.errors import DeviceAuthError
 from iot.models import (
+    IoTAlert,
     IoTDevice,
     IoTThreshold,
     IrrigationCommand,
@@ -629,3 +630,164 @@ def test_operator_403(
         == "Anda tidak memiliki hak untuk tindakan ini."
     )
     assert not IrrigationCommand.objects.exists()
+
+
+# ---------- perintah & dashboard ----------
+
+
+def test_command_list_scoped(tenant, owner, kumbung, other_tenant, client):
+    other, _ = other_tenant
+    other_kumbung = Kumbung.objects.create(tenant=other, name="Kumbung Lain")
+
+    IrrigationCommand.objects.create(
+        tenant=tenant,
+        kumbung=kumbung,
+        kind=IrrigationCommand.Kind.OPEN,
+        status=IrrigationCommand.Status.COMPLETED,
+        duration_seconds=60,
+    )
+    IrrigationCommand.objects.create(
+        tenant=tenant,
+        kumbung=kumbung,
+        kind=IrrigationCommand.Kind.CLOSE,
+        status=IrrigationCommand.Status.PENDING,
+    )
+    IrrigationCommand.objects.create(
+        tenant=other,
+        kumbung=other_kumbung,
+        kind=IrrigationCommand.Kind.STOP,
+        status=IrrigationCommand.Status.PENDING,
+    )
+
+    client.force_login(owner)
+
+    # Standard view
+    response = client.get(reverse("iot-command-list"))
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert "Buka" in content
+    assert "Tutup" in content
+    assert "Hentikan" not in content  # other tenant command should not show
+
+    # Filter Kumbung
+    response = client.get(
+        reverse("iot-command-list") + f"?kumbung={kumbung.pk}"
+    )
+    assert response.status_code == 200
+
+    # Filter Status
+    response = client.get(
+        reverse("iot-command-list")
+        + f"?status={IrrigationCommand.Status.PENDING}"
+    )
+    assert response.status_code == 200
+    content = response.content.decode()
+    # Check that "Tutup" is in the list, but "Buka" (as a status in table) is not.
+    # We use a more specific string from the table row to avoid matching nav links.
+    assert "Tutup" in content
+    assert "Selesai" not in content  # Status of the Buka command
+
+    # Filter Date
+    today_str = timezone.now().strftime("%Y-%m-%d")
+    response = client.get(reverse("iot-command-list") + f"?tanggal={today_str}")
+    assert response.status_code == 200
+
+
+def test_alert_ack(tenant, owner, other_tenant, kumbung, client):
+    other, _ = other_tenant
+    other_kumbung = Kumbung.objects.create(tenant=other, name="Kumbung Lain")
+
+    alert = IoTAlert.objects.create(
+        tenant=tenant,
+        kumbung=kumbung,
+        kind=IoTAlert.Kind.TEMP_HIGH,
+        message="Suhu terlalu tinggi",
+    )
+    other_alert = IoTAlert.objects.create(
+        tenant=other,
+        kumbung=other_kumbung,
+        kind=IoTAlert.Kind.TEMP_HIGH,
+        message="Suhu terlalu tinggi lain",
+    )
+
+    client.force_login(owner)
+
+    # Successful ACK
+    url = reverse("iot-alert-ack", args=[alert.pk])
+    response = client.post(url)
+    assert response.status_code == 302
+    alert.refresh_from_db()
+    assert alert.acknowledged_at is not None
+    assert alert.acknowledged_by == owner
+
+    # Cross-tenant ACK -> 404
+    other_url = reverse("iot-alert-ack", args=[other_alert.pk])
+    response = client.post(other_url)
+    assert response.status_code == 404
+
+
+def test_dashboard_owner_200(tenant, owner, kumbung, client):
+    client.force_login(owner)
+    response = client.get(reverse("iot-dashboard"))
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert kumbung.name in content
+
+
+def test_dashboard_shows_device_status(
+    tenant, owner, kumbung, device_creds, client
+):
+    device, _ = device_creds
+    # Make it offline (last seen 2 hours ago)
+    device.last_seen_at = timezone.now() - timedelta(hours=2)
+    device.save()
+
+    client.force_login(owner)
+    response = client.get(reverse("iot-dashboard"))
+    assert response.status_code == 200
+    assert "Offline" in response.content.decode()
+
+    # Make it online (last seen 5 mins ago)
+    device.last_seen_at = timezone.now() - timedelta(minutes=5)
+    device.save()
+
+    response = client.get(reverse("iot-dashboard"))
+    assert response.status_code == 200
+    assert "Online" in response.content.decode()
+
+
+def test_dashboard_quick_control(
+    tenant, owner, kumbung, device_creds, client
+):
+    client.force_login(owner)
+    response = client.post(
+        reverse("iot-dashboard"),
+        {"action": "open", "kumbung": str(kumbung.pk), "duration": "60"},
+    )
+    assert response.status_code == 302
+    assert IrrigationCommand.objects.filter(
+        tenant=tenant,
+        kumbung=kumbung,
+        kind=IrrigationCommand.Kind.OPEN,
+        status=IrrigationCommand.Status.PENDING,
+    ).exists()
+
+
+def test_operator_403_dashboard(tenant, make_member, client):
+    operator = make_member("operator@hifa", Membership.Role.OPERATOR)
+    client.force_login(operator)
+
+    response = client.get(reverse("iot-dashboard"))
+    assert response.status_code == 403
+    assert (
+        response.content.decode()
+        == "Anda tidak memiliki hak untuk tindakan ini."
+    )
+
+    response = client.get(reverse("iot-command-list"))
+    assert response.status_code == 403
+    assert (
+        response.content.decode()
+        == "Anda tidak memiliki hak untuk tindakan ini."
+    )
+
