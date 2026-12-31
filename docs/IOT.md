@@ -35,7 +35,9 @@ Tidak ada endpoint cloud untuk memicu slot jadwal terjadwal — slot dimiliki
 perangkat. Dengan demikian tidak ada penyiraman ganda secara desain: command
 cloud hanya untuk override. Setiap permintaan yang lolos autentikasi
 memperbarui `last_seen_at` perangkat sebagai heartbeat, termasuk respons `400`
-(validasi payload), `403`, dan `404` — bukan hanya respons `200`.
+(validasi payload) dan `404` — bukan hanya respons `200`. Penolakan `403` saat
+autentikasi (perangkat nonaktif atau fitur `iot` tenant mati) terjadi sebelum
+pembaruan heartbeat, sehingga `last_seen_at` tidak berubah.
 
 Satu Kumbung dapat memiliki banyak perangkat sensor, tetapi **maksimal satu
 perangkat aktif dengan `is_controller=True`**. Hanya controller yang menerima
