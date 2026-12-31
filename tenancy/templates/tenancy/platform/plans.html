@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% load number_format %}
-{% block title %}Paket Langganan · Hifa{% endblock %}
+{% block title %}Paket Langganan · Hifa<dialog id="hifa-shared-modal" class="mp-form-dialog mp-form-dialog--compact" aria-label="Edit paket"><div data-modal-content></div></dialog>
+{% endblock %}
 {% block content %}
 {% include 'tenancy/partials/page_header.html' with eyebrow='Pusat kendali platform' title='Paket Langganan' description='Atur harga, batas pengguna, dan fitur setiap paket.' %}
 
@@ -44,7 +45,7 @@
             <td data-label="Batas pengguna">{% if plan.max_users %}{{ plan.max_users|angka_ringkas }}{% else %}Tanpa batas{% endif %}</td>
             <td data-label="Modul & subfitur"><div class="flex max-w-lg flex-wrap gap-1">{% for feature in plan.features.all %}<span class="rounded-full bg-surface-muted px-2 py-1 text-xs text-fg-muted">{{ feature.name }}</span>{% empty %}<span class="text-fg-subtle">Belum ada fitur</span>{% endfor %}</div></td>
             <td data-label="Status">{% if plan.is_active %}{% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Aktif' %}{% else %}{% include 'tenancy/partials/status_badge.html' with tone='neutral' icon='clock' label='Nonaktif' %}{% endif %}</td>
-            <td data-label="Aksi"><button type="button" class="font-semibold text-primary hover:underline" data-modal-open="plan-edit-modal-{{ plan.pk }}">Edit</button></td>
+            <td data-label="Aksi"><button type="button" class="font-semibold text-primary hover:underline" data-modal-template="plan-edit-template-{{ plan.pk }}">Edit</button></td>
           </tr>
         {% empty %}
           <tr>
