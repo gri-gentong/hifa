@@ -9,8 +9,8 @@
 {% if can_manage %}
 <div class="page-actions">
   <div class="page-actions__group page-actions__group--end">
-    <button type="button" class="btn-secondary" data-modal-open="mixing-recipe-modal">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Pengaturan Resep Mixing</button>
-    <button type="button" class="btn-primary" data-modal-open="mixing-modal">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Catat Mixing</button>
+    <a href="{% url 'production-mixing-recipe-create' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Pengaturan Resep Mixing</a>
+    <a href="{% url 'production-mixing-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Catat Mixing</a>
   </div>
 </div>
 {% endif %}
@@ -171,67 +171,11 @@
   </div>
 </section>
 
-{{ recipe_versions_data|json_script:"mixing-recipe-data" }}
+
 
 {% if can_manage %}
-<dialog id="mixing-recipe-modal" class="mp-form-dialog mp-form-dialog--wide" aria-labelledby="mixing-recipe-title"{% if recipe_modal_open %} data-open-on-load="true"{% endif %}>
-  <form method="post" action="{% url 'production-mixing-recipe-create' %}" class="mp-form-dialog__body" aria-label="Pengaturan Resep Mixing" novalidate>{% csrf_token %}
-    <div class="mp-form-dialog__header" data-modal-header>
-      <div>
-        <h2 id="mixing-recipe-title" class="text-lg font-bold">Pengaturan Resep Mixing</h2>
-        <p class="mt-1 text-sm text-fg-muted">Simpan takaran bahan untuk jumlah baglog standar. Resep yang tersimpan dapat dipilih saat mencatat Batch Mixing.</p>
-      </div>
-      <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
-    </div>
-    <div class="mp-form-dialog__scroll-body">
-      {% if recipe_form.non_field_errors %}
-        <div class="form-alert mb-4" role="alert">{% for error in recipe_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
-      {% endif %}
-      <div class="form-grid">
-        {% include 'tenancy/partials/form_field.html' with field=recipe_form.name %}
-        {% include 'tenancy/partials/form_field.html' with field=recipe_form.standard_baglog_count %}
-        {% include 'tenancy/partials/form_field.html' with field=recipe_form.reference_material %}
-      </div>
-      {% include 'production/partials/recipe_lines.html' %}
-    </div>
-    <div class="mp-form-dialog__footer" data-modal-footer>
-      <button type="button" class="btn-secondary" data-modal-close>Batal</button>
-      <button type="submit" class="btn-primary">Simpan resep</button>
-    </div>
-  </form>
-</dialog>
 
-<dialog id="mixing-modal" class="mp-form-dialog mp-form-dialog--wide" aria-labelledby="mixing-title"{% if modal_open %} data-open-on-load="true"{% endif %}>
-  <form method="post" action="{% url 'production-mixing-create' %}" class="mp-form-dialog__body" data-mixing-recipe-form data-recipe-data-id="mixing-recipe-data" novalidate>{% csrf_token %}
-    <div class="mp-form-dialog__header" data-modal-header>
-      <div>
-        <h2 id="mixing-title" class="text-lg font-bold">Batch Mixing baru</h2>
-        <p class="mt-1 text-sm text-fg-muted">Pilih resep agar bahan dan estimasi baglog terisi otomatis, atau kosongkan resep untuk mencatat manual. Stok dan jurnal pemakaian bahan dicatat otomatis.</p>
-      </div>
-      <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
-    </div>
-    <div class="mp-form-dialog__scroll-body">
-      {% if form.non_field_errors %}
-        <div class="form-alert mb-4" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
-      {% endif %}
-      <div class="form-grid">
-        {% include 'tenancy/partials/form_field.html' with field=form.process_date %}
-        {% include 'tenancy/partials/form_field.html' with field=form.recipe_version %}
-        <div class="contents" data-manual-estimate>{% include 'tenancy/partials/form_field.html' with field=form.estimated_baglog_count %}</div>
-        <div data-recipe-estimate-wrap class="form-grid__cell form-grid__cell--half rounded-xl border border-line bg-surface-muted p-3" aria-live="polite" hidden>
-          <p class="text-xs font-semibold text-fg-muted">Estimasi jumlah baglog dari resep</p>
-          <p class="mt-1 text-2xl font-bold tabular-nums"><span data-recipe-estimate>—</span> <span class="text-sm font-medium text-fg-muted">baglog</span></p>
-          <p class="mt-1 text-xs text-fg-subtle">Dihitung dari takaran bahan acuan yang dipakai. Ubah jumlah bahan acuan untuk menyesuaikan seluruh bahan resep.</p>
-        </div>
-        {% include 'tenancy/partials/form_field.html' with field=form.note %}
-      </div>
-      {% include 'production/partials/material_lines.html' %}
-    </div>
-    <div class="mp-form-dialog__footer" data-modal-footer>
-      <button type="button" class="btn-secondary" data-modal-close>Batal</button>
-      <button type="submit" class="btn-primary">Simpan batch Mixing</button>
-    </div>
-  </form>
-</dialog>
+
+
 {% endif %}
 {% endblock %}
