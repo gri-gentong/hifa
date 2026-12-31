@@ -56,6 +56,21 @@
       <div class="mt-1 text-fg-muted">{% if tenant %}Ruang kerja aktif{% else %}{% if request.user.is_staff %}Administrasi platform{% else %}Belum ada tenant aktif{% endif %}{% endif %}</div>
     </div>
   </aside>
+  <script id="hifa-nav-boot">
+    (function () {
+      try {
+        var saved = JSON.parse(localStorage.getItem('hifa-nav-accordion:v1') || 'null');
+        if (!saved || typeof saved !== 'object') return;
+        var keys = Object.keys(saved);
+        document.querySelectorAll('details.nav-workflow-group[data-nav-group]').forEach(function (group) {
+          var key = group.dataset.navGroup;
+          if (keys.indexOf(key) !== -1) {
+            group.open = saved[key] === true;
+          }
+        });
+      } catch (e) {}
+    })();
+  </script>
   <div class="app-content sidebar-transition min-h-screen">
     <header class="app-header" data-context-bar role="banner" aria-label="Konteks global">
       <button type="button" @click="toggleNav()" aria-label="Menu navigasi" :aria-expanded="mobileNavOpen ? 'true' : 'false'" class="icon-button shrink-0">
