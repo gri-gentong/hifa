@@ -1,11 +1,13 @@
 """View HTML modul IoT: manajemen perangkat dan panel Kumbung."""
 
+from datetime import timedelta
+
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count
-from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from production.models import Kumbung
@@ -18,6 +20,7 @@ from .forms import DeviceForm, IoTThresholdForm, WateringScheduleForm
 from .models import (
     IoTAlert,
     IoTDevice,
+    IoTReading,
     IoTThreshold,
     IrrigationCommand,
     IrrigationExecution,
@@ -81,63 +84,82 @@ def iot_dashboard(request):
 
     kumbungs = Kumbung.objects.filter(tenant=tenant).order_by("name", "id")
     kumbung_data = []
-    
-    # Needs timezone for checking offline devices
-    from django.utils import timezone
-    from datetime import timedelta
-    from .models import IoTReading
-    
-    now = timezone.now()
-    offline_threshold = now - timedelta(minutes=15)
-    
-    for k in kumbungs:
-        last_reading = IoTReading.objects.filter(tenant=tenant, kumbung=k).order_by("-occurred_at").first()
-        controller = IoTDevice.objects.filter(tenant=tenant, kumbung=k, is_active=True, is_controller=True).first()
-        
-        device_status = "Offline"
-        if controller:
-            if controller.last_seen_at and controller.last_seen_at >= offline_threshold:
-                device_status = "Online"
-            else:
-                device_status = "Offline"
-        else:
+    offline_threshold = timezone.now() - timedelta(minutes=15)
+
+    for kumbung in kumbungs:
+        last_reading = (
+            IoTReading.objects.filter(tenant=tenant, kumbung=kumbung)
+            .order_by("-occurred_at")
+            .first()
+        )
+        controller = (
+            IoTDevice.objects.filter(
+                tenant=tenant,
+                kumbung=kumbung,
+                is_active=True,
+                is_controller=True,
+            )
+            .first()
+        )
+        if controller is None:
             device_status = "Tidak ada controller"
-            
-        open_alerts_count = IoTAlert.objects.filter(tenant=tenant, kumbung=k, acknowledged_at__isnull=True).count()
-        
-        # Today's schedules
-        schedules = WateringSchedule.objects.filter(tenant=tenant, kumbung=k, enabled=True)
-        
-        # Last execution
-        last_execution = IrrigationExecution.objects.filter(tenant=tenant, kumbung=k).order_by("-started_at").first()
-        
-        threshold = IoTThreshold.objects.filter(tenant=tenant, kumbung=k).first()
+        elif controller.last_seen_at and controller.last_seen_at >= offline_threshold:
+            device_status = "Online"
+        else:
+            device_status = "Offline"
+
+        open_alerts_count = IoTAlert.objects.filter(
+            tenant=tenant, kumbung=kumbung, acknowledged_at__isnull=True
+        ).count()
+        schedules = WateringSchedule.objects.filter(
+            tenant=tenant, kumbung=kumbung, enabled=True
+        )
+        last_execution = (
+            IrrigationExecution.objects.filter(tenant=tenant, kumbung=kumbung)
+            .order_by("-started_at")
+            .first()
+        )
+        threshold = IoTThreshold.objects.filter(
+            tenant=tenant, kumbung=kumbung
+        ).first()
+
         threshold_status = "OK"
         if not threshold or not threshold.enabled:
             threshold_status = "Wait"
         elif last_reading:
-            if threshold.temp_max is not None and last_reading.temperature_c is not None and last_reading.temperature_c > threshold.temp_max:
+            temp = last_reading.temperature_c
+            humidity = last_reading.humidity_pct
+            if threshold.temp_max is not None and temp is not None and temp > threshold.temp_max:
                 threshold_status = "High"
-            elif threshold.temp_min is not None and last_reading.temperature_c is not None and last_reading.temperature_c < threshold.temp_min:
+            elif threshold.temp_min is not None and temp is not None and temp < threshold.temp_min:
                 threshold_status = "Low"
-            elif threshold.humidity_max is not None and last_reading.humidity_pct is not None and last_reading.humidity_pct > threshold.humidity_max:
+            elif (
+                threshold.humidity_max is not None
+                and humidity is not None
+                and humidity > threshold.humidity_max
+            ):
                 threshold_status = "High"
-            elif threshold.humidity_min is not None and last_reading.humidity_pct is not None and last_reading.humidity_pct < threshold.humidity_min:
+            elif (
+                threshold.humidity_min is not None
+                and humidity is not None
+                and humidity < threshold.humidity_min
+            ):
                 threshold_status = "Low"
 
-        kumbung_data.append({
-            "kumbung": k,
-            "last_reading": last_reading,
-            "device_status": device_status,
-            "threshold_status": threshold_status,
-            "open_alerts_count": open_alerts_count,
-            "schedules": schedules,
-            "last_execution": last_execution,
-            "controller": controller,
-        })
-        
+        kumbung_data.append(
+            {
+                "kumbung": kumbung,
+                "last_reading": last_reading,
+                "device_status": device_status,
+                "threshold_status": threshold_status,
+                "open_alerts_count": open_alerts_count,
+                "schedules": schedules,
+                "last_execution": last_execution,
+                "controller": controller,
+            }
+        )
+
     alerts = open_alerts_queryset(tenant)
-    
     return render(
         request,
         "iot/dashboard.html",
@@ -153,25 +175,26 @@ def iot_dashboard(request):
 @require_GET
 def iot_command_list(request):
     tenant = request.tenant
-    commands = IrrigationCommand.objects.filter(tenant=tenant).select_related("kumbung", "created_by").order_by("-created_at", "-id")
-    
-    # Query param filtering
+    commands = (
+        IrrigationCommand.objects.filter(tenant=tenant)
+        .select_related("kumbung", "created_by")
+        .order_by("-created_at", "-id")
+    )
+
     kumbung_id = request.GET.get("kumbung")
     if kumbung_id:
         commands = commands.filter(kumbung_id=kumbung_id)
-        
+
     status = request.GET.get("status")
     if status:
         commands = commands.filter(status=status)
-        
+
     date_str = request.GET.get("tanggal")
     if date_str:
-        # Assuming format YYYY-MM-DD
         commands = commands.filter(created_at__date=date_str)
 
     page_obj = _paginate(commands, request)
     kumbungs = Kumbung.objects.filter(tenant=tenant).order_by("name")
-    
     return render(
         request,
         "iot/command_list.html",
@@ -186,6 +209,7 @@ def iot_command_list(request):
             "status_choices": IrrigationCommand.Status.choices,
         },
     )
+
 
 @iot_roles_required(*IOT_MANAGER_ROLES)
 @require_POST

@@ -682,7 +682,8 @@ def test_command_list_scoped(tenant, owner, kumbung, other_tenant, client):
     )
     assert response.status_code == 200
     content = response.content.decode()
-    # Check that "Tutup" is in the list (table row), but "Selesai" (status of completed Buka command) is not in table rows.
+    # "Tutup" muncul di baris tabel, sedangkan "Selesai" (status Buka selesai)
+    # tidak boleh muncul di baris hasil filter status pending.
     assert "Tutup" in content
     # The status filter should exclude the COMPLETED command from the visible rows.
     # Check that "Selesai" does not appear in the <tbody> area
