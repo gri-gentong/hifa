@@ -784,6 +784,13 @@ function initializeModals(root) {
     });
 
     const dialog = form.closest('dialog');
+    if (dialog) {
+      const fieldCount = form.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]), select, textarea').length;
+      dialog.classList.remove('mp-form-dialog--narrow', 'mp-form-dialog--compact', 'mp-form-dialog--wide', 'mp-form-dialog--drawer');
+      if (fieldCount <= 4) dialog.classList.add('mp-form-dialog--narrow');
+      else if (fieldCount <= 12) dialog.classList.add('mp-form-dialog--drawer');
+      else dialog.classList.add('mp-form-dialog--wide');
+    }
     if (dialog && dialog.dataset.hifaCancelBound !== 'true') {
       dialog.dataset.hifaCancelBound = 'true';
       dialog.addEventListener('cancel', (event) => {
