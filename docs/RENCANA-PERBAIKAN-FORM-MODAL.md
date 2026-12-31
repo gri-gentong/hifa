@@ -36,9 +36,11 @@ Drawer mengikuti prinsip aksesibilitas yang sama, lebar 480–640px pada desktop
 
 Form berikut harus menjadi halaman penuh, bukan modal lebar:
 - `inventory/templates/inventory/purchases.html` — draft pembelian dengan repeater baris material.
-- `production/templates/production/sterilization.html` — pencatatan sterilisasi dengan repeater sumber.
-- `production/templates/production/inoculation.html` — pencatatan inokulasi dengan repeater.
-- `production/templates/production/bibit.html` — pengelolaan resep/produksi bibit dengan repeater.
+- `production/templates/production/mixing.html` — batch Mixing dan resep Mixing dengan repeater bahan.
+- `production/templates/production/logging.html` — pencatatan Logging dengan repeater bahan.
+- `production/templates/production/sterilization.html` — pencatatan sterilisasi dengan repeater sumber dan bahan.
+- `production/templates/production/inoculation.html` — pencatatan inokulasi dengan repeater sumber, alokasi, dan bahan.
+- `production/templates/production/bibit.html` — resep Persiapan Bahan bibit dengan repeater bahan.
 
 Pertahankan URL, method, CSRF, nama field, formset/repeater index, batas jumlah baris, serta alur validasi server. Tombol aksi dari daftar diarahkan ke Form Page; bila form memiliki error, halaman harus kembali menampilkan data posted dan pesan kesalahan.
 
@@ -53,6 +55,8 @@ Ubah dialog yang dirender di dalam loop menjadi satu dialog bersama per fungsi d
 - Edit fitur: `tenancy/templates/tenancy/platform/features.html`.
 - Ubah akses anggota: `tenancy/templates/tenancy/settings/members.html`.
 - Tambah/edit kumbung: `production/templates/production/kumbung_list.html`.
+- Edit/hapus overhead per record: `production/templates/production/overhead.html`.
+- Kelola add-on tenant per fitur: `tenancy/templates/tenancy/platform/tenant_features.html`.
 
 Jangan menaruh dialog di dalam loop. Hindari ID duplikat. Data yang dimasukkan ke atribut harus di-escape oleh template engine dan tidak boleh memuat HTML mentah.
 
