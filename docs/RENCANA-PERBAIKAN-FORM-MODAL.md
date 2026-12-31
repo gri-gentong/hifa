@@ -21,7 +21,7 @@ Menyelaraskan seluruh form dan overlay Hifa dengan kontrak pada `docs/DESIGN.md`
 
 Setiap dialog harus:
 - Ditulis eksplisit di template, bukan dipilih otomatis saat halaman dimuat.
-- Memiliki satu instance bersama per fungsi pada satu halaman, bukan satu instance per baris.
+- Memakai satu dialog host bersama per halaman. Konten aksi per record disimpan sebagai `<template>` inert lalu dikloning ke host saat dipilih, bukan merender satu dialog per baris.
 - Memiliki `aria-labelledby` dan `aria-describedby` yang menunjuk ke judul dan uraian dampak yang unik.
 - Menyediakan ringkasan kesalahan yang dapat menaut ke field, penanda error inline, dan fokus ke field invalid pertama.
 - Menampilkan state submit sedang diproses (label dan disabled).
