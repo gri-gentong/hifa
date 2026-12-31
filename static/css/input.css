@@ -752,6 +752,25 @@ html.dark .danger-zone {
   }
 }
 
+.mp-dialog-discard-confirmation {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: color-mix(in oklab, var(--surface) 72%, black 28%);
+}
+.mp-dialog-discard-confirmation[hidden] { display: none; }
+.mp-dialog-discard-confirmation__panel {
+  width: min(100%, 28rem);
+  padding: 1.25rem;
+  border: var(--hifa-border-width) solid var(--line);
+  border-radius: calc(0.875rem * var(--hifa-radius-scale));
+  background: var(--surface-raised);
+  color: var(--fg);
+  box-shadow: 0 18px 36px -16px rgb(0 0 0 / 0.35);
+}
 /* ===== TOAST GLOBAL ===== */
 .mp-toast-host {
   position: fixed !important;

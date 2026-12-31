@@ -734,6 +734,33 @@ function initializePreviewFilters(root = document) {
   });
 }
 
+function dialogHasUnsavedChanges(dialog) {
+  return [...dialog.querySelectorAll('form')].some((form) => form.dataset.hifaDirty === 'true' && form.dataset.submitting !== 'true');
+}
+
+function showDiscardConfirmation(dialog) {
+  let layer = dialog.querySelector(':scope > [data-discard-confirmation]');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.className = 'mp-dialog-discard-confirmation';
+    layer.dataset.discardConfirmation = '';
+    layer.setAttribute('role', 'alertdialog');
+    layer.setAttribute('aria-modal', 'true');
+    layer.innerHTML = '<div class="mp-dialog-discard-confirmation__panel"><h2 class="text-base font-bold">Buang perubahan?</h2><p class="mt-2 text-sm text-fg-muted">Perubahan yang belum disimpan akan hilang jika formulir ditutup.</p><div class="mt-5 flex flex-wrap justify-end gap-2"><button type="button" class="btn-secondary" data-discard-stay>Lanjut mengedit</button><button type="button" class="btn-danger" data-discard-confirm>Buang perubahan</button></div></div>';
+    dialog.append(layer);
+  }
+  layer.hidden = false;
+  layer.querySelector('[data-discard-stay]')?.focus();
+}
+
+function requestDialogClose(dialog) {
+  if (!dialog || !dialog.open) return;
+  if (dialogHasUnsavedChanges(dialog)) {
+    showDiscardConfirmation(dialog);
+    return;
+  }
+  dialog.close();
+}
 /* ===== Form dan overlay eksplisit =====
    Form tetap berada pada wadah yang dipilih template. JavaScript hanya
    menambahkan perilaku aksesibilitas dan state submit; tidak membungkus form
@@ -747,8 +774,22 @@ function initializeModals(root) {
   forms.forEach((form) => {
     if (form.dataset.hifaFormBound === 'true') return;
     form.dataset.hifaFormBound = 'true';
+    form.dataset.hifaDirty = 'false';
+    form.addEventListener('input', () => {
+      if (form.dataset.submitting !== 'true') form.dataset.hifaDirty = 'true';
+    });
+    form.addEventListener('change', () => {
+      if (form.dataset.submitting !== 'true') form.dataset.hifaDirty = 'true';
+    });
 
     const dialog = form.closest('dialog');
+    if (dialog && dialog.dataset.hifaCancelBound !== 'true') {
+      dialog.dataset.hifaCancelBound = 'true';
+      dialog.addEventListener('cancel', (event) => {
+        event.preventDefault();
+        requestDialogClose(dialog);
+      });
+    }
     if (dialog) {
       const header = dialog.querySelector('[data-modal-header], .mp-form-dialog__header');
       const description = header?.querySelector('p');
@@ -763,6 +804,7 @@ function initializeModals(root) {
       form.addEventListener('submit', () => {
         if (form.dataset.submitting === 'true') return;
         form.dataset.submitting = 'true';
+        form.dataset.hifaDirty = 'false';
         if (submit.tagName === 'INPUT') {
           submit.dataset.originalValue = submit.value;
           submit.value = submit.dataset.pendingLabel || 'Menyimpan…';
@@ -841,6 +883,21 @@ document.addEventListener('click', (event) => {
   const closeButton = event.target.closest('[data-modal-close]');
   if (closeButton) {
     const dialog = closeButton.closest('dialog');
+    requestDialogClose(dialog);
+    return;
+  }
+  const stayButton = event.target.closest('[data-discard-stay]');
+  if (stayButton) {
+    const layer = stayButton.closest('[data-discard-confirmation]');
+    if (layer) layer.hidden = true;
+    const dialog = stayButton.closest('dialog');
+    dialog?.querySelector('[data-modal-close]')?.focus();
+    return;
+  }
+  const discardButton = event.target.closest('[data-discard-confirm]');
+  if (discardButton) {
+    const dialog = discardButton.closest('dialog');
+    dialog?.querySelectorAll('form').forEach((form) => { form.dataset.hifaDirty = 'false'; });
     if (dialog?.open) dialog.close();
     return;
   }
