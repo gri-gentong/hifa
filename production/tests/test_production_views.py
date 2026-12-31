@@ -155,7 +155,8 @@ def test_modal_tambah_kumbung_dan_rak_memakai_action_terpisah(client, tenant, ow
     html = response.content.decode()
     assert 'data-modal-open="kumbung-create-modal"' in html
     assert f'action="{reverse("production-kumbung-create")}"' in html
-    assert f'data-modal-open="kumbung-rack-modal-{kumbung.pk}"' in html
+    assert f'data-modal-template="kumbung-rack-template-{kumbung.pk}"' in html
+    assert f'id="kumbung-rack-template-{kumbung.pk}"' in html
     assert f'action="{reverse("production-kumbung-rack-create", args=[kumbung.pk])}"' in html
     assert f'Lokasi Kumbung: {kumbung.name}' in html
     assert 'name="capacity" type="number" min="1" step="1" required' in html
@@ -176,18 +177,25 @@ def _assert_add_line_buttons_at_bottom_left(html):
         )
 
 
-def test_tombol_tambah_baris_repeater_di_bawah_kiri_modal(client, tenant, owner):
+def test_tombol_tambah_baris_repeater_di_bawah_kiri_form_page(client, tenant, owner):
     client.force_login(owner)
-    for url_name in (
-        "production-mixing",
-        "production-logging",
-        "production-sterilization",
-        "production-inoculation",
-        "production-bibit",
-    ):
-        response = client.get(reverse(url_name))
+    cases = (
+        ("production-mixing", None),
+        ("production-logging", None),
+        ("production-sterilization", "production-sterilization-create"),
+        ("production-inoculation", "production-inoculation-create"),
+        ("production-bibit", "production-bibit-recipe-create"),
+    )
+    for list_name, form_name in cases:
+        response = client.get(reverse(list_name))
         assert response.status_code == 200
-        _assert_add_line_buttons_at_bottom_left(response.content.decode())
+        html = response.content.decode()
+        if form_name:
+            response = client.get(reverse(form_name))
+            assert response.status_code == 200
+            html = response.content.decode()
+            assert 'class="form-page"' in html
+        _assert_add_line_buttons_at_bottom_left(html)
 
 
 def test_dropdown_bahan_dalam_repeater_ditandai_unik_dan_utilitas_global_dimuat(
