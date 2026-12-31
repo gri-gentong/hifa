@@ -99,11 +99,11 @@ class MaterialForm(forms.ModelForm):
     field_spans = {
         "name": "half",
         "kind": "half",
-        "usage": "third",
-        "production_phase": "third",
-        "unit": "third",
-        "minimum_stock": "quarter",
-        "unit_price": "quarter",
+        "usage": "half",
+        "production_phase": "half",
+        "unit": "half",
+        "minimum_stock": "half",
+        "unit_price": "half",
         "opening_stock": "half",
         "is_active": "full",
     }
@@ -195,8 +195,8 @@ class MaterialForm(forms.ModelForm):
             self.fields.pop("opening_stock")
             self.field_spans = {
                 **self.field_spans,
-                "name": "two-thirds",
-                "kind": "third",
+                "name": "half",
+                "kind": "half",
                 "minimum_stock": "half",
                 "unit_price": "half",
             }
@@ -358,11 +358,11 @@ class StockMovementForm(forms.Form):
 
 class MaterialPurchaseForm(forms.Form):
     field_spans = {
-        "purchase_date": "quarter",
+        "purchase_date": "half",
         "supplier": "half",
-        "payment_type": "quarter",
-        "extra_cost": "third",
-        "note": "two-thirds",
+        "payment_type": "half",
+        "extra_cost": "half",
+        "note": "full",
     }
 
     purchase_date = forms.DateField(

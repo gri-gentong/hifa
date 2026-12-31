@@ -47,8 +47,8 @@ class AccountForm(forms.ModelForm):
 
 class JournalForm(forms.Form):
     field_spans = {
-        "date": "quarter",
-        "description": "two-thirds",
+        "date": "half",
+        "description": "full",
     }
 
     date = forms.DateField(
@@ -70,8 +70,8 @@ class JournalForm(forms.Form):
 
 class OpeningForm(forms.Form):
     field_spans = {
-        "cutover_date": "quarter",
-        "notes": "two-thirds",
+        "cutover_date": "half",
+        "notes": "full",
     }
 
     cutover_date = forms.DateField(
@@ -98,8 +98,8 @@ class OpeningForm(forms.Form):
 
 class ReverseForm(forms.Form):
     field_spans = {
-        "date": "quarter",
-        "reason": "two-thirds",
+        "date": "half",
+        "reason": "full",
     }
 
     date = forms.DateField(
