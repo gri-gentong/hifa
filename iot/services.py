@@ -3,6 +3,7 @@
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -15,9 +16,13 @@ from iot.alerts import (
 )
 from iot.errors import IoTPayloadError
 from iot.models import (
+    MAX_DURATION_SECONDS,
+    MIN_DURATION_SECONDS,
     IoTAlert,
+    IoTDevice,
     IoTReading,
     IoTThreshold,
+    IrrigationCommand,
     IrrigationExecution,
     WateringSchedule,
 )
@@ -409,3 +414,156 @@ def report_executions(device, executions) -> dict:
             )
 
     return {"accepted": accepted, "duplicates": duplicates}
+
+
+COMMAND_NOTE_MAX_LENGTH = 200
+NO_ACTIVE_CONTROLLER_MESSAGE = (
+    "Kumbung ini tidak memiliki perangkat pengendali aktif."
+)
+OPEN_PENDING_MESSAGE = (
+    "Perintah penyiraman sudah pending untuk Kumbung ini."
+)
+
+
+def create_command(kumbung, kind, *, duration_seconds=None, user):
+    """Buat perintah override manual dengan guard controller dan open ganda."""
+    valid_kinds = {
+        IrrigationCommand.Kind.OPEN,
+        IrrigationCommand.Kind.CLOSE,
+        IrrigationCommand.Kind.STOP,
+    }
+    if kind not in valid_kinds:
+        raise ValidationError("Jenis perintah tidak valid.")
+
+    if kind == IrrigationCommand.Kind.OPEN:
+        if duration_seconds is None:
+            raise ValidationError("Durasi wajib diisi untuk perintah buka.")
+        if (
+            isinstance(duration_seconds, bool)
+            or not isinstance(duration_seconds, int)
+            or not MIN_DURATION_SECONDS
+            <= duration_seconds
+            <= MAX_DURATION_SECONDS
+        ):
+            raise ValidationError(
+                "Durasi perintah buka harus berupa bilangan bulat "
+                f"{MIN_DURATION_SECONDS} sampai {MAX_DURATION_SECONDS} detik."
+            )
+    else:
+        duration_seconds = None
+
+    tenant = kumbung.tenant
+    with transaction.atomic():
+        has_controller = IoTDevice.objects.filter(
+            tenant=tenant,
+            kumbung=kumbung,
+            is_active=True,
+            is_controller=True,
+        ).exists()
+        if not has_controller:
+            raise ValidationError(NO_ACTIVE_CONTROLLER_MESSAGE)
+
+        if kind == IrrigationCommand.Kind.OPEN:
+            open_exists = IrrigationCommand.objects.filter(
+                tenant=tenant,
+                kumbung=kumbung,
+                kind=IrrigationCommand.Kind.OPEN,
+                status__in=[
+                    IrrigationCommand.Status.PENDING,
+                    IrrigationCommand.Status.DISPATCHED,
+                ],
+            ).exists()
+            if open_exists:
+                raise ValidationError(OPEN_PENDING_MESSAGE)
+
+        if kind == IrrigationCommand.Kind.STOP:
+            IrrigationCommand.objects.filter(
+                tenant=tenant,
+                kumbung=kumbung,
+                kind=IrrigationCommand.Kind.OPEN,
+                status__in=[
+                    IrrigationCommand.Status.PENDING,
+                    IrrigationCommand.Status.DISPATCHED,
+                ],
+            ).update(status=IrrigationCommand.Status.CANCELLED)
+
+        return IrrigationCommand.objects.create(
+            tenant=tenant,
+            kumbung=kumbung,
+            kind=kind,
+            duration_seconds=duration_seconds,
+            status=IrrigationCommand.Status.PENDING,
+            created_by=user,
+        )
+
+
+def _validate_command_device(device, command) -> None:
+    if not device.is_active or not device.is_controller:
+        raise IoTPayloadError(
+            "Perangkat tidak berwenang mengendalikan perintah ini."
+        )
+    if device.tenant_id != command.tenant_id:
+        raise IoTPayloadError(
+            "Perangkat tidak berwenang atas perintah Kumbung ini."
+        )
+    if device.kumbung_id != command.kumbung_id:
+        raise IoTPayloadError(
+            "Perangkat tidak berwenang atas perintah Kumbung ini."
+        )
+
+
+def _lock_command(device, command) -> IrrigationCommand:
+    locked = (
+        IrrigationCommand.objects.select_for_update()
+        .filter(tenant=device.tenant, pk=command.pk)
+        .first()
+    )
+    if locked is None:
+        raise IoTPayloadError("Perintah irigasi tidak ditemukan.")
+    return locked
+
+
+def claim_command(device, command) -> IrrigationCommand:
+    """Klaim perintah pending untuk dikirim ke perangkat controller."""
+    with transaction.atomic():
+        locked = _lock_command(device, command)
+        _validate_command_device(device, locked)
+        if locked.status != IrrigationCommand.Status.PENDING:
+            raise IoTPayloadError(
+                "Hanya perintah berstatus pending yang dapat diklaim."
+            )
+        locked.status = IrrigationCommand.Status.DISPATCHED
+        locked.dispatched_at = timezone.now()
+        locked.save(update_fields=["status", "dispatched_at"])
+        return locked
+
+
+def complete_command(device, command, status, *, note="") -> IrrigationCommand:
+    """Catat hasil perintah dispatched menjadi completed atau failed."""
+    if status not in (
+        IrrigationCommand.Status.COMPLETED,
+        IrrigationCommand.Status.FAILED,
+    ):
+        raise IoTPayloadError("Status hasil perintah tidak valid.")
+    if not isinstance(note, str):
+        raise IoTPayloadError("Catatan hasil perintah harus berupa teks.")
+    if len(note) > COMMAND_NOTE_MAX_LENGTH:
+        raise IoTPayloadError(
+            "Catatan hasil perintah maksimal "
+            f"{COMMAND_NOTE_MAX_LENGTH} karakter."
+        )
+
+    with transaction.atomic():
+        locked = _lock_command(device, command)
+        _validate_command_device(device, locked)
+        if locked.status != IrrigationCommand.Status.DISPATCHED:
+            raise IoTPayloadError(
+                "Hanya perintah berstatus dispatched yang dapat diselesaikan."
+            )
+        locked.status = status
+        locked.completed_at = timezone.now()
+        locked.result_note = note
+        locked.save(
+            update_fields=["status", "completed_at", "result_note"]
+        )
+        return locked
