@@ -807,6 +807,23 @@ def dashboard(request):
                     }
                 )
 
+    if feature_enabled(tenant, "iot"):
+        from iot.alerts import open_alerts_queryset
+
+        iot_alert_count = open_alerts_queryset(tenant).count()
+        if iot_alert_count:
+            attention_items.append(
+                {
+                    "label": "Alert Monitor IoT",
+                    "detail": f"{iot_alert_count} alert Monitor IoT belum diakui.",
+                    "href": reverse("iot-dashboard"),
+                    "action": "Buka Monitor IoT",
+                    "icon": "alert",
+                    "status_label": "Perlu tindakan",
+                    "tone": "danger",
+                }
+            )
+
     if len(signals) < 3:
         signals.append(
             {

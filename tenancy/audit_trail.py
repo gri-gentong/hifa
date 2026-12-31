@@ -52,7 +52,7 @@ def _eligible(instance):
         meta.apps is apps
         and not meta.auto_created
         and meta.label not in _IGNORED_MODELS
-        and meta.app_label in {"tenancy", "finance", "production", "sales", "hr"}
+        and meta.app_label in {"tenancy", "finance", "production", "sales", "hr", "iot"}
     )
 
 
@@ -230,7 +230,7 @@ def register_audit_signals():
 def audited_model_labels():
     return tuple(
         model._meta.label_lower
-        for app_label in ("tenancy", "finance", "production", "sales", "hr")
+        for app_label in ("tenancy", "finance", "production", "sales", "hr", "iot")
         for model in apps.get_app_config(app_label).get_models()
         if model._meta.label not in _IGNORED_MODELS
     )

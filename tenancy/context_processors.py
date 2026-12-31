@@ -23,6 +23,7 @@ NAV_ROUTE_MAP = {
     "finance": "finance-dashboard",
     "reporting": "operational-report",
     "hr": "hr-dashboard",
+    "iot": "iot-dashboard",
     "audit-trail": "audit-trail",
 }
 
@@ -40,6 +41,7 @@ NAV_ACTIVE_PREFIXES = {
     "sales": ("sales-",),
     "finance": ("finance-",),
     "hr": ("hr-", "api-hr-"),
+    "iot": ("iot-",),
     "audit-trail": ("audit-trail",),
 }
 
@@ -52,6 +54,7 @@ WORKFLOW_GROUPS = (
     ("keuangan", "Keuangan"),
     ("laporan", "Laporan"),
     ("sdm", "SDM"),
+    ("iot", "Monitor IoT"),
     ("pengaturan", "Pengaturan"),
     ("platform", "Platform"),
 )
@@ -347,6 +350,17 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
                     description="Pekerja, jadwal gaji, kehadiran, dan payroll.",
                 ),
             )
+        elif feature.code == "iot":
+            add(
+                "iot",
+                _nav_item(
+                    "Monitor IoT",
+                    item["url_name"],
+                    "bell",
+                    active=active_code == "iot",
+                    description="Sensor dan kendali irigasi Kumbung.",
+                ),
+            )
 
     finance = feature_by_code.get("finance")
     if finance or "reporting" in feature_by_code:
@@ -488,6 +502,7 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
             "keuangan": "coins",
             "laporan": "file-spreadsheet",
             "sdm": "users",
+            "iot": "bell",
             "pengaturan": "settings",
             "platform": "warehouse",
         }.get(key, "layers")
@@ -514,6 +529,10 @@ def _notification_count(tenant):
             count += MaterialPurchase.objects.filter(
                 tenant=tenant, status=MaterialPurchase.Status.DRAFT
             ).count()
+        if feature_enabled(tenant, "iot"):
+            from iot.alerts import open_alerts_queryset
+
+            count += open_alerts_queryset(tenant).count()
     except Exception:  # pragma: no cover - shell tidak boleh gagal karena modul opsional
         return count
     return count
