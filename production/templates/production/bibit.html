@@ -105,8 +105,8 @@
                   </form>
                 {% elif can_manage and batch.status == 'running' %}
                   <a class="font-semibold text-primary hover:underline" href="{% url 'production-bibit-edit' batch.id %}">Ubah catatan</a>
-                  <button type="button" class="btn-primary btn-sm" data-modal-open="bibit-complete-{{ batch.id }}">Selesaikan Inkubasi</button>
-                  <button type="button" class="btn-secondary btn-sm" data-modal-open="bibit-cancel-{{ batch.id }}">Batalkan</button>
+                  <button type="button" class="btn-primary btn-sm" data-modal-template="bibit-complete-template-{{ batch.id }}">Selesaikan Inkubasi</button>
+                  <button type="button" class="btn-secondary btn-sm" data-modal-template="bibit-cancel-template-{{ batch.id }}">Batalkan</button>
                 {% else %}
                   <span class="text-fg-subtle">—</span>
                 {% endif %}
@@ -119,7 +119,7 @@
                   <button type="submit" class="btn-secondary btn-sm">Catat reject</button>
                 </form>
                 {% if batch.reject_entries.all %}<details class="mt-2"><summary class="cursor-pointer text-xs text-primary">Riwayat reject ({{ batch.reject_entries.all|length }})</summary><ul class="mt-2 space-y-1 text-xs">{% for entry in batch.reject_entries.all %}<li>{{ entry.get_stage_display }} · {{ entry.quantity }} botol · {{ entry.rejected_at|date:'d M Y H:i' }} · {{ entry.reason|default:'Tanpa alasan' }}</li>{% endfor %}</ul></details>{% endif %}
-                <dialog id="bibit-complete-{{ batch.id }}" class="mp-form-dialog" aria-labelledby="bibit-complete-title-{{ batch.id }}">
+                <template id="bibit-complete-template-{{ batch.id }}" class="mp-form-dialog">
                   <form method="post" action="{% url 'production-bibit-complete' batch.id %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
                     <div class="mp-form-dialog__header" data-modal-header>
                       <div><h2 id="bibit-complete-title-{{ batch.id }}" class="text-lg font-bold">Selesaikan Inkubasi {{ batch.batch_number }}</h2><p class="mt-1 text-sm text-fg-muted">Bibit baik = jumlah botol − total reject. Jika nol, seluruh WIP dibebankan write-off.</p></div>
@@ -133,8 +133,22 @@
                     </div>
                     <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Selesaikan Inkubasi</button></div>
                   </form>
-                </dialog>
-                <dialog id="bibit-cancel-{{ batch.id }}" class="mp-form-dialog" aria-labelledby="bibit-cancel-title-{{ batch.id }}">
+                >
+                  <form method="post" action="{% url 'production-bibit-complete' batch.id %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
+                    <div class="mp-form-dialog__header" data-modal-header>
+                      <div><h2 id="bibit-complete-title-{{ batch.id }}" class="text-lg font-bold">Selesaikan Inkubasi {{ batch.batch_number }}</h2><p class="mt-1 text-sm text-fg-muted">Bibit baik = jumlah botol − total reject. Jika nol, seluruh WIP dibebankan write-off.</p></div>
+                      <button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+                    </div>
+                    <div class="mp-form-dialog__scroll-body">
+                      <div class="form-grid">
+                        <div class="form-grid__cell form-grid__cell--half"><label class="mb-1.5 block text-xs font-semibold text-fg-muted" for="incubation-end-{{ batch.id }}">Tanggal selesai inkubasi</label><input id="incubation-end-{{ batch.id }}" name="incubation_end" type="date" value="{% now 'Y-m-d' %}" min="{{ batch.incubation_start|date:'Y-m-d' }}" required class="form-field"></div>
+                        <div class="form-grid__cell form-grid__cell--full"><label class="mb-1.5 block text-xs font-semibold text-fg-muted" for="note-{{ batch.id }}">Catatan</label><input id="note-{{ batch.id }}" name="note" type="text" maxlength="240" value="{{ batch.note }}" class="form-field"></div>
+                      </div>
+                    </div>
+                    <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Selesaikan Inkubasi</button></div>
+                  </form>
+                </template>
+                <template id="bibit-cancel-template-{{ batch.id }}" class="mp-form-dialog">
                   <form method="post" action="{% url 'production-bibit-cancel' batch.id %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
                     <div class="mp-form-dialog__header" data-modal-header>
                       <div><h2 id="bibit-cancel-title-{{ batch.id }}" class="text-lg font-bold">Batalkan {{ batch.batch_number }}</h2><p class="mt-1 text-sm text-fg-muted">Bahan tidak dikembalikan ke stok; seluruh WIP dibebankan sebagai beban write-off.</p></div>
@@ -146,7 +160,19 @@
                     </div>
                     <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Kembali</button><button type="submit" class="btn-primary">Batalkan batch</button></div>
                   </form>
-                </dialog>
+                >
+                  <form method="post" action="{% url 'production-bibit-cancel' batch.id %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
+                    <div class="mp-form-dialog__header" data-modal-header>
+                      <div><h2 id="bibit-cancel-title-{{ batch.id }}" class="text-lg font-bold">Batalkan {{ batch.batch_number }}</h2><p class="mt-1 text-sm text-fg-muted">Bahan tidak dikembalikan ke stok; seluruh WIP dibebankan sebagai beban write-off.</p></div>
+                      <button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+                    </div>
+                    <div class="mp-form-dialog__scroll-body">
+                      <label class="mb-1.5 block text-xs font-semibold text-fg-muted" for="cancel-reason-{{ batch.id }}">Alasan pembatalan</label>
+                      <textarea id="cancel-reason-{{ batch.id }}" name="reason" rows="3" maxlength="240" class="form-field" required></textarea>
+                    </div>
+                    <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Kembali</button><button type="submit" class="btn-primary">Batalkan batch</button></div>
+                  </form>
+                </template>
               {% endif %}
             </td>
           </tr>
@@ -164,6 +190,7 @@
 </section>
 
 {% if can_manage %}
+<dialog id="hifa-shared-modal" class="mp-form-dialog mp-form-dialog--narrow" aria-label="Tindakan batch bibit"><div data-modal-content></div></dialog>
 <dialog id="bibit-recipe-modal" class="mp-form-dialog mp-form-dialog--wide" aria-labelledby="bibit-recipe-title"{% if recipe_modal_open %} data-open-on-load="true"{% endif %}>
   <form method="post" action="{% url 'production-bibit-recipe-create' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
     <div class="mp-form-dialog__header" data-modal-header>
