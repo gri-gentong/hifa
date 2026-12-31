@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Pengaturan Resep Mixing · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Produksi baglog · Mixing' title='Pengaturan Resep Mixing' description='Lengkapi data berikut. Data akan divalidasi sebelum disimpan.' %}
+{% include 'tenancy/partials/module_tabs.html' with module='production' %}
+<section class="form-page" aria-labelledby="mixing-recipe-title">
+<form method="post" action="{% url 'production-mixing-recipe-create' %}" class="form-page__form" aria-label="Pengaturan Resep Mixing" novalidate>{% csrf_token %}
+    <div class="form-page__header">
+      <div>
+        <h2 id="mixing-recipe-title" class="text-lg font-bold">Pengaturan Resep Mixing</h2>
+        <p class="mt-1 text-sm text-fg-muted">Simpan takaran bahan untuk jumlah baglog standar. Resep yang tersimpan dapat dipilih saat mencatat Batch Mixing.</p>
+      </div>
+      
+    </div>
+    <div class="form-page__body">
+      {% if recipe_form.non_field_errors %}
+        <div class="form-alert mb-4" role="alert">{% for error in recipe_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+      {% endif %}
+      <div class="form-grid">
+        {% include 'tenancy/partials/form_field.html' with field=recipe_form.name %}
+        {% include 'tenancy/partials/form_field.html' with field=recipe_form.standard_baglog_count %}
+        {% include 'tenancy/partials/form_field.html' with field=recipe_form.reference_material %}
+      </div>
+      {% include 'production/partials/recipe_lines.html' %}
+    </div>
+    <div class="form-page__footer">
+      <a href="{% url 'production-mixing' %}" class="btn-secondary">Batal</a>
+      <button type="submit" class="btn-primary">Simpan resep</button>
+    </div>
+  </form>
+</section>
+{% endblock %}
