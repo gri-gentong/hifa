@@ -827,6 +827,32 @@ document.addEventListener('click', (event) => {
     if (dialog?.open) dialog.close();
     return;
   }
+  const templateButton = event.target.closest('[data-modal-template]');
+  if (templateButton) {
+    const template = document.getElementById(templateButton.dataset.modalTemplate);
+    const dialog = document.getElementById(templateButton.dataset.modalTarget || 'hifa-shared-modal');
+    const content = dialog?.querySelector('[data-modal-content]');
+    if (template?.content && content && dialog?.showModal) {
+      content.replaceChildren(template.content.cloneNode(true));
+      const heading = content.querySelector('h1[id], h2[id], h3[id]');
+      const description = content.querySelector('.mp-form-dialog__header p, .form-page__header p');
+      if (heading) dialog.setAttribute('aria-labelledby', heading.id);
+      if (description) {
+        if (!description.id) description.id = `${dialog.id}-description`;
+        dialog.setAttribute('aria-describedby', description.id);
+      } else {
+        dialog.removeAttribute('aria-describedby');
+      }
+      dialog._hifaReturnFocus = templateButton;
+      initializeFormErrors(dialog);
+      initializeModals(dialog);
+      dialog.showModal();
+      focusValidationErrors(dialog);
+    }
+    updateToastHost();
+    applyPaySelection();
+    return;
+  }
   const openButton = event.target.closest('[data-modal-open]');
   if (openButton) {
     const dialog = document.getElementById(openButton.dataset.modalOpen);
