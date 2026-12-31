@@ -7,12 +7,25 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from iot.alerts import create_alert, evaluate_reading, format_threshold_message
+from iot.alerts import (
+    create_alert,
+    evaluate_reading,
+    format_threshold_message,
+    resolve_alert_late_report,
+)
 from iot.errors import IoTPayloadError
-from iot.models import IoTAlert, IoTReading, IoTThreshold
+from iot.models import (
+    IoTAlert,
+    IoTReading,
+    IoTThreshold,
+    IrrigationExecution,
+    WateringSchedule,
+)
 
 MAX_INGEST_BATCH = 500
+MAX_EXECUTION_BATCH = 500
 DEVICE_LOG_ID_MAX_LENGTH = 100
+EXECUTION_NOTE_MAX_LENGTH = 200
 ALERT_MESSAGE_MAX_LENGTH = 200
 ALERT_VALUE_MAX = Decimal("999.99")
 ALERT_VALUE_QUANTUM = Decimal("0.01")
@@ -31,24 +44,28 @@ _THRESHOLD_FIELDS = {
 }
 
 
-def _parse_occurred_at(value) -> datetime:
+def _parse_timestamp(value, label: str) -> datetime:
     if isinstance(value, datetime):
         parsed = value
     elif isinstance(value, str):
         raw = value.strip()
         if not raw:
-            raise IoTPayloadError("Waktu kejadian wajib diisi.")
+            raise IoTPayloadError(f"{label} wajib diisi.")
         try:
             parsed = parse_datetime(raw)
         except (TypeError, ValueError):
             parsed = None
         if parsed is None:
-            raise IoTPayloadError("Format waktu kejadian tidak valid.")
+            raise IoTPayloadError(f"Format {label.lower()} tidak valid.")
     else:
-        raise IoTPayloadError("Waktu kejadian wajib diisi.")
+        raise IoTPayloadError(f"{label} wajib diisi.")
     if timezone.is_naive(parsed):
-        raise IoTPayloadError("Waktu kejadian wajib menyertakan zona waktu.")
+        raise IoTPayloadError(f"{label} wajib menyertakan zona waktu.")
     return parsed
+
+
+def _parse_occurred_at(value) -> datetime:
+    return _parse_timestamp(value, "Waktu kejadian")
 
 
 def _parse_metric(value, field_name: str):
@@ -261,3 +278,134 @@ def ingest_readings(device, readings) -> dict:
         "duplicates": duplicates,
         "alerts_created": alerts_created,
     }
+
+
+def fetch_active_schedules(device) -> list[WateringSchedule]:
+    """Ambil jadwal penyiraman aktif Kumbung untuk perangkat controller."""
+    if not device.is_controller:
+        return []
+    return list(
+        WateringSchedule.objects.filter(
+            tenant=device.tenant,
+            kumbung=device.kumbung,
+            enabled=True,
+        ).order_by("start_time", "id")
+    )
+
+
+def _validate_execution_item(item, index: int, *, tenant, kumbung) -> dict:
+    if not isinstance(item, dict):
+        raise IoTPayloadError(
+            f"Laporan eksekusi ke-{index + 1} harus berupa objek."
+        )
+    log_id = item.get("device_log_id")
+    if not isinstance(log_id, str) or not log_id.strip():
+        raise IoTPayloadError(
+            f"device_log_id laporan eksekusi ke-{index + 1} wajib diisi."
+        )
+    if len(log_id) > DEVICE_LOG_ID_MAX_LENGTH:
+        raise IoTPayloadError(
+            f"device_log_id laporan eksekusi ke-{index + 1} maksimal "
+            f"{DEVICE_LOG_ID_MAX_LENGTH} karakter."
+        )
+    schedule_id = item.get("schedule_id")
+    if schedule_id is None or isinstance(schedule_id, bool) or schedule_id == "":
+        raise IoTPayloadError(
+            f"schedule_id laporan eksekusi ke-{index + 1} wajib diisi."
+        )
+    try:
+        schedule = WateringSchedule.objects.filter(
+            tenant=tenant,
+            kumbung=kumbung,
+            pk=schedule_id,
+        ).first()
+    except (TypeError, ValueError):
+        schedule = None
+    if schedule is None:
+        raise IoTPayloadError(
+            f"Jadwal laporan eksekusi ke-{index + 1} tidak ditemukan."
+        )
+    started_at = _parse_timestamp(item.get("started_at"), "Waktu mulai")
+    ended_at = _parse_timestamp(item.get("ended_at"), "Waktu selesai")
+    if ended_at < started_at:
+        raise IoTPayloadError(
+            f"Waktu selesai laporan eksekusi ke-{index + 1} tidak boleh "
+            "sebelum waktu mulai."
+        )
+    status = item.get("status")
+    if status not in (
+        IrrigationExecution.Status.COMPLETED,
+        IrrigationExecution.Status.FAILED,
+    ):
+        raise IoTPayloadError(
+            f"Status laporan eksekusi ke-{index + 1} tidak valid."
+        )
+    note = item.get("note")
+    if note is None:
+        note = ""
+    if not isinstance(note, str):
+        raise IoTPayloadError(
+            f"Catatan laporan eksekusi ke-{index + 1} harus berupa teks."
+        )
+    if len(note) > EXECUTION_NOTE_MAX_LENGTH:
+        raise IoTPayloadError(
+            f"Catatan laporan eksekusi ke-{index + 1} maksimal "
+            f"{EXECUTION_NOTE_MAX_LENGTH} karakter."
+        )
+    return {
+        "device_log_id": log_id,
+        "schedule": schedule,
+        "started_at": started_at,
+        "ended_at": ended_at,
+        "status": status,
+        "note": note,
+    }
+
+
+def report_executions(device, executions) -> dict:
+    """Validasi dan simpan batch laporan eksekusi lokal secara idempoten."""
+    if not isinstance(executions, list):
+        raise IoTPayloadError("Data laporan eksekusi harus berupa daftar.")
+    if len(executions) > MAX_EXECUTION_BATCH:
+        raise IoTPayloadError(
+            f"Maksimal {MAX_EXECUTION_BATCH} laporan eksekusi per permintaan."
+        )
+    tenant = device.tenant
+    kumbung = device.kumbung
+    validated = [
+        _validate_execution_item(
+            item, index, tenant=tenant, kumbung=kumbung
+        )
+        for index, item in enumerate(executions)
+    ]
+    accepted = 0
+    duplicates = 0
+
+    with transaction.atomic():
+        for item in validated:
+            log_id = item["device_log_id"]
+            if IrrigationExecution.objects.filter(
+                tenant=tenant,
+                device=device,
+                device_log_id=log_id,
+            ).exists():
+                duplicates += 1
+                continue
+            schedule = item["schedule"]
+            IrrigationExecution.objects.create(
+                tenant=tenant,
+                device=device,
+                kumbung=kumbung,
+                schedule=schedule,
+                device_log_id=log_id,
+                started_at=item["started_at"],
+                ended_at=item["ended_at"],
+                status=item["status"],
+                note=item["note"],
+            )
+            accepted += 1
+            resolve_alert_late_report(
+                kumbung, schedule, item["started_at"]
+            )
+
+    return {"accepted": accepted, "duplicates": duplicates}
