@@ -736,9 +736,10 @@ def mixing_list(request):
 
 
 @production_stage_manager_required("mixing")
-@require_POST
 def mixing_create(request):
     tenant = request.tenant
+    if request.method != "POST":
+        return render(request, "production/mixing_form.html", _mixing_context(request))
     header = MixingForm(request.POST, tenant=tenant)
     header_valid = header.is_valid()
     recipe_version = (
@@ -794,7 +795,7 @@ def mixing_create(request):
     )
     return render(
         request,
-        "production/mixing.html",
+        "production/mixing_form.html",
         _mixing_context(
             request, header_form=header, line_forms=line_forms, modal_open=True
         ),
@@ -815,9 +816,10 @@ def mixing_recipe_toggle(request, recipe_id):
 
 
 @production_stage_manager_required("mixing")
-@require_POST
 def mixing_recipe_create(request):
     tenant = request.tenant
+    if request.method != "POST":
+        return render(request, "production/mixing_recipe_form.html", _mixing_context(request))
     header = MixingRecipeForm(request.POST, tenant=tenant)
     header_valid = header.is_valid()
     line_forms, rows, line_invalid, limit_exceeded = _line_forms_state(
@@ -859,7 +861,7 @@ def mixing_recipe_create(request):
     )
     return render(
         request,
-        "production/mixing.html",
+        "production/mixing_recipe_form.html",
         _mixing_context(
             request,
             recipe_form=header,
@@ -939,9 +941,10 @@ def logging_list(request):
 
 
 @production_stage_manager_required("logging")
-@require_POST
 def logging_create(request):
     tenant = request.tenant
+    if request.method != "POST":
+        return render(request, "production/logging_form.html", _logging_context(request))
     header = LoggingForm(request.POST, tenant=tenant)
     header_valid = header.is_valid()
     line_forms, rows, line_invalid, limit_exceeded = _line_forms_state(
@@ -984,7 +987,7 @@ def logging_create(request):
     )
     return render(
         request,
-        "production/logging.html",
+        "production/logging_form.html",
         _logging_context(
             request, header_form=header, line_forms=line_forms, modal_open=True
         ),
