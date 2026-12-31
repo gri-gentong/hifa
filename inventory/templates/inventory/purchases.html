@@ -132,73 +132,7 @@
 </section>
 
 {% if can_manage %}
-<dialog id="purchase-modal" class="mp-form-dialog mp-form-dialog--wide" aria-labelledby="purchase-title"{% if purchase_modal_open %} data-open-on-load="true"{% endif %}>
-  <form method="post" action="{% url 'material-purchase-create' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
-    <div class="mp-form-dialog__header" data-modal-header>
-      <div>
-        <h2 id="purchase-title" class="text-lg font-bold">Draft pembelian baru</h2>
-        <p class="mt-1 text-sm text-fg-muted">Draft belum menambah stok. Konfirmasi penerimaan dilakukan setelah barang tiba.</p>
-      </div>
-      <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
-    </div>
-    <div class="mp-form-dialog__scroll-body">
-      {% if purchase_form.non_field_errors %}
-        <div class="form-alert mb-4" role="alert">{% for error in purchase_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
-      {% endif %}
-      <div class="form-grid">
-        {% include 'tenancy/partials/form_field.html' with field=purchase_form.supplier %}
-        {% include 'tenancy/partials/form_field.html' with field=purchase_form.purchase_date %}
-        {% include 'tenancy/partials/form_field.html' with field=purchase_form.payment_type %}
-        {% include 'tenancy/partials/form_field.html' with field=purchase_form.extra_cost %}
-        {% include 'tenancy/partials/form_field.html' with field=purchase_form.note %}
-      </div>
-      <div class="mt-5" data-line-repeater data-max-lines="{{ max_purchase_lines }}" data-next-index="{{ next_line_index }}">
-        <div class="mb-2">
-          <h3 class="text-sm font-semibold">Bahan yang dibeli <span class="text-danger">*</span></h3>
-          <p class="mt-1 text-xs text-fg-muted">Masukkan jumlah sesuai satuan stok material. Harga aktual sebelum alokasi biaya tambahan.</p>
-        </div>
-        <div class="space-y-3" data-repeater-rows>
-          {% for line_form in purchase_line_forms %}
-            <div class="rounded-xl border border-line p-3" data-repeater-row>
-              {% if line_form.non_field_errors %}<p class="form-alert mb-2" role="alert">{{ line_form.non_field_errors|join:', ' }}</p>{% endif %}
-              <div class="form-row form-row--material">
-                {% for field in line_form %}
-                  <div class="relative">
-                    <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-danger"> *</span>{% endif %}</label>
-                    <div class="form-field-control relative">
-                      {{ field }}
-                      {% if field.errors %}<div class="field-error-tooltip" id="{{ field.auto_id }}_error" role="alert">{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
-                    </div>
-                  </div>
-                {% endfor %}
-                <button type="button" class="btn-secondary btn-sm form-row__action" data-remove-line>Hapus</button>
-              </div>
-            </div>
-          {% endfor %}
-        </div>
-        <template data-line-template>
-          <div class="rounded-xl border border-line p-3" data-repeater-row>
-            <div class="form-row form-row--material">
-              {% for field in purchase_line_template %}
-                <div class="relative">
-                  <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}</label>
-                  {{ field }}
-                </div>
-              {% endfor %}
-              <button type="button" class="btn-secondary btn-sm form-row__action" data-remove-line>Hapus</button>
-            </div>
-          </div>
-        </template>
-        <p class="mt-2 text-xs text-fg-muted">Maksimal {{ max_purchase_lines }} baris. Nomor referensi dibuat otomatis saat draft disimpan.</p>
-        {% include 'tenancy/partials/repeater_add_button.html' with label='baris' %}
-      </div>
-    </div>
-    <div class="mp-form-dialog__footer" data-modal-footer>
-      <button type="button" class="btn-secondary" data-modal-close>Batal</button>
-      <button type="submit" class="btn-primary">Simpan draft</button>
-    </div>
-  </form>
-</dialog>
+
 
 <dialog id="payment-modal" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="payment-title"{% if payment_modal_open %} data-open-on-load="true"{% endif %}>
   <form method="post" action="{% url 'material-purchase-pay' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}

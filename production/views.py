@@ -1068,9 +1068,10 @@ def sterilization_list(request):
 
 
 @production_stage_manager_required("sterilization")
-@require_POST
 def sterilization_create(request):
     tenant = request.tenant
+    if request.method != "POST":
+        return render(request, "production/sterilization_form.html", _sterilization_context(request))
     header = SterilizationForm(request.POST)
     header_valid = header.is_valid()
     queue = available_logging_queue(tenant)
@@ -1133,7 +1134,7 @@ def sterilization_create(request):
     )
     return render(
         request,
-        "production/sterilization.html",
+        "production/sterilization_form.html",
         _sterilization_context(
             request,
             header_form=header,
@@ -1243,9 +1244,10 @@ def inoculation_list(request):
 
 
 @production_stage_manager_required("inoculation")
-@require_POST
 def inoculation_create(request):
     tenant = request.tenant
+    if request.method != "POST":
+        return render(request, "production/inoculation_form.html", _inoculation_context(request))
     header = InoculationForm(request.POST)
     header_valid = header.is_valid()
     queue = available_sterilization_queue(tenant)
@@ -1324,7 +1326,7 @@ def inoculation_create(request):
     )
     return render(
         request,
-        "production/inoculation.html",
+        "production/inoculation_form.html",
         _inoculation_context(
             request,
             header_form=header,
