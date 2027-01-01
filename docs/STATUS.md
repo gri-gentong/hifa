@@ -685,10 +685,14 @@ Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
 7. ~~Modul `hr`: pekerja, absensi BYOD, koreksi, kasbon, payroll (PPh 21/BPJS opsional).~~ (selesai — rincian di bawah).
 8. ~~Modul `iot`: perangkat kumbung, ingest sensor, alert, jadwal penyiraman + override~~ (selesai — rincian di bawah dan `docs/IOT.md`).
 9. Backend/API per modul di `/api/v1/`.
-10. Tindak lanjut UI/UX Fase 0–1 (lihat
-    `docs/superpowers/plans/2027-01-01-fase-0-1-ui-ux.md`): audit browser
-    responsif, konsolidasi duplikasi CSS, perluasan standar form/feedback/tabel
-    ke halaman yang belum disentuh, evaluasi metrik UX, lalu backend DRY/API.
+10. ~~Tindak lanjut UI/UX Fase 0–1 (Fase 2)~~ (selesai — lihat
+    `docs/superpowers/plans/2027-01-01-fase-2-ui-ux.md`): konsolidasi duplikasi
+    CSS, pesan sukses konkret HR/IoT/inventori/produksi, auto-submit filter +
+    urutan prioritas kasbon/pesanan, aksi per baris + CTA empty state, modul
+    metrik UX teruji (`window.HifaUxMetrics.summary()`), dan audit browser
+    responsif 60 pemeriksaan tanpa overflow. Sisa: backend DRY/API dan
+    reporting (ekspor PDF/Excel laporan keuangan; rekap Jamur Segar menunggu
+    desain stok/HPP panen).
 
 ## Backlog lanjutan Theme engine
 
