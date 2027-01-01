@@ -1,6 +1,6 @@
 # Status Proyek — Hifa
 
-Diperbarui: 2026-12-30.
+Diperbarui: 2027-01-01.
 
 ## Tahap saat ini
 
@@ -631,6 +631,47 @@ Yang ditambahkan pada Modul HR Inti (lihat
   `makemigrations --check` bersih, tanpa perubahan skema app lain dan tanpa
   kelas CSS baru.
 
+Yang ditambahkan pada Modul IoT (lihat
+`docs/superpowers/specs/2026-12-30-modul-iot-design.md` dan `docs/IOT.md`):
+
+- Arsitektur hybrid: cloud menjadi sumber konfigurasi, override manual, dan
+  pengawas; perangkat (ESP-32/keluarga Arduino) mengambil & cache jadwal,
+  mengeksekusi penyiraman secara lokal, lalu melaporkan eksekusi idempoten.
+  Tidak ada endpoint cloud yang memicu slot jadwal terjadwal.
+- Model (`iot/migrations/0001_initial.py`): `IoTDevice` (kode unik `IOT-...`,
+  token SHA-256 + `token_last4`, maksimal satu controller aktif per Kumbung),
+  `IoTReading`, `IoTThreshold`, `IoTAlert` (9 jenis), `WateringSchedule`,
+  `IrrigationCommand` (override manual), dan `IrrigationExecution`.
+- API perangkat `/api/v1/iot/`: autentikasi `X-Device-Code`/`X-Device-Token`
+  (constant-time, 401/403 generik tanpa bocor hash, `last_seen_at` heartbeat),
+  6 endpoint (readings, schedules, executions, commands, claim, result), batch
+  ≤500, `device_log_id` idempoten, timestamp wajib aware, isolasi tenant/Kumbung
+  (command tenant lain 404 tanpa bocor keberadaan).
+- Alert & otomasi: histeresis 0,5 °C / 2 %, dedup alert `(kumbung, kind)` belum
+  ack, re-alert maksimal 1×/60 menit, auto-resolve `schedule_missed` saat
+  laporan eksekusi telat tiba; Celery beat `iot.tasks.run_watchdog` (timeout
+  command >5 mnt + durasi+5 mnt, slot terlewat grace 2 jam, `controller_missing`,
+  `device_offline` >15 mnt dengan `last_seen_at` non-NULL) dan
+  `iot.tasks.cleanup_readings` (retensi 90 hari pukul 03:00 Asia/Jakarta).
+  Compose menambah service `worker` dan `beat` (Redis + PostgreSQL).
+- UI `/iot/` (add-on `iot`, grup sidebar "Monitor IoT", tab modul, panel
+  "Perlu perhatian" + badge notifikasi, audit otomatis): dashboard kartu
+  Kumbung (pembacaan+status ambang, status controller, jadwal hari ini,
+  eksekusi terakhir, alert terbuka, kontrol cepat 5/15/30 mnt + bebas),
+  halaman perangkat (token mentah tampil sekali saat create/rotasi), panel
+  Kumbung (ambang, CRUD jadwal, kontrol manual, riwayat eksekusi), dan riwayat
+  perintah (filter Kumbung/status/tanggal, catatan hasil expandable).
+- Peran: owner/admin/manager untuk operasional; owner/admin saja untuk registry
+  perangkat (create, rotasi token, toggle aktif). Fitur mati → 403 verbatim
+  `"Fitur Monitor IoT belum aktif untuk tenant ini."`
+- Kontrak perangkat dan tanggung jawab firmware (NTP + free-running clock,
+  cache jadwal flash, katup default tertutup, jeda 30 mnt, antrean+retry,
+  prioritas override cloud, tombol fisik) didokumentasikan di `docs/IOT.md`.
+- ~172 tes IoT (model, auth, alert, ingest, jadwal/eksekusi, command, API,
+  watchdog/retensi, form, view, navigasi); seluruh suite 1166 tes lulus,
+  `ruff check .` bersih, `manage.py check` dan `makemigrations --check` bersih,
+  tanpa kelas CSS baru/kenaikan `STATIC_VERSION`.
+
 ## Tahap berikutnya
 
 Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
@@ -642,7 +683,7 @@ Urutan yang disepakati: **UI per modul dulu, kemudian backend/API**.
 5. ~~Overhead Produksi dan Laporan HPP~~ (selesai); ~~Penjualan Order-to-Cash tahap baglog~~ (selesai); ~~Penjualan bibit dan bahan baku tahap 2~~ (selesai); ~~Portal Mitra dan Catatan Panen~~ (selesai); ~~Platform admin lanjutan (siklus langganan, add-on bertanggal/harga, detail tenant)~~ (selesai); jamur segar menunggu desain stok/HPP panen; lanjut ke Modul `reporting` (tahap 6).
 6. Modul `reporting`: ~~rekap operasional produksi/stok/panen + ekspor PDF/Excel, ekspor Laporan Penjualan PDF/Excel, kartu Hasil kumbung di dashboard~~ (selesai); sisa: ekspor PDF/Excel laporan keuangan dan rekap Jamur Segar setelah desain stok/HPP panen.
 7. ~~Modul `hr`: pekerja, absensi BYOD, koreksi, kasbon, payroll (PPh 21/BPJS opsional).~~ (selesai — rincian di bawah).
-8. Modul `iot`: perangkat kumbung, ingest sensor, alert, jadwal penyiraman + override.
+8. ~~Modul `iot`: perangkat kumbung, ingest sensor, alert, jadwal penyiraman + override~~ (selesai — rincian di bawah dan `docs/IOT.md`).
 9. Backend/API per modul di `/api/v1/`.
 
 ## Backlog lanjutan Theme engine

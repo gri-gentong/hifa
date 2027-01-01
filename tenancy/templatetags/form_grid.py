@@ -4,13 +4,7 @@ from django import forms, template
 
 register = template.Library()
 
-ALLOWED_SPANS = {
-    "quarter",
-    "third",
-    "half",
-    "two-thirds",
-    "full",
-}
+ALLOWED_SPANS = {"half", "full"}
 
 
 def _default_span(field):

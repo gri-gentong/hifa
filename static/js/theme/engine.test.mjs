@@ -100,6 +100,30 @@ test('cache anti-FOUC hanya dipakai untuk skema yang cocok', () => {
   assert.equal(readBootCache(serializeBootCache(lightTheme), 'light'), lightTheme.cssText);
 });
 
+test('cache anti-FOUC menyimpan atribut dokumen untuk dipulihkan sebelum paint', () => {
+  const theme = computeTheme({
+    ...defaultState(),
+    palette: 'berry-bloom',
+    style: 'liquid-glass',
+    scheme: 'dark',
+    modifiers: { surfaceOpacity: 0.6, blur: 16, background: 'mesh', motionScale: 0 },
+  });
+  const cache = JSON.parse(serializeBootCache(theme));
+
+  assert.equal(cache.scheme, 'dark');
+  assert.equal(cache.css, theme.cssText);
+  assert.deepEqual(cache.attrs, {
+    palette: 'berry-bloom',
+    style: 'liquid-glass',
+    scheme: 'dark',
+    bg: 'mesh',
+    blur: 'on',
+    surface: 'glass',
+    motion: 'reduced',
+    themeColor: theme.cssVars['--theme-color'],
+  });
+});
+
 test('semua palet, skema, dan gaya memenuhi kontras AA', () => {
   for (const palette of Object.keys(PALETTES)) {
     for (const scheme of ['light', 'dark']) {
