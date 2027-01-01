@@ -19,16 +19,16 @@
     {% include 'tenancy/partials/empty_state.html' with title='Belum ada akun posting' description='Tambahkan akun posting yang aktif pada bagan akun sebelum membuat jurnal.' action_label='Buka bagan akun' action_url_name='finance-accounts' %}
   </section>
 {% else %}
-<dialog id="journal-modal" class="mp-form-dialog mp-form-dialog--wide" data-open-on-load="true" aria-labelledby="journal-title">
-  <form method="post" action="{% url 'finance-journal-create' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
-    <div class="mp-form-dialog__header" data-modal-header>
+<section class="form-page" aria-labelledby="journal-title">
+  <form method="post" action="{% url 'finance-journal-create' %}" class="form-page__form" novalidate>{% csrf_token %}
+    <div class="form-page__header">
       <div>
         <h2 id="journal-title" class="text-lg font-bold">Jurnal umum baru</h2>
         <p class="mt-1 text-sm text-fg-muted">Isi minimal dua baris. Kosongkan baris yang tidak dipakai. Akun header tidak boleh dipakai.</p>
       </div>
-      <button type="button" class="mp-form-dialog__close" aria-label="Tutup formulir" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+      <a href="{% url 'finance-journals' %}" class="mp-form-dialog__close" aria-label="Tutup formulir">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</a>
     </div>
-    <div class="mp-form-dialog__scroll-body">
+    <div class="form-page__body">
       {% if form.non_field_errors %}
         <div class="form-alert mb-4" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
       {% endif %}
@@ -47,8 +47,8 @@
               <tr>
                 <th class="w-10">#</th>
                 <th class="min-w-48">Akun</th>
-                <th class="w-32">Debit</th>
-                <th class="w-32">Kredit</th>
+                <th class="w-32">Debit (Rp)</th>
+                <th class="w-32">Kredit (Rp)</th>
                 <th class="min-w-40">Memo</th>
                 <th class="w-32">Cost center</th>
               </tr>
@@ -83,11 +83,11 @@
         </div>
       </div>
     </div>
-    <div class="mp-form-dialog__footer" data-modal-footer>
+    <div class="form-page__footer">
       <a href="{% url 'finance-journals' %}" class="btn-secondary">Batal</a>
       <button type="submit" class="btn-primary">Simpan draft</button>
     </div>
   </form>
-</dialog>
+</section>
 {% endif %}
 {% endblock %}

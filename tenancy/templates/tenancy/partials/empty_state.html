@@ -1,10 +1,22 @@
 <div class="empty-state">
   <p class="empty-state__title">{{ title }}</p>
   {% if description %}<p class="empty-state__description">{{ description }}</p>{% endif %}
-  {% if action_label and action_url_name %}
-    <a href="{% url action_url_name %}" class="{{ action_class|default:'btn-primary' }} empty-state__action">
-      {% if action_icon %}{% include 'tenancy/partials/icon.html' with name=action_icon size='h-4 w-4' %}{% endif %}
-      {{ action_label }}
-    </a>
+  {% if action_label %}
+    {% if action_open_modal %}
+      <button type="button" class="{{ action_class|default:'btn-primary' }} empty-state__action" data-modal-open="{{ action_open_modal }}">
+        {% if action_icon %}{% include 'tenancy/partials/icon.html' with name=action_icon size='h-4 w-4' %}{% endif %}
+        {{ action_label }}
+      </button>
+    {% elif action_url %}
+      <a href="{{ action_url }}" class="{{ action_class|default:'btn-primary' }} empty-state__action">
+        {% if action_icon %}{% include 'tenancy/partials/icon.html' with name=action_icon size='h-4 w-4' %}{% endif %}
+        {{ action_label }}
+      </a>
+    {% elif action_url_name %}
+      <a href="{% url action_url_name %}" class="{{ action_class|default:'btn-primary' }} empty-state__action">
+        {% if action_icon %}{% include 'tenancy/partials/icon.html' with name=action_icon size='h-4 w-4' %}{% endif %}
+        {{ action_label }}
+      </a>
+    {% endif %}
   {% endif %}
 </div>

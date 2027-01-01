@@ -66,7 +66,7 @@
             <button type="button" class="btn-secondary text-xs py-1 px-2" onclick="document.getElementById('duration-{{ item.kumbung.pk }}').value = 900; document.getElementById('action-{{ item.kumbung.pk }}').value = 'open';">15 mnt</button>
             <button type="button" class="btn-secondary text-xs py-1 px-2" onclick="document.getElementById('duration-{{ item.kumbung.pk }}').value = 1800; document.getElementById('action-{{ item.kumbung.pk }}').value = 'open';">30 mnt</button>
           </div>
-          <form method="post" action="{% url 'iot-dashboard' %}" class="flex flex-wrap items-end gap-2">
+          <form method="post" action="{% url 'iot-dashboard' %}" class="flex flex-wrap items-end gap-2" novalidate>
             {% csrf_token %}
             <input type="hidden" name="kumbung" value="{{ item.kumbung.pk }}">
             <div class="flex-1 min-w-[120px]">
@@ -112,7 +112,7 @@
             <td>{{ alert.kumbung.name }}</td>
             <td>{{ alert.message }}</td>
             <td>
-              <form method="post" action="{% url 'iot-alert-ack' alert.pk %}">
+              <form method="post" action="{% url 'iot-alert-ack' alert.pk %}" novalidate>
                 {% csrf_token %}
                 <button type="submit" class="btn-primary btn-sm">Akui (Ack)</button>
               </form>

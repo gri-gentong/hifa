@@ -38,7 +38,7 @@
           {% endif %}
         {% endfor %}
       </div>
-      <div class="mt-5 flex flex-wrap items-center gap-2">
+      <div class="mt-5 flex flex-wrap items-center justify-end gap-2">
         <a href="{% url 'portal-manage-offer-list' %}" class="btn-secondary">Batal</a>
         <button type="submit" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='check' size='h-4 w-4' %} {% if offer %}Simpan perubahan{% else %}Buat draf penawaran{% endif %}</button>
       </div>

@@ -22,7 +22,7 @@
     </div>
   {% elif can_manage and purchase.status == 'received' and purchase.payment_type == 'credit' and purchase.remaining > 0 %}
     <div class="page-actions__group page-actions__group--end">
-      <button type="button" class="btn-primary" data-modal-open="payment-modal" data-pay-purchase="{{ purchase.pk }}">Bayar utang</button>
+      <button type="button" class="btn-primary" data-modal-open="payment-modal" data-pay-purchase="{{ purchase.pk }}" data-pay-remaining="{{ purchase.remaining }}">Bayar utang</button>
     </div>
   {% endif %}
 </div>
@@ -237,21 +237,21 @@
       </div>
       <div class="mp-form-dialog__footer" data-modal-footer>
         <button type="button" class="btn-secondary" data-modal-close>Batal</button>
-        <button type="submit" class="btn-danger">Hapus draft</button>
+        <button type="submit" class="btn-danger" data-confirm-submit="Hapus draft pembelian ini? Tindakan ini tidak dapat dibatalkan.">Hapus draft</button>
       </div>
     </form>
   </dialog>
 {% endif %}
 
 {% if can_manage and purchase.status == 'received' and purchase.payment_type == 'credit' and purchase.remaining > 0 %}
-  <dialog id="payment-modal" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="payment-title"{% if payment_modal_open %} data-open-on-load="true"{% endif %}>
+  <dialog id="payment-modal" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="payment-title" aria-describedby="payment-description"{% if payment_modal_open %} data-open-on-load="true"{% endif %}>
     <form method="post" action="{% url 'material-purchase-pay' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
       <input type="hidden" name="origin" value="detail">
       {{ payment_form.purchase }}
       <div class="mp-form-dialog__header" data-modal-header>
         <div>
           <h2 id="payment-title" class="text-lg font-bold">Bayar utang pembelian</h2>
-          <p class="mt-1 text-sm text-fg-muted">Sisa utang saat ini {{ purchase.remaining|rupiah }}. Pembayaran sebagian diperbolehkan.</p>
+          <p id="payment-description" class="mt-1 text-sm text-fg-muted">Sisa utang saat ini {{ purchase.remaining|rupiah }}. Pembayaran sebagian diperbolehkan.</p>
         </div>
         <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
       </div>

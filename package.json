@@ -6,7 +6,7 @@
     "build:css": "tailwindcss -i ./static/css/input.css -o ./static/css/app.css --minify",
     "watch:css": "tailwindcss -i ./static/css/input.css -o ./static/css/app.css --watch",
     "test:theme": "node --test static/js/theme/engine.test.mjs",
-    "test:js": "node --test static/js/repeater-options.test.mjs"
+    "test:js": "node --test static/js/repeater-options.test.mjs static/js/ux-metrics.test.mjs"
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.5",

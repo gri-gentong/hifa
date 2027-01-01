@@ -43,7 +43,7 @@
     <div class="flex flex-wrap items-center gap-2">
       {% include 'tenancy/partials/status_badge.html' with tone=status_tone icon=status_icon label=summary.status %}
       {% if can_close_month and preview.can_close %}
-        <form method="post" action="{% url 'production-overhead-close' %}">
+        <form method="post" action="{% url 'production-overhead-close' %}" novalidate>
           {% csrf_token %}
           <input type="hidden" name="month" value="{{ month_value }}">
           <button type="submit" class="btn-secondary" data-confirm-submit="Tutup overhead {{ month_label }}? Setelah ditutup, periode terkunci dan Logging baru pada bulan ini ditolak.">Tutup bulan</button>
@@ -259,7 +259,7 @@
   </template>
 
   <template id="overhead-delete-template-{{ item.id }}" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="overhead-delete-title-{{ item.id }}">
-    <form method="post" action="{% url 'production-overhead' %}" class="mp-form-dialog__body">{% csrf_token %}
+    <form method="post" action="{% url 'production-overhead' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
       <input type="hidden" name="action" value="delete_overhead">
       <input type="hidden" name="item_id" value="{{ item.id }}">
       <input type="hidden" name="month" value="{{ item.period.period|date:'Y-m' }}">

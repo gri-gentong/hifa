@@ -9,13 +9,13 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import F, Q
+from django.db.models import Case, F, Q, When
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from core.angka import format_rupiah
+from core.angka import format_angka, format_rupiah
 from tenancy.access import (
     is_tenant_manager,
     tenant_access_required,
@@ -343,7 +343,7 @@ def material_movement(request):
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
         try:
-            post_material_movement(
+            movement = post_material_movement(
                 tenant=tenant,
                 material_id=data["material"].pk,
                 kind=data["kind"],
@@ -361,7 +361,14 @@ def material_movement(request):
             else:
                 form.add_error(None, message)
         else:
-            messages.success(request, "Mutasi stok berhasil dicatat.")
+            material = data["material"]
+            unit_name = material.unit.name
+            messages.success(
+                request,
+                f"Mutasi stok {material.name} berhasil dicatat: "
+                f"{movement.get_kind_display()} {format_angka(data['quantity'])} {unit_name}; "
+                f"saldo sekarang {format_angka(material.current_stock)} {unit_name}.",
+            )
             return redirect("material-list")
     return render(
         request,
@@ -690,6 +697,13 @@ def _purchase_list_context(
             | Q(supplier__name__icontains=search)
             | Q(note__icontains=search)
         )
+    # Urutan kerja: draft yang menunggu penerimaan tampil lebih dulu.
+    query = query.annotate(
+        work_priority=Case(
+            When(status=MaterialPurchase.Status.DRAFT, then=0),
+            default=1,
+        )
+    ).order_by("work_priority", "-purchase_date", "-id")
     page_obj = _paginate(query, request)
     purchases = _decorate_purchases(list(page_obj.object_list))
     line_forms = line_forms if line_forms is not None else [
@@ -810,7 +824,8 @@ def material_purchase_create(request):
             messages.success(
                 request,
                 f"Draft pembelian {purchase.reference or '#' + str(purchase.pk)} berhasil dibuat. "
-                "Stok belum bertambah.",
+                "Stok belum bertambah. Tahap berikutnya: buka rincian lalu terima barang "
+                "agar stok dan harga rata-rata diperbarui.",
             )
             return redirect("material-purchases")
     messages.error(
@@ -883,6 +898,7 @@ def material_purchase_receive(request, purchase_id):
         messages.error(request, str(error))
         return _purchase_redirect(request, purchase)
     journal = purchase.finance_journal
+    remaining = purchase_remaining(purchase)
     if journal is None:
         messages.success(
             request,
@@ -892,12 +908,22 @@ def material_purchase_receive(request, purchase_id):
     elif journal.status == "posted":
         messages.success(
             request,
-            f"Barang diterima, stok diperbarui, dan jurnal {journal.number} diposting.",
+            f"Barang diterima, stok dan biaya rata-rata diperbarui, dan jurnal {journal.number} diposting."
+            + (
+                f" Sisa utang {format_rupiah(remaining)} dapat dibayar dari daftar pembelian."
+                if remaining > 0
+                else ""
+            ),
         )
     else:
         messages.success(
             request,
-            f"Barang diterima dan stok diperbarui. Jurnal {journal.number} menunggu posting owner.",
+            f"Barang diterima dan stok diperbarui. Jurnal {journal.number} menunggu posting owner."
+            + (
+                f" Sisa utang {format_rupiah(remaining)} dapat dibayar dari daftar pembelian."
+                if remaining > 0
+                else ""
+            ),
         )
     return _purchase_redirect(request, purchase)
 
@@ -938,6 +964,12 @@ def material_purchase_pay(request):
                     request,
                     f"Pembayaran utang dicatat. Jurnal {journal.number} menunggu posting owner.",
                 )
+            remaining = purchase_remaining(data["purchase"])
+            messages.info(
+                request,
+                f"Sisa utang pembelian {data['purchase'].reference or '#' + str(data['purchase'].pk)} "
+                f"sekarang {format_rupiah(remaining)}.",
+            )
             return _purchase_redirect(request, data["purchase"])
     messages.error(
         request, "Pembayaran utang belum tersimpan. Periksa kembali data pada formulir."

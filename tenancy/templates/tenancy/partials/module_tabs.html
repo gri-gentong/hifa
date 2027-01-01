@@ -10,6 +10,12 @@
 {% elif module == 'production' %}
 <nav class="module-tabs" aria-label="Navigasi modul produksi">
   <a href="{% url 'production-dashboard' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'production-dashboard' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'production-dashboard' %} aria-current="page"{% endif %}>Ringkasan</a>
+  {% if production_features.bibit %}
+    <a href="{% url 'production-bibit' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'production-bibit' or request.resolver_match.url_name == 'production-bibit-edit' or request.resolver_match.url_name == 'production-bibit-recipe-create' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'production-bibit' or request.resolver_match.url_name == 'production-bibit-edit' %} aria-current="page"{% endif %}>Bibit</a>
+  {% endif %}
+  {% if production_features.harvest %}
+    <a href="{% url 'production-harvest-list' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'production-harvest-list' or request.resolver_match.url_name == 'production-harvest-create' or request.resolver_match.url_name == 'production-harvest-update' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'production-harvest-list' %} aria-current="page"{% endif %}>Panen</a>
+  {% endif %}
   {% if production_features.mixing %}
     <a href="{% url 'production-mixing' %}" class="module-tabs__link{% if request.resolver_match.url_name == 'production-mixing' or request.resolver_match.url_name == 'production-mixing-create' %} module-tabs__link--active{% endif %}"{% if request.resolver_match.url_name == 'production-mixing' or request.resolver_match.url_name == 'production-mixing-create' %} aria-current="page"{% endif %}>Mixing</a>
   {% endif %}

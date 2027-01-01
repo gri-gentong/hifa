@@ -61,7 +61,7 @@
           {% if field.name == 'kumbung' %}{{ field }}{% else %}{% include 'tenancy/partials/form_field.html' with field=field %}{% endif %}
         {% endfor %}
       </div>
-      <div class="mt-5 flex flex-wrap items-center gap-2">
+      <div class="mt-5 flex flex-wrap items-center justify-end gap-2">
         <button type="submit" class="btn-primary">Simpan ambang</button>
       </div>
     </form>
@@ -76,7 +76,7 @@
     </div>
   </div>
   <div class="ledger-panel__body">
-    <form method="post" action="{% url 'iot-control' kumbung.pk %}" class="flex flex-wrap items-end gap-2">
+    <form method="post" action="{% url 'iot-control' kumbung.pk %}" class="flex flex-wrap items-end gap-2" novalidate>
       {% csrf_token %}
       <label class="form-field">Jenis perintah
         <select class="form-field" name="action" id="kontrol-action">
@@ -172,7 +172,7 @@
           {% if field.name == 'kumbung' %}{{ field }}{% else %}{% include 'tenancy/partials/form_field.html' with field=field %}{% endif %}
         {% endfor %}
       </div>
-      <div class="mt-4 flex flex-wrap items-center gap-2">
+      <div class="mt-4 flex flex-wrap items-center justify-end gap-2">
         <button type="submit" class="btn-primary">Simpan perubahan</button>
         <a href="{% url 'iot-kumbung-detail' kumbung.pk %}" class="btn-secondary">Batal</a>
       </div>
@@ -191,7 +191,7 @@
           {% if field.name == 'kumbung' %}{{ field }}{% else %}{% include 'tenancy/partials/form_field.html' with field=field %}{% endif %}
         {% endfor %}
       </div>
-      <div class="mt-4">
+      <div class="mt-4 flex justify-end">
         <button type="submit" class="btn-primary">Tambah jadwal</button>
       </div>
     </form>

@@ -60,7 +60,7 @@
         <p class="mt-2 text-xs text-fg-muted">Maksimal {{ max_lines }} baris. Harga jual mengikuti daftar harga berlaku pada tanggal pesanan.</p>
         {% include 'tenancy/partials/repeater_add_button.html' with label='baris' %}
       </div>
-      <div class="mt-5 flex flex-wrap items-center gap-2">
+      <div class="mt-5 flex flex-wrap items-center justify-end gap-2">
         <a href="{% url 'sales-order-list' %}" class="btn-secondary">Batal</a>
         <button type="submit" class="btn-primary">Simpan pesanan</button>
       </div>

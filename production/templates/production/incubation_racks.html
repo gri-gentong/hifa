@@ -22,7 +22,7 @@
 </section>
 {% if can_manage %}
 <dialog id="incubation-rack-modal" class="mp-form-dialog" aria-labelledby="incubation-rack-title">
-  <form method="post" action="{% url 'production-incubation-rack-create' %}" class="mp-form-dialog__body">
+  <form method="post" action="{% url 'production-incubation-rack-create' %}" class="mp-form-dialog__body" novalidate>
     {% csrf_token %}
     <div class="mp-form-dialog__header" data-modal-header>
       <div>

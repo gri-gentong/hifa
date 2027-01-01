@@ -1437,3 +1437,55 @@ def test_order_detail_material_reservation_shows_material_and_unit(
     assert rows[0]["is_material"] is True
     assert rows[0]["source_label"] == material.name
     assert rows[0]["unit_label"] == product.unit_label
+
+def test_daftar_pesanan_mendahulukan_status_aktif(client, tenant, owner):
+    variety = _variety(tenant)
+    product, _ = _product_with_price(tenant, owner, variety)
+    customer = _customer(tenant, name="Pelanggan Prioritas")
+    client.force_login(owner)
+
+    submitted = _order(tenant, owner, customer, product, quantity="1")
+    fulfilled = _order(tenant, owner, customer, product, quantity="2")
+    SalesOrder.objects.filter(pk=fulfilled.pk).update(
+        status=SalesOrder.Status.FULFILLED.value
+    )
+
+    response = client.get(reverse("sales-order-list"))
+    assert response.status_code == 200
+    orders = response.context["orders"]
+    assert [item.pk for item in orders] == [submitted.pk, fulfilled.pk]
+
+    # Filter status yang dipilih tetap stabil.
+    response = client.get(reverse("sales-order-list"), {"status": "fulfilled"})
+    assert [item.pk for item in response.context["orders"]] == [fulfilled.pk]
+
+def test_daftar_pesanan_punya_kolom_aksi(client, tenant, owner):
+    variety = _variety(tenant)
+    product, _ = _product_with_price(tenant, owner, variety)
+    customer = _customer(tenant, name="Pelanggan Aksi")
+    client.force_login(owner)
+
+    # Daftar kosong: jumlah kolom header dan colspan empty state sejajar.
+    empty_html = client.get(reverse("sales-order-list")).content.decode()
+    assert "<th>Aksi</th>" in empty_html
+    assert 'colspan="8"' in empty_html
+
+    # Daftar berisi: aksi "Lihat" per baris.
+    _order(tenant, owner, customer, product, quantity="1")
+    html = client.get(reverse("sales-order-list")).content.decode()
+    assert ">Lihat</a>" in html
+
+
+def test_daftar_tagihan_punya_aksi_bayar_untuk_bersisa(client, tenant, owner):
+    customer = _customer(tenant, name="Pelanggan Bayar")
+    client.force_login(owner)
+
+    # Daftar kosong: colspan empty state mengikuti jumlah kolom baru.
+    empty_html = client.get(reverse("sales-invoice-list")).content.decode()
+    assert "<th>Aksi</th>" in empty_html
+    assert 'colspan="10"' in empty_html
+
+    # Tagihan dengan sisa: tombol "Bayar" membuka form pembayaran.
+    direct = _direct_invoice(tenant, owner, customer, total="5000")
+    html = client.get(reverse("sales-invoice-list")).content.decode()
+    assert reverse("sales-invoice-detail", args=[direct.pk]) + "?bayar=1" in html

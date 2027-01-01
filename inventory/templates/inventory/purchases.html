@@ -112,7 +112,7 @@
                   {% if can_manage and purchase.status == 'draft' %}
                     <button type="button" class="row-menu__item" data-modal-template="receive-template-{{ purchase.pk }}">Terima barang</button>
                   {% elif can_manage and purchase.status == 'received' and purchase.payment_type == 'credit' and purchase.remaining > 0 %}
-                    <button type="button" class="row-menu__item" data-modal-open="payment-modal" data-pay-purchase="{{ purchase.pk }}">Bayar utang</button>
+                    <button type="button" class="row-menu__item" data-modal-open="payment-modal" data-pay-purchase="{{ purchase.pk }}" data-pay-remaining="{{ purchase.remaining }}">Bayar utang</button>
                   {% endif %}
                 </div>
               </details>
@@ -121,7 +121,11 @@
         {% empty %}
           <tr>
             <td colspan="10" class="p-0">
-              {% include 'tenancy/partials/empty_state.html' with title='Belum ada transaksi pembelian' description='Catat draft pembelian pertama untuk mulai menambah stok bahan.' %}
+              {% if can_manage %}
+                {% include 'tenancy/partials/empty_state.html' with title='Belum ada transaksi pembelian' description='Catat draft pembelian pertama untuk mulai menambah stok bahan.' action_label='Catat pembelian' action_url_name='material-purchase-create' action_icon='plus' %}
+              {% else %}
+                {% include 'tenancy/partials/empty_state.html' with title='Belum ada transaksi pembelian' description='Belum ada pembelian yang dicatat pada tenant ini.' %}
+              {% endif %}
             </td>
           </tr>
         {% endfor %}
@@ -134,14 +138,16 @@
 {% if can_manage %}
 
 
-<dialog id="payment-modal" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="payment-title"{% if payment_modal_open %} data-open-on-load="true"{% endif %}>
+<dialog id="hifa-shared-modal" class="mp-form-dialog mp-form-dialog--compact" aria-label="Tindakan pembelian"><div data-modal-content></div></dialog>
+
+<dialog id="payment-modal" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="payment-title" aria-describedby="payment-description"{% if payment_modal_open %} data-open-on-load="true"{% endif %}>
   <form method="post" action="{% url 'material-purchase-pay' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
     <input type="hidden" name="origin" value="list">
     <input type="hidden" name="next" value="list">
     <div class="mp-form-dialog__header" data-modal-header>
       <div>
         <h2 id="payment-title" class="text-lg font-bold">Bayar utang pembelian</h2>
-        <p class="mt-1 text-sm text-fg-muted">Pembayaran sebagian diperbolehkan. Jurnal mengurangi utang usaha dan kas.</p>
+        <p id="payment-description" class="mt-1 text-sm text-fg-muted">Pembayaran sebagian diperbolehkan. Jurnal mengurangi utang usaha dan kas.</p>
       </div>
       <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
     </div>
@@ -170,7 +176,7 @@
         <div class="mp-form-dialog__header" data-modal-header>
           <div>
             <h2 id="receive-title-{{ purchase.pk }}" class="text-lg font-bold">Konfirmasi penerimaan</h2>
-            <p class="mt-1 text-sm text-fg-muted">Pastikan semua barang pada pembelian {% if purchase.reference %}{{ purchase.reference }}{% else %}#{{ purchase.pk }}{% endif %} sudah diterima. Stok akan bertambah dan transaksi dikunci.</p>
+            <p id="receive-description-{{ purchase.pk }}" class="mt-1 text-sm text-fg-muted">Pastikan semua barang pada pembelian {% if purchase.reference %}{{ purchase.reference }}{% else %}#{{ purchase.pk }}{% endif %} sudah diterima. Stok akan bertambah dan transaksi dikunci.</p>
           </div>
           <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
         </div>

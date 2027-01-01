@@ -65,7 +65,7 @@
               </td>
               <td>
                 {% if can_manage %}
-                  <form method="post" action="{% url 'production-mixing-recipe-toggle' recipe.pk %}" data-no-modal>
+                  <form method="post" action="{% url 'production-mixing-recipe-toggle' recipe.pk %}" data-no-modal novalidate>
                     {% csrf_token %}
                     <button type="submit" class="btn-secondary btn-sm">{% if recipe.is_active %}Nonaktifkan{% else %}Aktifkan{% endif %}</button>
                   </form>

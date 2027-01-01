@@ -5,7 +5,7 @@ from functools import wraps
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import F, Q, Sum
+from django.db.models import Case, F, Q, Sum, When
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -263,6 +263,8 @@ def _enabled_stage_features(tenant):
     }
     features["overhead"] = feature_enabled(tenant, "production-overhead")
     features["hpp"] = feature_enabled(tenant, "hpp-report")
+    features["bibit"] = feature_enabled(tenant, "production-bibit")
+    features["harvest"] = feature_enabled(tenant, "mushroom-harvest")
     return features
 
 
@@ -1387,6 +1389,13 @@ def _bibit_context(
         query = query.filter(status=status_filter)
     else:
         status_filter = ""
+    # Urutan kerja: draft dan batch berjalan tampil lebih dulu.
+    query = query.annotate(
+        work_priority=Case(
+            When(status__in=[BibitBatch.Status.DRAFT, BibitBatch.Status.RUNNING], then=0),
+            default=1,
+        )
+    ).order_by("work_priority", "-process_date", "-id")
     page_obj = _paginate(query, request)
     header_form = header_form or BibitBatchForm(tenant=tenant)
     if line_forms is None:
@@ -1606,7 +1615,9 @@ def production_bibit_create(request):
         else:
             messages.success(
                 request,
-                f"Batch Produksi Bibit {batch.batch_number} berhasil dibuat dari resep {batch.recipe.name}.",
+                f"Batch Produksi Bibit {batch.batch_number} berhasil dibuat dari resep "
+                f"{batch.recipe.name} sebagai draft. Tahap berikutnya: mulai inkubasi "
+                "agar bahan dan bibit induk dikonsumsi.",
             )
             return redirect("production-bibit")
     messages.error(
@@ -1678,7 +1689,15 @@ def production_bibit_edit(request, batch_id):
             except ValueError as error:
                 header.add_error(None, str(error))
             else:
-                messages.success(request, f"Batch Produksi Bibit {batch.batch_number} diperbarui.")
+                draft_hint = (
+                    " Tahap berikutnya: mulai inkubasi dari daftar batch."
+                    if is_draft
+                    else ""
+                )
+                messages.success(
+                    request,
+                    f"Batch Produksi Bibit {batch.batch_number} diperbarui.{draft_hint}",
+                )
                 return redirect("production-bibit")
         messages.error(request, "Batch Produksi Bibit belum diperbarui. Periksa kembali data.")
         return render(
@@ -1721,7 +1740,8 @@ def production_bibit_start(request, batch_id):
         messages.success(
             request,
             f"Batch {batch.batch_number} mulai berjalan; inkubasi dimulai "
-            f"{batch.incubation_start:%d %b %Y}. Bahan dan bibit induk sudah dikonsumsi.",
+            f"{batch.incubation_start:%d %b %Y}. Bahan dan bibit induk sudah dikonsumsi. "
+            "Tahap berikutnya: selesaikan inkubasi untuk memposting stok bibit dan HPP.",
         )
     return redirect("production-bibit")
 
@@ -1747,7 +1767,8 @@ def production_bibit_complete(request, batch_id):
             if batch.good_count:
                 messages.success(
                     request,
-                    f"Batch {batch.batch_number} selesai; {batch.good_count} botol bibit baik diterima.",
+                    f"Batch {batch.batch_number} selesai; {batch.good_count} botol bibit baik diterima "
+                    "dan stok bibit sudah diperbarui.",
                 )
             else:
                 messages.warning(
@@ -1902,7 +1923,11 @@ def production_overhead(request):
                 form.add_error(None, str(error))
             else:
                 saved_month = saved.period.period
-                messages.success(request, "Item overhead berhasil disimpan.")
+                messages.success(
+                    request,
+                    f"Item overhead {saved.description} untuk periode "
+                    f"{saved_month:%B %Y} berhasil disimpan.",
+                )
                 return redirect(
                     f"{reverse('production-overhead')}?month={month_value(saved_month)}"
                 )

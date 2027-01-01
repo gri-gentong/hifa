@@ -52,6 +52,7 @@
           <th class="text-right">Dibayar</th>
           <th class="text-right">Sisa piutang</th>
           <th>Status pembayaran</th>
+          <th>Aksi</th>
         </tr>
       </thead>
       <tbody>
@@ -64,10 +65,17 @@
             <td class="text-right tabular">{{ invoice.paid|rupiah }}</td>
             <td class="text-right font-semibold tabular">{{ invoice.balance|rupiah }}</td>
             <td>{% include 'tenancy/partials/status_badge.html' with tone=invoice.payment_status.tone icon=invoice.payment_status.icon label=invoice.payment_status.label %}</td>
+            <td>
+              {% if can_manage %}
+                <a href="{% url 'sales-invoice-detail' invoice.pk %}?bayar=1" class="btn-secondary btn-sm">Bayar</a>
+              {% else %}
+                <a href="{% url 'sales-invoice-detail' invoice.pk %}" class="btn-secondary btn-sm">Rincian</a>
+              {% endif %}
+            </td>
           </tr>
         {% empty %}
           <tr>
-            <td colspan="7" class="p-0">
+            <td colspan="8" class="p-0">
               {% include 'tenancy/partials/empty_state.html' with title='Tidak ada piutang' description='Semua tagihan pada filter ini sudah lunas atau belum ada tagihan.' %}
             </td>
           </tr>

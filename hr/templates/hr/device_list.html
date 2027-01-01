@@ -51,7 +51,7 @@
         {% empty %}
           <tr>
             <td colspan="6" class="p-0">
-              {% include 'tenancy/partials/empty_state.html' with title='Belum ada perangkat' description='Tambahkan perangkat absensi untuk mulai menerima event dari lokasi kerja.' %}
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada perangkat' description='Tambahkan perangkat absensi untuk mulai menerima event dari lokasi kerja.' action_label='Tambah perangkat' action_url_name='hr-device-create' action_icon='plus' %}
             </td>
           </tr>
         {% endfor %}

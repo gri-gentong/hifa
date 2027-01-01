@@ -293,17 +293,18 @@ def test_produksi_bibit_terisolasi_tenant_dan_feature(client, tenant, owner, oth
     assert client.post(reverse("production-bibit-start", args=[batch.pk])).status_code == 403
 
 
-def test_navigasi_produksi_bibit_terpisah_dari_tab_produksi_baglog(client, tenant, owner):
+def test_navigasi_produksi_bibit_masuk_tab_produksi_baglog(client, tenant, owner):
     client.force_login(owner)
 
     bibit_html = client.get(reverse("production-bibit")).content.decode()
-    assert 'class="module-tabs"' not in bibit_html
+    assert 'class="module-tabs"' in bibit_html
+    assert "Bibit" in bibit_html
 
     baglog_html = client.get(reverse("production-dashboard")).content.decode()
     assert 'class="module-tabs"' in baglog_html
     tabs = baglog_html.split('class="module-tabs"', 1)[1].split("</nav>", 1)[0]
-    assert "Produksi Bibit" not in tabs
-    assert reverse("production-bibit") not in tabs
+    assert "Bibit" in tabs
+    assert reverse("production-bibit") in tabs
 
 
 def test_form_inokulasi_hanya_menawarkan_bibit_f2(client, tenant, owner):
@@ -396,3 +397,44 @@ def test_ubah_batch_berjalan_hanya_tanggal_dan_catatan_dan_reject_berulang_perma
     batch.refresh_from_db()
     assert batch.reject_incubation == 3
     assert batch.reject_entries.count() == 3
+
+def test_bibit_edit_draft_pesan_sebut_batch_dan_tahap_berikutnya(client, tenant, owner):
+    variety = _variety(tenant)
+    recipe = _recipe(tenant, owner)
+    products = _products(tenant, variety)
+    _stock(tenant, owner, products["F0"].material, "10", "1000")
+    _stock(tenant, owner, products["F1"].material, "5", "2000")
+    client.force_login(owner)
+    client.post(
+        reverse("production-bibit-create"),
+        {
+            "process_date": timezone.localdate().isoformat(),
+            "variety": variety.pk,
+            "recipe": recipe.pk,
+            "target_filial": "F1",
+            "source_quantity": "2",
+            "bottle_count": "10",
+            "note": "",
+        },
+    )
+    batch = BibitBatch.objects.get(tenant=tenant)
+    response = client.post(
+        reverse("production-bibit-edit", args=[batch.pk]),
+        {
+            "process_date": timezone.localdate().isoformat(),
+            "variety": variety.pk,
+            "recipe": recipe.pk,
+            "target_filial": "F2",
+            "source_quantity": "2",
+            "bottle_count": "12",
+            "note": "Revisi draft",
+            "edit-lines-0-phase": "",
+            "edit-lines-0-material": "",
+            "edit-lines-0-quantity": "",
+        },
+        follow=True,
+    )
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert f"Batch Produksi Bibit {batch.batch_number} diperbarui" in html
+    assert "mulai inkubasi dari daftar batch" in html

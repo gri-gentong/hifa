@@ -54,6 +54,7 @@
           <th class="text-right">Sisa</th>
           <th>Status pembayaran</th>
           <th>Status biaya</th>
+          <th>Aksi</th>
         </tr>
       </thead>
       <tbody>
@@ -68,10 +69,18 @@
             <td class="text-right font-semibold tabular">{{ invoice.balance|rupiah }}</td>
             <td>{% include 'tenancy/partials/status_badge.html' with tone=invoice.payment_status.tone icon=invoice.payment_status.icon label=invoice.payment_status.label %}</td>
             <td>{% include 'tenancy/partials/status_badge.html' with tone=invoice.cost_tone icon=invoice.cost_icon label=invoice.cost_label %}</td>
+            <td>
+              <div class="flex flex-wrap items-center justify-end gap-2">
+                <a href="{% url 'sales-invoice-detail' invoice.pk %}" class="btn-secondary btn-sm">Lihat</a>
+                {% if can_manage and invoice.balance %}
+                  <a href="{% url 'sales-invoice-detail' invoice.pk %}?bayar=1" class="btn-secondary btn-sm">Bayar</a>
+                {% endif %}
+              </div>
+            </td>
           </tr>
         {% empty %}
           <tr>
-            <td colspan="9" class="p-0">
+            <td colspan="10" class="p-0">
               {% include 'tenancy/partials/empty_state.html' with title='Belum ada tagihan' description='Tagihan terbentuk setelah pemenuhan pesanan yang disetujui.' %}
             </td>
           </tr>

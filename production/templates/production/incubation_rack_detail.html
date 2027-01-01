@@ -11,12 +11,12 @@
 <div class="mt-5 rounded-xl border border-line p-4 flex items-center gap-4"><img src="{% url 'production-incubation-rack-qr' rack.qr_code %}" alt="QR {{ rack.name }}" class="h-28 w-28"><div><p class="text-xs text-fg-muted">QR identifier</p><p class="font-mono text-sm break-all">{{ rack.qr_code }}</p></div></div>
 {% if can_manage %}
 <section class="filter-panel mt-5"><h2 class="font-semibold mb-3">Tempatkan lot Inokulasi</h2>
-<form method="post" action="{% url 'production-incubation-place' %}" class="form-grid">{% csrf_token %}
+<form method="post" action="{% url 'production-incubation-place' %}" class="form-grid" novalidate>{% csrf_token %}
 <input type="hidden" name="rack_id" value="{{ rack.pk }}">
 <label class="form-field">Lot / alokasi Inokulasi<select name="allocation_id" required class="form-field"><option value="">Pilih lot</option>{% for item in allocations %}{% if item.remaining > 0 %}<option value="{{ item.allocation.pk }}">{{ item.allocation.lot_number }} · {{ item.allocation.variety.name }} · sisa {{ item.remaining }}</option>{% endif %}{% endfor %}</select></label>
 <label class="form-field">Jumlah baglog<input class="form-field" name="quantity" type="number" min="1" required></label>
-<label class="form-field">Tanggal mulai<input class="form-field" name="start_date" type="date" required></label>
-<div class="flex items-end"><button class="btn-primary" type="submit">Tempatkan</button></div>
+<label class="form-field">Tanggal mulai<input class="form-field" name="start_date" type="date" value="{% now 'Y-m-d' %}" required></label>
+<div class="flex items-end justify-end"><button class="btn-primary" type="submit">Tempatkan</button></div>
 </form></section>
 {% endif %}
 <section class="mt-6 space-y-4"><h2 class="font-semibold">Isi rak dan riwayat aktivitas</h2>
@@ -26,9 +26,9 @@
   {% if lot.reject_entries.all %}<details><summary class="cursor-pointer text-sm text-primary">Riwayat reject ({{ lot.reject_entries.all|length }})</summary><ul class="mt-2 text-xs space-y-1">{% for entry in lot.reject_entries.all %}<li>{{ entry.rejected_at|date:'d M Y H:i' }} · {{ entry.quantity }} · {{ entry.reason|default:'Tanpa alasan' }}</li>{% endfor %}</ul></details>{% endif %}
   {% if can_manage and lot.available_count > 0 %}
   <div class="grid gap-3 md:grid-cols-3">
-    {% if not lot.incubation_end %}<form method="post" action="{% url 'production-incubation-complete' lot.pk %}" class="flex flex-wrap items-end gap-2">{% csrf_token %}<label class="form-field">Tanggal selesai<input class="form-field" type="date" name="end_date" required></label><button class="btn-secondary" type="submit">Selesaikan</button></form>{% endif %}
-    <form method="post" action="{% url 'production-incubation-reject' lot.pk %}" class="flex flex-wrap items-end gap-2">{% csrf_token %}<label class="form-field">Reject<input class="form-field" type="number" name="quantity" min="1" max="{{ lot.available_count }}" required></label><label class="form-field">Alasan<input class="form-field" name="reason"></label><button class="btn-secondary" type="submit">Catat Reject</button></form>
-    {% if readiness.ready %}<form method="post" action="{% url 'production-incubation-transfer' lot.pk %}" class="flex flex-wrap items-end gap-2">{% csrf_token %}<label class="form-field">Rak Kumbung<select class="form-field" name="destination_rack_id" required><option value="">Pilih rak</option>{% for destination in destination_racks %}<option value="{{ destination.pk }}">{{ destination.kumbung.name }} · {{ destination.name }}</option>{% endfor %}</select></label><label class="form-field">Jumlah<input class="form-field" type="number" name="quantity" min="1" max="{{ lot.available_count }}" required></label><button class="btn-primary" type="submit">Transfer</button></form>{% endif %}
+    {% if not lot.incubation_end %}<form method="post" action="{% url 'production-incubation-complete' lot.pk %}" class="flex flex-wrap items-end gap-2" novalidate>{% csrf_token %}<label class="form-field">Tanggal selesai<input class="form-field" type="date" name="end_date" value="{% now 'Y-m-d' %}" required></label><button class="btn-secondary" type="submit">Selesaikan</button></form>{% endif %}
+    <form method="post" action="{% url 'production-incubation-reject' lot.pk %}" class="flex flex-wrap items-end gap-2" novalidate>{% csrf_token %}<label class="form-field">Reject<input class="form-field" type="number" name="quantity" min="1" max="{{ lot.available_count }}" required></label><label class="form-field">Alasan<input class="form-field" name="reason"></label><button class="btn-secondary" type="submit">Catat Reject</button></form>
+    {% if readiness.ready %}<form method="post" action="{% url 'production-incubation-transfer' lot.pk %}" class="flex flex-wrap items-end gap-2" novalidate>{% csrf_token %}<label class="form-field">Rak Kumbung<select class="form-field" name="destination_rack_id" required><option value="">Pilih rak</option>{% for destination in destination_racks %}<option value="{{ destination.pk }}">{{ destination.kumbung.name }} · {{ destination.name }}</option>{% endfor %}</select></label><label class="form-field">Jumlah<input class="form-field" type="number" name="quantity" min="1" max="{{ lot.available_count }}" required></label><button class="btn-primary" type="submit">Transfer</button></form>{% endif %}
   </div>{% endif %}
 </article>
 {% empty %}<p class="text-sm text-fg-muted">Belum ada lot pada rak ini.</p>{% endfor %}

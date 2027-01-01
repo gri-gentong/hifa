@@ -53,7 +53,7 @@ def test_koreksi_harga_material_lewat_view_dengan_pratinjau_dan_hak_akses(
     form_response = client.get(url, {"movement": opening.pk})
     assert form_response.status_code == 200
     html = form_response.content.decode()
-    assert 'data-open-on-load="true"' in html
+    assert 'class="form-page"' in html
     assert "Koreksi harga" in html
 
     preview_response = client.post(

@@ -61,7 +61,7 @@
                     </a>
                   {% endif %}
                   {% if offer.status == 'draft' %}
-                    <form method="post" action="{% url 'portal-manage-offer-publish' offer.pk %}" data-no-modal>
+                    <form method="post" action="{% url 'portal-manage-offer-publish' offer.pk %}" data-no-modal novalidate>
                       {% csrf_token %}
                       <button type="submit" class="btn-ghost">
                         {% include 'tenancy/partials/icon.html' with name='upload' size='h-4 w-4' %}
@@ -69,7 +69,7 @@
                       </button>
                     </form>
                   {% elif offer.status == 'open' %}
-                    <form method="post" action="{% url 'portal-manage-offer-close' offer.pk %}" data-no-modal>
+                    <form method="post" action="{% url 'portal-manage-offer-close' offer.pk %}" data-no-modal novalidate>
                       {% csrf_token %}
                       <button type="submit" class="btn-ghost">
                         {% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}

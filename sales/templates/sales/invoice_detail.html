@@ -228,12 +228,12 @@
 </section>
 
 {% if can_manage and can_pay or can_manage and payment_modal_open %}
-<dialog id="payment-modal" class="mp-form-dialog" aria-labelledby="payment-title"{% if payment_modal_open %} data-open-on-load="true"{% endif %}>
+<dialog id="payment-modal" class="mp-form-dialog" aria-labelledby="payment-title" aria-describedby="payment-description"{% if payment_modal_open %} data-open-on-load="true"{% endif %}>
   <form method="post" action="{% url 'sales-payment-create' invoice.pk %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
     <div class="mp-form-dialog__header" data-modal-header>
       <div>
         <h2 id="payment-title" class="text-lg font-bold">Catat pembayaran {{ invoice.invoice_number }}</h2>
-        <p class="mt-1 text-sm text-fg-muted">Sisa piutang saat ini {{ balance|rupiah }}. Nominal tidak boleh melebihi sisa tagihan.</p>
+        <p id="payment-description" class="mt-1 text-sm text-fg-muted">Sisa piutang saat ini {{ balance|rupiah }}. Nominal tidak boleh melebihi sisa tagihan.</p>
       </div>
       <button type="button" class="mp-form-dialog__close" aria-label="Tutup" data-modal-close>{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
     </div>

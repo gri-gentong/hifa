@@ -57,7 +57,11 @@
         {% empty %}
           <tr>
             <td colspan="8" class="p-0">
-              {% include 'tenancy/partials/empty_state.html' with title='Belum ada perangkat' description='Tambahkan perangkat sensor atau pengendali untuk mulai memantau Kumbung.' %}
+              {% if is_device_manager %}
+                {% include 'tenancy/partials/empty_state.html' with title='Belum ada perangkat' description='Tambahkan perangkat sensor atau pengendali untuk mulai memantau Kumbung.' action_label='Tambah perangkat' action_url_name='iot-device-create' action_icon='plus' %}
+              {% else %}
+                {% include 'tenancy/partials/empty_state.html' with title='Belum ada perangkat' description='Belum ada perangkat yang terdaftar pada tenant ini.' %}
+              {% endif %}
             </td>
           </tr>
         {% endfor %}

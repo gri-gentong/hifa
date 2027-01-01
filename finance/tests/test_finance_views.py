@@ -129,7 +129,7 @@ def test_halaman_keuangan_dan_auto_setup_buku_besar(client, tenant, owner):
     assert response.status_code == 200
     html = response.content.decode()
     assert "Jurnal Baru" in html
-    assert 'data-open-on-load="true"' in html
+    assert 'class="form-page"' in html
     assert 'data-angka="uang"' in html
     assert 'name="account_8"' in html
     assert "Simpan draft" in html
@@ -138,7 +138,7 @@ def test_halaman_keuangan_dan_auto_setup_buku_besar(client, tenant, owner):
     assert response.status_code == 200
     html = response.content.decode()
     assert "Saldo Awal" in html
-    assert 'data-open-on-load="true"' in html
+    assert 'class="form-page"' in html
     assert 'data-angka="uang"' in html
     assert "Penjualan Jamur Segar" not in html
     assert "Persediaan Bahan Baku" in html
@@ -359,7 +359,7 @@ def test_alur_jurnal_lewat_ui_dan_validasi_modal(client, tenant, owner):
     )
     assert response.status_code == 200
     html = response.content.decode()
-    assert 'data-open-on-load="true"' in html
+    assert 'class="form-page"' in html
     assert "Jurnal tidak seimbang" in html
     assert "10.000" in html
     assert "Total debit dan kredit harus sama" in html
@@ -467,7 +467,7 @@ def test_alur_saldo_awal_lewat_ui(client, tenant, owner, make_member):
     )
     assert response.status_code == 200
     html = response.content.decode()
-    assert 'data-open-on-load="true"' in html
+    assert 'class="form-page"' in html
     assert "Tanggal cutover harus akhir bulan" in html
     assert not OpeningBalanceBatch.objects.filter(tenant=tenant).exists()
 
@@ -638,7 +638,7 @@ def test_isolasi_tenant_lewat_view_keuangan(client, tenant, owner, make_member, 
 
     opening_html = client.get(reverse("finance-opening")).content.decode()
     assert "BA-01" not in opening_html
-    assert "data-open-on-load" in opening_html
+    assert 'class="form-page"' in opening_html
 
     response = client.post(
         reverse("finance-opening-create"),

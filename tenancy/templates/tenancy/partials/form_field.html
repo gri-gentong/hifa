@@ -13,13 +13,13 @@
     </fieldset>
   {% elif field.field.widget.input_type == 'checkbox' %}
     <div class="form-field-control relative">
-      <label class="flex items-center gap-2 text-sm">{{ field }}<span class="font-semibold">{{ field.label }}</span></label>
+      <label class="flex items-center gap-2 text-sm">{% render_form_widget field %}<span class="font-semibold">{{ field.label }}</span></label>
       {% if field.errors %}<div class="field-error-tooltip" id="{{ field.auto_id }}_error" role="alert">{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
     </div>
   {% else %}
     <label for="{{ field.id_for_label }}" class="mb-1.5 block text-xs font-semibold text-fg-muted">{{ field.label }}{% if field.field.required %}<span class="text-danger"> *</span>{% endif %}</label>
     <div class="form-field-control relative">
-      {{ field }}
+      {% render_form_widget field %}
       {% if field.errors %}<div class="field-error-tooltip" id="{{ field.auto_id }}_error" role="alert">{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
     </div>
   {% endif %}

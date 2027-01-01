@@ -48,7 +48,7 @@
 	</article>
 	{% if can_manage %}
 	<template id="kumbung-rack-template-{{ kumbung.pk }}" class="mp-form-dialog">
-		<form method="post" action="{% url 'production-kumbung-rack-create' kumbung.pk %}" class="mp-form-dialog__body">
+		<form method="post" action="{% url 'production-kumbung-rack-create' kumbung.pk %}" class="mp-form-dialog__body" novalidate>
 			{% csrf_token %}
 			<div class="mp-form-dialog__header" data-modal-header>
 				<div>
@@ -87,7 +87,7 @@
 {% if can_manage %}
 <dialog id="hifa-shared-modal" class="mp-form-dialog mp-form-dialog--narrow" aria-label="Tambah rak kumbung"><div data-modal-content></div></dialog>
 <dialog id="kumbung-create-modal" class="mp-form-dialog" aria-labelledby="kumbung-create-title">
-	<form method="post" action="{% url 'production-kumbung-create' %}" class="mp-form-dialog__body">
+	<form method="post" action="{% url 'production-kumbung-create' %}" class="mp-form-dialog__body" novalidate>
 		{% csrf_token %}
 		<div class="mp-form-dialog__header" data-modal-header>
 			<div>

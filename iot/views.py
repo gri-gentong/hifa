@@ -562,7 +562,7 @@ def iot_kumbung_threshold(request, pk):
     form = IoTThresholdForm(request.POST, tenant=tenant, kumbung=kumbung)
     if form.is_valid():
         form.save(user=request.user)
-        messages.success(request, "Ambang Kumbung berhasil disimpan.")
+        messages.success(request, f"Ambang Kumbung {kumbung.name} berhasil disimpan.")
     else:
         _form_errors(request, form)
     return redirect("iot-kumbung-detail", pk=kumbung.pk)
@@ -595,7 +595,11 @@ def iot_schedule_update(request, pk, schedule_id):
     )
     if form.is_valid():
         form.save(user=request.user)
-        messages.success(request, "Jadwal penyiraman berhasil diperbarui.")
+        messages.success(
+            request,
+            f"Jadwal penyiraman berhasil diperbarui. "
+            f"Kumbung {kumbung.name}, mulai pukul {schedule.start_time:%H:%M}.",
+        )
     else:
         _form_errors(request, form)
     return redirect("iot-kumbung-detail", pk=kumbung.pk)

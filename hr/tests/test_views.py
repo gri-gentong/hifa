@@ -441,6 +441,60 @@ class TestDeviceViews:
         identity.refresh_from_db()
         assert identity.is_active is False
 
+    def test_rotate_token_message_sebut_perangkat(self, client, tenant, owner):
+        client.force_login(owner)
+        device, _raw = create_device(tenant, name="Pintu Utama")
+        response = client.post(
+            reverse("hr-device-rotate-token", args=[device.pk])
+        )
+        assert response.status_code == 200
+        html = response.content.decode()
+        assert "Token perangkat Pintu Utama berhasil diperbarui" in html
+        assert "Salin token baru" in html
+
+    def test_toggle_message_sebut_perangkat(self, client, tenant, owner):
+        client.force_login(owner)
+        device, _raw = create_device(tenant, name="Pintu Utama")
+        response = client.post(
+            reverse("hr-device-toggle", args=[device.pk]), follow=True
+        )
+        assert response.status_code == 200
+        html = response.content.decode()
+        assert "Perangkat Pintu Utama berhasil dinonaktifkan" in html
+
+    def test_identity_create_message_sebut_perangkat(self, client, tenant, owner):
+        client.force_login(owner)
+        device, _raw = create_device(tenant, name="Pintu Utama")
+        sched = make_schedule(tenant)
+        worker = make_worker(tenant, sched, code="K-010")
+        response = client.post(
+            reverse("hr-device-identity-create", args=[device.pk]),
+            {"worker": worker.pk, "device_user_id": "u10"},
+            follow=True,
+        )
+        assert response.status_code == 200
+        html = response.content.decode()
+        assert "Pemetaan identitas perangkat Pintu Utama berhasil disimpan" in html
+
+    def test_identity_toggle_message_sebut_perangkat(self, client, tenant, owner):
+        client.force_login(owner)
+        device, _raw = create_device(tenant, name="Pintu Utama")
+        sched = make_schedule(tenant)
+        worker = make_worker(tenant, sched)
+        identity = create_worker_identity(
+            tenant, worker=worker, device=device, device_user_id="u11"
+        )
+        response = client.post(
+            reverse("hr-device-identity-toggle", args=[identity.pk]),
+            follow=True,
+        )
+        assert response.status_code == 200
+        html = response.content.decode()
+        assert (
+            "Pemetaan identitas perangkat Pintu Utama berhasil dinonaktifkan"
+            in html
+        )
+
     def test_actions_require_post(self, client, tenant, owner):
         client.force_login(owner)
         device, _raw = create_device(tenant, name="Pintu")
@@ -484,3 +538,31 @@ class TestComponentSettingsViews:
         assert setting.enable_overtime is True
         assert setting.enable_bpjs is True
         assert setting.enable_bonus is False
+
+    def test_post_message_sebut_jumlah_komponen(self, client, tenant, owner):
+        client.force_login(owner)
+        response = client.post(
+            reverse("hr-component-settings"),
+            {"enable_overtime": "on", "enable_bpjs": "on"},
+            follow=True,
+        )
+        assert response.status_code == 200
+        html = response.content.decode()
+        assert "2 dari 7 komponen diaktifkan" in html
+
+@pytest.mark.parametrize(
+    ("route", "create_route", "empty_title"),
+    [
+        ("hr-worker-list", "hr-worker-create", "Belum ada pekerja"),
+        ("hr-schedule-list", "hr-schedule-create", "Belum ada jadwal gaji"),
+        ("hr-device-list", "hr-device-create", "Belum ada perangkat"),
+    ],
+)
+def test_empty_state_daftar_utama_hr_punya_cta(
+    client, tenant, owner, route, create_route, empty_title
+):
+    client.force_login(owner)
+    html = client.get(reverse(route)).content.decode()
+    assert empty_title in html
+    block = html.split(empty_title, 1)[1].split("</tr>", 1)[0]
+    assert reverse(create_route) in block

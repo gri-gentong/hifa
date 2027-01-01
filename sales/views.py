@@ -5,11 +5,12 @@ from functools import wraps
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Prefetch, Sum
+from django.db.models import Case, Prefetch, Sum, When
 from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from core.angka import format_rupiah
 from tenancy.access import (
     is_tenant_manager,
     tenant_access_required,
@@ -666,6 +667,20 @@ def sales_order_list(request):
         customer_id=customer_obj.pk if customer_obj else None,
         search=search,
     )
+    # Urutan kerja: pesanan yang masih perlu ditindaklanjuti tampil lebih dulu.
+    query = query.annotate(
+        work_priority=Case(
+            When(
+                status__in=[
+                    SalesOrder.Status.SUBMITTED.value,
+                    SalesOrder.Status.APPROVED.value,
+                    SalesOrder.Status.PARTIAL.value,
+                ],
+                then=0,
+            ),
+            default=1,
+        )
+    ).order_by("work_priority", "-order_date", "-id")
     page_obj = _paginate(query, request)
     orders = [_decorate_order(order) for order in page_obj.object_list]
     context = {
@@ -1055,7 +1070,9 @@ def _invoice_detail_context(
 @sales_required
 def sales_invoice_detail(request, pk):
     invoice = get_object_or_404(SalesInvoice, pk=pk, tenant=request.tenant)
-    context = _invoice_detail_context(request, invoice)
+    context = _invoice_detail_context(
+        request, invoice, payment_modal_open=request.GET.get("bayar") == "1"
+    )
     return render(request, "sales/invoice_detail.html", context)
 
 
@@ -1080,8 +1097,11 @@ def sales_payment_create(request, pk):
         except ValueError as error:
             form.add_error(None, str(error))
         else:
+            invoice.refresh_from_db()
             messages.success(
-                request, f"Pembayaran tagihan {invoice.invoice_number} berhasil dicatat."
+                request,
+                f"Pembayaran tagihan {invoice.invoice_number} berhasil dicatat. "
+                f"Sisa piutang sekarang {format_rupiah(invoice_balance(invoice))}.",
             )
             return redirect("sales-invoice-detail", pk=invoice.pk)
     messages.error(

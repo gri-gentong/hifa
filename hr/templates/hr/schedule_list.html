@@ -49,7 +49,7 @@
         {% empty %}
           <tr>
             <td colspan="5" class="p-0">
-              {% include 'tenancy/partials/empty_state.html' with title='Belum ada jadwal gaji' description='Tambahkan jadwal gaji agar pekerja dapat dimasukkan ke periode payroll.' %}
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada jadwal gaji' description='Tambahkan jadwal gaji agar pekerja dapat dimasukkan ke periode payroll.' action_label='Tambah jadwal' action_url_name='hr-schedule-create' action_icon='plus' %}
             </td>
           </tr>
         {% endfor %}

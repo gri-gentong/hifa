@@ -78,15 +78,15 @@
     </div>
   </div>
   <div class="ledger-panel__body">
-    <div class="flex flex-wrap items-center gap-2">
-      <form method="post" action="{% url 'portal-manage-request-accept' request_item.pk %}" data-no-modal>
+    <div class="flex flex-wrap items-center justify-end gap-2">
+      <form method="post" action="{% url 'portal-manage-request-accept' request_item.pk %}" data-no-modal novalidate>
         {% csrf_token %}
         <button type="submit" class="btn-primary">
           {% include 'tenancy/partials/icon.html' with name='check' size='h-4 w-4' %}
           <span>Terima permintaan</span>
         </button>
       </form>
-      <form method="post" action="{% url 'portal-manage-request-decline' request_item.pk %}" data-no-modal>
+      <form method="post" action="{% url 'portal-manage-request-decline' request_item.pk %}" data-no-modal novalidate>
         {% csrf_token %}
         <button type="submit" class="btn-secondary">
           {% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}
@@ -106,7 +106,7 @@
     </div>
   </div>
   <div class="ledger-panel__body">
-    <form method="post" action="{% url 'portal-manage-request-complete' request_item.pk %}" data-no-modal>
+    <form method="post" action="{% url 'portal-manage-request-complete' request_item.pk %}" data-no-modal novalidate>
       {% csrf_token %}
       <button type="submit" class="btn-secondary">
         {% include 'tenancy/partials/icon.html' with name='check' size='h-4 w-4' %}
