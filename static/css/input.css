@@ -1353,6 +1353,56 @@ html.dark .danger-zone {
   font-variant-numeric: tabular-nums;
 }
 
+.material-stock-table td {
+  white-space: normal;
+}
+
+.material-stock-table .material-stock-table__action-trigger {
+  display: inline-flex;
+  width: auto;
+  height: 2.25rem;
+  min-width: 4.75rem;
+  grid-template-columns: none;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.material-stock-table .row-menu[open] .row-menu__trigger {
+  border-color: var(--primary);
+  background-color: var(--primary-soft);
+  color: var(--primary);
+}
+
+.material-stock-table .row-menu__content {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.375rem);
+  right: 0;
+  min-width: 12rem;
+  margin-top: 0;
+}
+
+.material-stock-table tbody tr:nth-last-child(-n + 2) .row-menu__content {
+  top: auto;
+  bottom: calc(100% + 0.375rem);
+}
+
+.material-stock-table .row-menu__item {
+  min-height: 2.5rem;
+}
+
+@media (min-width: 768px) {
+  .material-stock-table {
+    min-width: 68rem;
+  }
+}
+
 .density-field .form-field,
 .density-field .btn-primary,
 .density-field .btn-secondary,

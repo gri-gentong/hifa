@@ -112,11 +112,14 @@
     </div>
   </div>
   <div class="table-wrap">
-    <table class="data-table record-table">
+    <table class="data-table record-table material-stock-table">
       <thead>
         <tr>
           <th>Material</th>
+          <th>Klasifikasi</th>
           <th class="text-right">Stok</th>
+          <th class="text-right">Stok minimum</th>
+          <th class="text-right">Harga/unit</th>
           <th>Kondisi</th>
           <th>Aksi</th>
         </tr>
@@ -125,7 +128,13 @@
         {% for item in materials %}
           <tr>
             <td class="font-semibold" data-label="Material">{{ item.name }}</td>
+            <td data-label="Klasifikasi">
+              <div class="font-medium">{{ item.get_kind_display }} · {{ item.get_usage_display }}</div>
+              <div class="text-xs text-fg-subtle">{{ item.get_production_phase_display }}{% if item.bibit_variety %} · {{ item.bibit_variety }} {{ item.bibit_filial }}{% endif %}</div>
+            </td>
             <td class="text-right font-semibold tabular" data-label="Stok">{{ item.current_stock|angka_ringkas }} {{ item.unit.name }}</td>
+            <td class="text-right tabular" data-label="Stok minimum">{{ item.minimum_stock|angka_ringkas }} {{ item.unit.name }}</td>
+            <td class="text-right tabular" data-label="Harga/unit">{{ item.unit_price|rupiah }}</td>
             <td data-label="Kondisi">
               {% if item.current_stock <= item.minimum_stock %}
                 {% include 'tenancy/partials/status_badge.html' with tone='warning' icon='alert' label='Restock' %}
@@ -135,7 +144,10 @@
             </td>
             <td data-label="Aksi">
               <details class="row-menu">
-                <summary class="row-menu__trigger" aria-label="Aksi material {{ item.name }}">{% include 'tenancy/partials/icon.html' with name='chevron-down' size='h-4 w-4' %}</summary>
+                <summary class="row-menu__trigger material-stock-table__action-trigger" aria-label="Aksi material {{ item.name }}" title="Aksi material {{ item.name }}">
+                  <span>Aksi</span>
+                  {% include 'tenancy/partials/icon.html' with name='chevron-down' size='h-4 w-4' %}
+                </summary>
                 <div class="row-menu__content" role="menu">
                   <button type="button" class="row-menu__item" data-modal-template="material-detail-{{ item.id }}">Detail</button>
                   <a class="row-menu__item" href="{% url 'pricing-history' 'inventory' 'material' item.id %}">Riwayat harga</a>
@@ -149,7 +161,7 @@
           </tr>
         {% empty %}
           <tr>
-            <td colspan="4" class="p-0">
+            <td colspan="7" class="p-0">
               {% include 'tenancy/partials/empty_state.html' with title='Belum ada material' description='Tambahkan material pertama atau impor data bahan dari Excel untuk mulai mencatat persediaan.' %}
             </td>
           </tr>

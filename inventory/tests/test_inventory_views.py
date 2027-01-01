@@ -371,7 +371,10 @@ def test_tabel_material_ringkas_dan_modal_detail_memuat_semua_informasi(
 
     assert re.findall(r"<th[^>]*>(.*?)</th>", thead) == [
         "Material",
+        "Klasifikasi",
         "Stok",
+        "Stok minimum",
+        "Harga/unit",
         "Kondisi",
         "Aksi",
     ]
@@ -401,6 +404,10 @@ def test_tabel_material_ringkas_dan_modal_detail_memuat_semua_informasi(
         assert label in dialog
     for value in ("Serbuk Kayu", "Bahan baku", "Baglog", "Mixing", "Kg", "5.000"):
         assert value in dialog
+    assert 'data-label="Stok minimum">2 Kg</td>' in section
+    assert 'data-label="Harga/unit">Rp 5.000</td>' in section
+    assert 'class="row-menu__trigger material-stock-table__action-trigger"' in section
+    assert "<span>Aksi</span>" in section
     assert "Riwayat harga" in section
     assert "Edit" in section
     assert "Koreksi harga" in section
@@ -410,7 +417,7 @@ def test_tabel_material_kosong_memakai_colspan_ringkas(client, tenant, owner):
     client.force_login(owner)
     response = client.get(reverse("material-list"))
     assert response.status_code == 200
-    assert 'colspan="4"' in response.content.decode()
+    assert 'colspan="7"' in response.content.decode()
 
 
 def test_operator_melihat_detail_tanpa_aksi_kelola_material(
