@@ -1,12 +1,12 @@
 """View HTML modul HR: dashboard, master data, perangkat, dan pengaturan komponen."""
 
 from django.contrib import messages
-from django.core.paginator import Paginator
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
+from core.pagination import paginate
 from tenancy.access import tenant_role
 
 from .access import HR_MANAGER_ROLES, HR_WAGE_ROLES, hr_roles_required
@@ -48,10 +48,6 @@ def _base_context(request, *, page_title):
         "module": "hr",
         "is_wage_manager": role in HR_WAGE_ROLES,
     }
-
-
-def _paginate(items, request, *, page_size=PAGE_SIZE):
-    return Paginator(items, page_size).get_page(request.GET.get("page"))
 
 
 # ---------- dashboard ----------
@@ -123,7 +119,7 @@ def hr_schedule_list(request):
     schedules = PaySchedule.objects.filter(tenant=tenant).order_by(
         "name", "id"
     )
-    page_obj = _paginate(schedules, request)
+    page_obj = paginate(schedules, request, page_size=PAGE_SIZE)
     return render(
         request,
         "hr/schedule_list.html",
@@ -233,8 +229,8 @@ def hr_worker_list(request):
     schedule_id = (request.GET.get("schedule") or "").strip()
     if schedule_id.isdigit():
         workers = workers.filter(pay_schedule_id=int(schedule_id))
-    page_obj = _paginate(
-        workers.order_by("full_name", "id"), request
+    page_obj = paginate(
+        workers.order_by("full_name", "id"), request, page_size=PAGE_SIZE
     )
     return render(
         request,
@@ -343,7 +339,7 @@ def hr_device_list(request):
     devices = AttendanceDevice.objects.filter(tenant=tenant).order_by(
         "name", "id"
     )
-    page_obj = _paginate(devices, request)
+    page_obj = paginate(devices, request, page_size=PAGE_SIZE)
     return render(
         request,
         "hr/device_list.html",

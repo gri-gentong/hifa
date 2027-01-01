@@ -4,13 +4,13 @@ from decimal import Decimal
 from functools import wraps
 
 from django.contrib import messages
-from django.core.paginator import Paginator
 from django.db.models import Case, Prefetch, Sum, When
 from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from core.angka import format_rupiah
+from core.pagination import paginate
 from tenancy.access import (
     is_tenant_manager,
     tenant_access_required,
@@ -182,10 +182,6 @@ def _base_context(request, *, page_title):
         "can_manage": is_tenant_manager(request.user, request.tenant),
         "customer_enabled": feature_enabled(request.tenant, "customer"),
     }
-
-
-def _paginate(items, request, *, page_size=PAGE_SIZE):
-    return Paginator(items, page_size).get_page(request.GET.get("page"))
 
 
 def _int_or_none(value):
@@ -418,7 +414,7 @@ def sales_customer_list(request):
         customers = customers.filter(is_active=True)
     elif status_filter == "inactive":
         customers = customers.filter(is_active=False)
-    page_obj = _paginate(customers, request)
+    page_obj = paginate(customers, request, page_size=PAGE_SIZE)
     context = {
         **_base_context(request, page_title="Pelanggan"),
         "customers": list(page_obj.object_list),
@@ -580,7 +576,7 @@ def sales_price_list(request):
         row["status_tone"] = "warning" if row["is_future"] else "success"
         row["status_icon"] = "clock" if row["is_future"] else "check"
         row["is_inactive"] = row["is_future"]
-    page_obj = _paginate(rows, request)
+    page_obj = paginate(rows, request, page_size=PAGE_SIZE)
     context = {
         **_base_context(request, page_title="Harga Jual"),
         "rows": list(page_obj.object_list),
@@ -681,7 +677,7 @@ def sales_order_list(request):
             default=1,
         )
     ).order_by("work_priority", "-order_date", "-id")
-    page_obj = _paginate(query, request)
+    page_obj = paginate(query, request, page_size=PAGE_SIZE)
     orders = [_decorate_order(order) for order in page_obj.object_list]
     context = {
         **_base_context(request, page_title="Pesanan"),
@@ -992,7 +988,7 @@ def sales_invoice_list(request):
         customer_id=customer_obj.pk if customer_obj else None,
         search=search,
     )
-    page_obj = _paginate(query, request)
+    page_obj = paginate(query, request, page_size=PAGE_SIZE)
     invoices = [_decorate_invoice(invoice) for invoice in page_obj.object_list]
     context = {
         **_base_context(request, page_title="Tagihan Penjualan"),
@@ -1141,7 +1137,7 @@ def sales_receivable_list(request):
     total_receivable = (
         totals["total_receivable_total"] or ZERO
     ) - (totals["paid_total"] or ZERO)
-    page_obj = _paginate(query, request)
+    page_obj = paginate(query, request, page_size=PAGE_SIZE)
     for invoice in page_obj.object_list:
         _decorate_invoice(invoice)
     context = {

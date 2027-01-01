@@ -4,7 +4,6 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
-from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect, render
@@ -12,6 +11,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_GET, require_POST
 
+from core.pagination import paginate
 from production.models import Kumbung
 from tenancy.access import tenant_role
 
@@ -65,10 +65,6 @@ def _base_context(request, *, page_title):
             or role in IOT_DEVICE_ROLES
         ),
     }
-
-
-def _paginate(items, request, *, page_size=PAGE_SIZE):
-    return Paginator(items, page_size).get_page(request.GET.get("page"))
 
 
 # ---------- placeholder ----------
@@ -234,7 +230,7 @@ def iot_command_list(request):
             commands = commands.filter(created_at__date=parsed_date)
             selected_date = parsed_date.isoformat()
 
-    page_obj = _paginate(commands, request)
+    page_obj = paginate(commands, request, page_size=PAGE_SIZE)
     kumbungs = Kumbung.objects.filter(tenant=tenant).order_by("name")
     return render(
         request,
@@ -275,7 +271,7 @@ def iot_device_list(request):
         .select_related("kumbung")
         .order_by("name", "id")
     )
-    page_obj = _paginate(devices, request)
+    page_obj = paginate(devices, request, page_size=PAGE_SIZE)
     return render(
         request,
         "iot/device_list.html",
@@ -449,7 +445,7 @@ def _form_errors(request, form):
 def iot_kumbung_list(request):
     tenant = request.tenant
     kumbungs = Kumbung.objects.filter(tenant=tenant).order_by("name", "id")
-    page_obj = _paginate(kumbungs, request)
+    page_obj = paginate(kumbungs, request, page_size=PAGE_SIZE)
     kumbung_page = list(page_obj.object_list)
     kumbung_ids = [kumbung.pk for kumbung in kumbung_page]
     thresholds = {

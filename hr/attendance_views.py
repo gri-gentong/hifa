@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from core.pagination import paginate
 from tenancy.access import tenant_role
 
 from .access import HR_MANAGER_ROLES, HR_WAGE_ROLES, hr_roles_required
@@ -55,7 +56,7 @@ from .records import (
     piecework_queryset,
     update_component_entry,
 )
-from .views import _base_context, _paginate
+from .views import PAGE_SIZE, _base_context
 
 UNMAPPED_EVENT_LIMIT = 50
 CORRECTION_LIST_LIMIT = 50
@@ -338,7 +339,7 @@ def hr_piecework_list(request):
         records = piecework_queryset(
             tenant, schedule_id=schedule.pk, start_date=start, end_date=end
         )
-        page_obj = _paginate(records, request)
+        page_obj = paginate(records, request, page_size=PAGE_SIZE)
         context.update(
             {
                 "records": list(page_obj.object_list),
@@ -643,7 +644,7 @@ def hr_advance_list(request):
         object_label="Daftar kasbon",
         request=request,
     )
-    page_obj = _paginate(advance_queryset(tenant), request)
+    page_obj = paginate(advance_queryset(tenant), request, page_size=PAGE_SIZE)
     return render(
         request,
         "hr/advance_list.html",

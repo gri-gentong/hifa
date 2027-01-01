@@ -7,7 +7,6 @@ from urllib.parse import urlencode
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Case, F, Q, When
 from django.http import HttpResponse, HttpResponseForbidden
@@ -16,6 +15,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from core.angka import format_angka, format_rupiah
+from core.pagination import paginate
 from tenancy.access import (
     is_tenant_manager,
     tenant_access_required,
@@ -101,10 +101,6 @@ def inventory_manager_required(view_func):
         return guarded(request, *args, **kwargs)
 
     return wrapped
-
-
-def _paginate(queryset, request, *, page_size=12, parameter="page"):
-    return Paginator(queryset, page_size).get_page(request.GET.get(parameter))
 
 
 def _filtered_materials(request):
@@ -193,7 +189,7 @@ def material_list(request):
         phase_filter,
         bibit_filter,
     ) = _filtered_materials(request)
-    page_obj = _paginate(items, request)
+    page_obj = paginate(items, request)
     for item in page_obj.object_list:
         try:
             product = item.bibit_product
@@ -226,7 +222,7 @@ def material_list(request):
         movement_kind = ""
     if search:
         movements = movements.filter(material__name__icontains=search)
-    movement_page_obj = _paginate(movements, request, page_size=10, parameter="movement_page")
+    movement_page_obj = paginate(movements, request, page_size=10, parameter="movement_page")
 
     from production.services import bibit_inoculation_warnings
 
@@ -583,7 +579,7 @@ def supplier_list(request):
         suppliers = suppliers.filter(is_active=False)
     else:
         status_filter = ""
-    page_obj = _paginate(suppliers, request)
+    page_obj = paginate(suppliers, request)
     all_suppliers = Supplier.objects.filter(tenant=tenant)
     return render(
         request,
@@ -704,7 +700,7 @@ def _purchase_list_context(
             default=1,
         )
     ).order_by("work_priority", "-purchase_date", "-id")
-    page_obj = _paginate(query, request)
+    page_obj = paginate(query, request)
     purchases = _decorate_purchases(list(page_obj.object_list))
     line_forms = line_forms if line_forms is not None else [
         MaterialPurchaseLineForm(prefix="lines-0", tenant=tenant)

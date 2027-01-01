@@ -4,7 +4,6 @@ from decimal import Decimal, InvalidOperation
 from functools import wraps
 
 from django.contrib import messages
-from django.core.paginator import Paginator
 from django.db.models import Case, F, Q, Sum, When
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
@@ -13,6 +12,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from core.angka import format_angka
+from core.pagination import paginate
 from core.periods import month_label, month_value, parse_month, shift_month
 from inventory.models import Material
 from tenancy.access import (
@@ -274,10 +274,6 @@ def _base_context(request):
         "can_manage": is_tenant_manager(request.user, request.tenant),
         "operator_mode": request.GET.get("mode") == "operator",
     }
-
-
-def _paginate(queryset, request, *, page_size=12):
-    return Paginator(queryset, page_size).get_page(request.GET.get("page"))
 
 
 def _row_indexes(post, prefix):
@@ -646,7 +642,7 @@ def _mixing_context(
             | Q(recipe_version__recipe__name__icontains=search)
             | Q(logging_records__log_number__icontains=search)
         ).distinct()
-    page_obj = _paginate(query, request)
+    page_obj = paginate(query, request)
     batches = list(page_obj.object_list)
     header_form = header_form or MixingForm(tenant=tenant)
     if line_forms is None:
@@ -896,7 +892,7 @@ def _logging_context(
             | Q(mixing_batch__batch_number__icontains=search)
             | Q(note__icontains=search)
         )
-    page_obj = _paginate(query, request)
+    page_obj = paginate(query, request)
     header_form = header_form or LoggingForm(tenant=tenant)
     if line_forms is None:
         line_forms = [
@@ -1021,7 +1017,7 @@ def _sterilization_context(
             | Q(note__icontains=search)
             | Q(inputs__logging__log_number__icontains=search)
         ).distinct()
-    page_obj = _paginate(query, request)
+    page_obj = paginate(query, request)
     header_form = header_form or SterilizationForm()
     if source_forms is None:
         source_forms = [
@@ -1182,7 +1178,7 @@ def _inoculation_context(
             | Q(allocations__lot_number__icontains=search)
             | Q(allocations__variety__name__icontains=search)
         ).distinct()
-    page_obj = _paginate(query, request)
+    page_obj = paginate(query, request)
     header_form = header_form or InoculationForm()
     if source_forms is None:
         source_forms = [
@@ -1396,7 +1392,7 @@ def _bibit_context(
             default=1,
         )
     ).order_by("work_priority", "-process_date", "-id")
-    page_obj = _paginate(query, request)
+    page_obj = paginate(query, request)
     header_form = header_form or BibitBatchForm(tenant=tenant)
     if line_forms is None:
         line_forms = [BibitMaterialLineForm(prefix="lines-0", tenant=tenant)]
