@@ -26,16 +26,16 @@
     </div>
   </div>
   <div class="ledger-panel__body">
-    <form method="post" class="space-y-4">
+    <form method="post" class="space-y-4" novalidate>
       {% csrf_token %}
       <div class="space-y-2" role="radiogroup" aria-label="Periode akuntansi">
         {% for row in period_rows %}
-          <label class="flex cursor-pointer flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface-raised p-3">
+          <label class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface-raised p-3{% if not row.selectable %} opacity-70{% endif %}">
             <span class="flex items-start gap-3">
-              <input type="radio" name="period_id" value="{{ row.period.pk }}" class="mt-1" {% if selected_period_id == row.period.pk|stringformat:'s' %}checked{% endif %} required>
+              <input type="radio" name="period_id" value="{{ row.period.pk }}" class="mt-1" {% if selected_period_id == row.period.pk|stringformat:'s' %}checked{% endif %}{% if not row.selectable %} disabled{% endif %} required>
               <span>
                 <span class="block text-sm font-semibold text-fg">{{ row.period.period|date:'F Y' }}</span>
-                <span class="mt-0.5 block text-xs text-fg-muted">{{ row.journal_count }} jurnal · {{ row.draft_count }} draft · Tahun fiskal {{ row.period.fiscal_year }}</span>
+                <span class="mt-0.5 block text-xs text-fg-muted">{{ row.journal_count }} jurnal · {{ row.draft_count }} draft · Tahun fiskal {{ row.period.fiscal_year }}{% if not row.selectable %} · sudah ditutup, tidak dapat dipilih{% endif %}</span>
               </span>
             </span>
             <span class="flex items-center gap-2">
@@ -49,19 +49,23 @@
             </span>
           </label>
         {% empty %}
-          {% include 'tenancy/partials/empty_state.html' with title='Belum ada periode akuntansi' description='Periode fiskal disiapkan otomatis saat buku besar dibuat.' %}
+          {% include 'tenancy/partials/empty_state.html' with title='Belum ada periode akuntansi' description='Periode fiskal disiapkan otomatis saat buku besar dibuat.' action_label='Buka dashboard keuangan' action_url_name='finance-dashboard' action_class='btn-secondary' %}
         {% endfor %}
       </div>
 
       <div>
         <label for="close-reason" class="block text-sm font-semibold text-fg">Alasan <span class="text-danger">*</span></label>
-        <p class="mt-0.5 text-xs text-fg-muted">Jelaskan alasan penutupan untuk audit trail.</p>
-        <textarea id="close-reason" name="reason" rows="3" class="form-field mt-2 w-full" required>{{ reason }}</textarea>
+        <p id="close-reason-help" class="mt-0.5 text-xs text-fg-muted">Jelaskan alasan penutupan untuk audit trail.</p>
+        <textarea id="close-reason" name="reason" rows="3" class="form-field mt-2 w-full" required aria-describedby="close-reason-help">{{ reason }}</textarea>
       </div>
 
       <div class="flex flex-wrap items-center justify-end gap-2">
         <a href="{% url 'finance-dashboard' %}" class="btn-secondary">Batal</a>
-        <button type="submit" class="btn-danger">Tutup periode terpilih</button>
+        {% if has_open_periods %}
+          <button type="submit" class="btn-danger" data-confirm-submit="Tutup periode yang dipilih? Periode yang ditutup tidak dapat menerima jurnal baru maupun posting." data-confirm-title="Tutup periode akuntansi">Tutup periode terpilih</button>
+        {% else %}
+          <span class="text-xs text-fg-subtle">Semua periode sudah ditutup.</span>
+        {% endif %}
       </div>
     </form>
   </div>

@@ -67,7 +67,7 @@
                 {% if period.payroll_run %}
                   <a class="font-semibold text-primary hover:underline" href="{% url 'hr-payroll-detail' period.payroll_run.pk %}">Buka payroll</a>
                 {% else %}
-                  <form method="post" action="{% url 'hr-payroll-create' %}">
+                  <form method="post" action="{% url 'hr-payroll-create' %}" novalidate>
                     {% csrf_token %}
                     <input type="hidden" name="schedule" value="{{ schedule.pk }}">
                     <input type="hidden" name="date" value="{{ period.start_date|date:'Y-m-d' }}">

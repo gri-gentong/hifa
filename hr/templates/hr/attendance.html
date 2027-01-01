@@ -28,17 +28,17 @@
     <a href="{% url 'hr-correction-create' %}?worker=&date={{ target_date|date:'Y-m-d' }}" class="btn-secondary">Catat kehadiran</a>
     {% if is_wage_manager %}
       {% if period and period.status == 'locked' %}
-        <form method="post" action="{% url 'hr-period-unlock' %}">
+        <form method="post" action="{% url 'hr-period-unlock' %}" novalidate>
           {% csrf_token %}
           <input type="hidden" name="period" value="{{ period.pk }}">
-          <button type="submit" class="btn-secondary">Buka kunci periode</button>
+          <button type="submit" class="btn-secondary" data-confirm-submit="Buka kunci periode ini? Payroll dapat dihitung ulang setelah periode dibuka." data-confirm-title="Buka kunci periode">Buka kunci periode</button>
         </form>
       {% else %}
-        <form method="post" action="{% url 'hr-period-lock' %}">
+        <form method="post" action="{% url 'hr-period-lock' %}" novalidate>
           {% csrf_token %}
           <input type="hidden" name="schedule" value="{{ schedule.pk }}">
           <input type="hidden" name="date" value="{{ target_date|date:'Y-m-d' }}">
-          <button type="submit" class="btn-primary">Kunci periode</button>
+          <button type="submit" class="btn-primary" data-confirm-submit="Kunci periode ini? Setelah terkunci, kehadiran tidak dapat diubah dan siap dihitung ke payroll." data-confirm-title="Kunci periode kehadiran">Kunci periode</button>
         </form>
       {% endif %}
     {% endif %}
@@ -132,11 +132,11 @@
               <td>
                 {% if correction.status == 'pending' %}
                   <div class="flex flex-wrap items-center gap-2">
-                    <form method="post" action="{% url 'hr-correction-approve' correction.pk %}">
+                    <form method="post" action="{% url 'hr-correction-approve' correction.pk %}" novalidate>
                       {% csrf_token %}
                       <button type="submit" class="btn-ghost">Setujui</button>
                     </form>
-                    <form method="post" action="{% url 'hr-correction-reject' correction.pk %}" class="flex items-center gap-2">
+                    <form method="post" action="{% url 'hr-correction-reject' correction.pk %}" class="flex items-center gap-2" novalidate>
                       {% csrf_token %}
                       <input name="rejection_reason" placeholder="Alasan penolakan" class="form-field" aria-label="Alasan penolakan">
                       <button type="submit" class="btn-ghost">Tolak</button>

@@ -87,6 +87,11 @@ class OpeningForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         style_fields(self)
+        if not self.is_bound and not self.initial.get("cutover_date"):
+            today = timezone.localdate()
+            first_of_month = today.replace(day=1)
+            previous_month_end = first_of_month - timezone.timedelta(days=1)
+            self.initial["cutover_date"] = previous_month_end
 
     def clean_cutover_date(self):
         value = self.cleaned_data["cutover_date"]

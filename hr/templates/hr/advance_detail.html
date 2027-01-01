@@ -9,11 +9,11 @@
 <div class="page-actions">
   <div class="page-actions__group page-actions__group--end">
     {% if advance.status == 'pending' %}
-      <form method="post" action="{% url 'hr-advance-approve' advance.pk %}">
+      <form method="post" action="{% url 'hr-advance-approve' advance.pk %}" novalidate>
         {% csrf_token %}
         <button type="submit" class="btn-primary">Setujui kasbon</button>
       </form>
-      <form method="post" action="{% url 'hr-advance-reject' advance.pk %}" class="flex items-center gap-2">
+      <form method="post" action="{% url 'hr-advance-reject' advance.pk %}" class="flex items-center gap-2" novalidate>
         {% csrf_token %}
         <input name="rejection_reason" placeholder="Alasan penolakan" class="form-field" aria-label="Alasan penolakan">
         <button type="submit" class="btn-secondary">Tolak</button>

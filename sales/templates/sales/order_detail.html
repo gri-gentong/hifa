@@ -9,11 +9,11 @@
 {% if can_manage and can_confirm %}
 <div class="page-actions">
   <div class="page-actions__group page-actions__group--end">
-    <form method="post" action="{% url 'sales-order-reject' order.pk %}" data-no-modal>
+    <form method="post" action="{% url 'sales-order-reject' order.pk %}" data-no-modal novalidate>
       {% csrf_token %}
       <button type="submit" class="btn-secondary" data-confirm-submit="Tolak pesanan {{ order.order_number }}? Pesanan ditolak tidak dapat diproses kembali.">Tolak</button>
     </form>
-    <form method="post" action="{% url 'sales-order-confirm' order.pk %}" data-no-modal>
+    <form method="post" action="{% url 'sales-order-confirm' order.pk %}" data-no-modal novalidate>
       {% csrf_token %}
       <button type="submit" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='check' size='h-4 w-4' %} Konfirmasi</button>
     </form>
@@ -23,7 +23,7 @@
 <div class="page-actions">
   <div class="page-actions__group page-actions__group--end">
     {% if has_shortage %}
-      <form method="post" action="{% url 'sales-order-reserve' order.pk %}" data-no-modal>
+      <form method="post" action="{% url 'sales-order-reserve' order.pk %}" data-no-modal novalidate>
         {% csrf_token %}
         <button type="submit" class="btn-secondary">Cadangkan Stok Baru</button>
       </form>
@@ -200,7 +200,7 @@
 {% if can_manage and can_cancel %}
 {% include 'tenancy/partials/danger_zone.html' with title='Batalkan pesanan?' description='Pembatalan melepaskan seluruh saldo reservasi aktif. Pesanan yang dibatalkan tidak dapat diproses kembali.' modal_id='cancel-order-modal' button_label='Batalkan Pesanan' %}
 <dialog id="cancel-order-modal" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="cancel-order-title">
-  <form method="post" action="{% url 'sales-order-cancel' order.pk %}" class="mp-form-dialog__body">{% csrf_token %}
+  <form method="post" action="{% url 'sales-order-cancel' order.pk %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
     <div class="mp-form-dialog__header" data-modal-header>
       <div>
         <h2 id="cancel-order-title" class="text-lg font-bold">Batalkan pesanan {{ order.order_number }}?</h2>

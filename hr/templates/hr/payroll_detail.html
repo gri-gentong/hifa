@@ -9,17 +9,17 @@
 <div class="page-actions">
   <div class="page-actions__group page-actions__group--end">
     {% if run.status == 'draft' %}
-      <form method="post" action="{% url 'hr-payroll-recalculate' run.pk %}">
+      <form method="post" action="{% url 'hr-payroll-recalculate' run.pk %}" novalidate>
         {% csrf_token %}
         <button type="submit" class="btn-secondary">Hitung ulang</button>
       </form>
-      <form method="post" action="{% url 'hr-payroll-finalize' run.pk %}">
+      <form method="post" action="{% url 'hr-payroll-finalize' run.pk %}" novalidate>
         {% csrf_token %}
-        <button type="submit" class="btn-primary">Finalisasi</button>
+        <button type="submit" class="btn-primary" data-confirm-submit="Finalisasi payroll {{ period }}? Snapshot dikunci, repayment kasbon dibuat, dan perubahan item tidak dapat dilakukan setelahnya." data-confirm-title="Finalisasi payroll">Finalisasi</button>
       </form>
-      <form method="post" action="{% url 'hr-payroll-delete' run.pk %}">
+      <form method="post" action="{% url 'hr-payroll-delete' run.pk %}" novalidate>
         {% csrf_token %}
-        <button type="submit" class="btn-secondary">Hapus draft</button>
+        <button type="submit" class="btn-secondary" data-confirm-submit="Hapus draft payroll {{ period }}? Draft yang dihapus tidak dapat dikembalikan." data-confirm-title="Hapus draft payroll">Hapus draft</button>
       </form>
     {% endif %}
     <a href="{% url 'hr-payroll-excel' run.pk %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='file-spreadsheet' size='h-4 w-4' %} Ekspor Excel</a>

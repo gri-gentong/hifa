@@ -137,7 +137,7 @@
             {% if tenant_memberships|length > 1 %}
               <div class="px-3 py-2 text-xs font-bold uppercase tracking-wider text-fg-subtle">Ganti tenant</div>
               {% for membership in tenant_memberships %}
-                <form method="post" action="{% url 'select-tenant' %}" data-no-modal>{% csrf_token %}
+                <form method="post" action="{% url 'select-tenant' %}" data-no-modal novalidate>{% csrf_token %}
                   <input type="hidden" name="tenant_id" value="{{ membership.tenant_id }}">
                   <button class="menu-item w-full {% if tenant and tenant.pk == membership.tenant_id %}font-semibold text-primary{% endif %}">{{ membership.tenant.name }}</button>
                 </form>
@@ -162,7 +162,7 @@
               <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='settings' size='h-4 w-4' %}</span>
               <span>Ubah kata sandi</span>
             </a>
-            <form method="post" action="{% url 'logout' %}" data-no-modal>{% csrf_token %}
+            <form method="post" action="{% url 'logout' %}" data-no-modal novalidate>{% csrf_token %}
               <button class="menu-item w-full text-danger">
                 <span class="menu-icon">{% include 'tenancy/partials/icon.html' with name='logout' size='h-4 w-4' %}</span>
                 <span>Keluar</span>
@@ -177,14 +177,29 @@
       {% block content %}{% endblock %}
     </main>
   </div>
+  <dialog id="hifa-confirm-dialog" class="mp-form-dialog mp-form-dialog--narrow" aria-labelledby="hifa-confirm-title" aria-describedby="hifa-confirm-description">
+    <div class="mp-form-dialog__body">
+      <div class="mp-form-dialog__header">
+        <div>
+          <h2 id="hifa-confirm-title">Konfirmasi tindakan</h2>
+          <p id="hifa-confirm-description" data-confirm-message>Tindakan ini perlu dikonfirmasi sebelum dilanjutkan.</p>
+        </div>
+        <button type="button" class="mp-form-dialog__close" data-confirm-cancel aria-label="Tutup konfirmasi">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
+      </div>
+      <div class="mp-form-dialog__footer">
+        <button type="button" class="btn-secondary" data-confirm-cancel>Batal</button>
+        <button type="button" class="btn-danger" data-confirm-ok>Ya, lanjutkan</button>
+      </div>
+    </div>
+  </dialog>
   <div class="command-palette" data-command-palette data-command-search-url="{% url 'global-search' %}" x-show="commandOpen" x-cloak @click.self="closeCommand()" role="dialog" aria-modal="true" aria-label="Pencarian global">
     <div class="command-palette__panel">
       <div class="command-palette__search">
         <span class="context-bar__icon">{% include 'tenancy/partials/icon.html' with name='search' size='h-4 w-4' %}</span>
-        <input type="search" x-ref="commandInput" x-model="commandQuery" @input.debounce.200ms="searchCommand()" @keydown.arrow-down.prevent="moveCommand(1)" @keydown.arrow-up.prevent="moveCommand(-1)" @keydown.enter.prevent="runCommandSelection()" class="command-palette__input" placeholder="Cari bahan, nomor batch, jurnal, atau aksi…" aria-label="Cari global" autocomplete="off">
+        <input type="search" x-ref="commandInput" x-model="commandQuery" @input.debounce.200ms="searchCommand()" @keydown.arrow-down.prevent="moveCommand(1)" @keydown.arrow-up.prevent="moveCommand(-1)" @keydown.enter.prevent="runCommandSelection()" class="command-palette__input" placeholder="Cari bahan, nomor batch, jurnal, atau aksi…" role="combobox" aria-label="Cari global" aria-autocomplete="list" aria-controls="command-options" :aria-activedescendant="commandActiveDescendant()" autocomplete="off">
         <button type="button" class="icon-button" @click="closeCommand()" aria-label="Tutup pencarian">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
       </div>
-      <div class="command-palette__body" role="listbox" aria-label="Hasil pencarian dan aksi cepat">
+      <div id="command-options" class="command-palette__body" role="listbox" aria-label="Hasil pencarian dan aksi cepat">
         <template x-if="commandLoading">
           <p class="command-palette__state">Mencari record dan aksi…</p>
         </template>
@@ -195,7 +210,7 @@
           <p class="command-palette__state">Tidak ada yang cocok. Coba nomor batch, nama bahan, atau nomor jurnal.</p>
         </template>
         <template x-for="(item, index) in commandResults" :key="'result-' + index">
-          <button type="button" class="command-item" role="option" :aria-selected="commandIndex === index ? 'true' : 'false'" :class="commandIndex === index ? 'command-item--active' : ''" @click="runCommand(item.url)" @mouseenter="commandIndex = index">
+          <button type="button" :id="'command-option-' + index" class="command-item" role="option" :aria-selected="commandIndex === index ? 'true' : 'false'" :class="commandIndex === index ? 'command-item--active' : ''" @click="runCommand(item.url)" @mouseenter="commandIndex = index">
             <span class="command-item__type" x-text="item.section"></span>
             <span class="min-w-0">
               <span class="command-item__label" x-text="item.label"></span>
@@ -207,7 +222,7 @@
           <div>
             <p class="command-palette__section">Aksi cepat</p>
             <template x-for="(action, index) in commandActions" :key="'action-' + index">
-              <button type="button" class="command-item" role="option" :aria-selected="commandIndex === commandResults.length + index ? 'true' : 'false'" :class="commandIndex === commandResults.length + index ? 'command-item--active' : ''" @click="runCommand(action.href)" @mouseenter="commandIndex = commandResults.length + index">
+              <button type="button" :id="'command-option-' + (commandResults.length + index)" class="command-item" role="option" :aria-selected="commandIndex === commandResults.length + index ? 'true' : 'false'" :class="commandIndex === commandResults.length + index ? 'command-item--active' : ''" @click="runCommand(action.href)" @mouseenter="commandIndex = commandResults.length + index">
                 <span class="command-item__type">Aksi</span>
                 <span class="min-w-0">
                   <span class="command-item__label" x-text="action.label"></span>

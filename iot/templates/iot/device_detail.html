@@ -19,16 +19,16 @@
 {% if is_device_manager %}
 <div class="page-actions">
   <div class="page-actions__group page-actions__group--end">
-    <form method="post" action="{% url 'iot-device-rotate-token' device.pk %}">
+    <form method="post" action="{% url 'iot-device-rotate-token' device.pk %}" novalidate>
       {% csrf_token %}
-      <button type="submit" class="btn-secondary">Rotasi token</button>
+      <button type="submit" class="btn-secondary" data-confirm-submit="Rotasi token perangkat ini? Token lama langsung tidak berlaku dan token baru hanya ditampilkan sekali." data-confirm-title="Rotasi token perangkat">Rotasi token</button>
     </form>
-    <form method="post" action="{% url 'iot-device-toggle' device.pk %}">
+    <form method="post" action="{% url 'iot-device-toggle' device.pk %}" novalidate>
       {% csrf_token %}
       {% if device.is_active %}
-        <button type="submit" class="btn-secondary">Nonaktifkan</button>
+        <button type="submit" class="btn-secondary" data-confirm-submit="Nonaktifkan perangkat ini? Event baru dari perangkat akan ditolak." data-confirm-title="Nonaktifkan perangkat">Nonaktifkan</button>
       {% else %}
-        <button type="submit" class="btn-primary">Aktifkan</button>
+        <button type="submit" class="btn-primary" data-confirm-submit="Aktifkan kembali perangkat ini?" data-confirm-title="Aktifkan perangkat">Aktifkan</button>
       {% endif %}
     </form>
   </div>

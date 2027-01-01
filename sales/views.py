@@ -10,6 +10,7 @@ from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from core.angka import format_rupiah
 from tenancy.access import (
     is_tenant_manager,
     tenant_access_required,
@@ -1055,7 +1056,9 @@ def _invoice_detail_context(
 @sales_required
 def sales_invoice_detail(request, pk):
     invoice = get_object_or_404(SalesInvoice, pk=pk, tenant=request.tenant)
-    context = _invoice_detail_context(request, invoice)
+    context = _invoice_detail_context(
+        request, invoice, payment_modal_open=request.GET.get("bayar") == "1"
+    )
     return render(request, "sales/invoice_detail.html", context)
 
 
@@ -1080,8 +1083,11 @@ def sales_payment_create(request, pk):
         except ValueError as error:
             form.add_error(None, str(error))
         else:
+            invoice.refresh_from_db()
             messages.success(
-                request, f"Pembayaran tagihan {invoice.invoice_number} berhasil dicatat."
+                request,
+                f"Pembayaran tagihan {invoice.invoice_number} berhasil dicatat. "
+                f"Sisa piutang sekarang {format_rupiah(invoice_balance(invoice))}.",
             )
             return redirect("sales-invoice-detail", pk=invoice.pk)
     messages.error(

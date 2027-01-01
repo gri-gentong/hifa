@@ -77,7 +77,7 @@
     </div>
   </div>
   <div class="ledger-panel__body">
-    <form method="post" action="{% url 'portal-request-cancel' request_item.pk %}" data-no-modal>
+    <form method="post" action="{% url 'portal-request-cancel' request_item.pk %}" class="flex justify-end" data-no-modal novalidate>
       {% csrf_token %}
       <button type="submit" class="btn-secondary">
         {% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}

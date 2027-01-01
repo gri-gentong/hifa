@@ -27,7 +27,7 @@
       </span>
       <div class="ml-auto flex items-center gap-2 border-l border-line pl-3">
         <span class="font-mono text-xs text-fg-muted" title="Akun yang masuk">{{ request.user.email }}</span>
-        <form method="post" action="{% url 'logout' %}" data-no-modal>
+        <form method="post" action="{% url 'logout' %}" data-no-modal novalidate>
           {% csrf_token %}
           <button type="submit" class="btn-ghost">
             {% include 'tenancy/partials/icon.html' with name='logout' size='h-4 w-4' %}

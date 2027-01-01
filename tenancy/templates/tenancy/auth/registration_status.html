@@ -36,11 +36,11 @@
     </div>
   {% endif %}
   {% if tenant.status == 'pending' and email_verification_required and not tenant.email_verified_at %}
-    <form method="post" action="{% url 'resend-registration-verification' %}" class="mt-5" data-no-modal>{% csrf_token %}
+    <form method="post" action="{% url 'resend-registration-verification' %}" class="mt-5" data-no-modal novalidate>{% csrf_token %}
       <button type="submit" class="btn-secondary">Kirim ulang tautan verifikasi</button>
     </form>
   {% endif %}
-  <form method="post" action="{% url 'logout' %}" class="mt-5" data-no-modal>{% csrf_token %}
+  <form method="post" action="{% url 'logout' %}" class="mt-5" data-no-modal novalidate>{% csrf_token %}
     <button type="submit" class="text-sm font-semibold text-primary hover:underline">Keluar</button>
   </form>
 </section>

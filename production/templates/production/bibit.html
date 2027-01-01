@@ -4,6 +4,8 @@
 {% block content %}
 {% include 'tenancy/partials/page_header.html' with eyebrow='Produksi · Bibit' title='Produksi Bibit' description='Kelola batch bibit F1 dan F2 dalam satu alur: Draft, Berjalan, lalu Selesai dengan stok dan HPP tercatat.' %}
 
+{% include 'tenancy/partials/module_tabs.html' with module='production' %}
+
 
 {% if warnings.no_variety %}
 <div class="mb-4 rounded-xl border border-warning bg-warning-soft p-3 text-xs">
@@ -61,8 +63,6 @@
           <th>Nomor batch</th>
           <th>Tanggal</th>
           <th>Jenis jamur / target</th>
-          <th>Resep Persiapan Bahan</th>
-          <th>Inkubasi</th>
           <th>Induk → hasil</th>
           <th>Botol</th>
           <th>Reject (S/I/I)</th>
@@ -91,17 +91,27 @@
               {% if batch.cost_per_bottle %}<div class="text-xs text-fg-subtle">HPP {{ batch.cost_per_bottle|rupiah }}/botol</div>{% endif %}
               {% if batch.write_off_value %}<div class="text-xs text-danger">Write-off {{ batch.write_off_value|rupiah }}</div>{% endif %}
             </td>
-            <td>{{ batch.get_status_display }}</td>
+            <td>
+              {% if batch.status == 'draft' %}
+                {% include 'tenancy/partials/status_badge.html' with tone='warning' icon='clock' label='Draft' %}
+              {% elif batch.status == 'running' %}
+                {% include 'tenancy/partials/status_badge.html' with tone='info' icon='clock' label='Berjalan' %}
+              {% elif batch.status == 'completed' %}
+                {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Selesai' %}
+              {% else %}
+                {% include 'tenancy/partials/status_badge.html' with tone='neutral' icon='x' label='Dibatalkan' %}
+              {% endif %}
+            </td>
             <td>
               <div class="flex flex-wrap items-center gap-2">
                 {% if can_manage and batch.status == 'draft' %}
                   <a class="font-semibold text-primary hover:underline" href="{% url 'production-bibit-edit' batch.id %}">Edit</a>
-                  <form method="post" action="{% url 'production-bibit-start' batch.id %}" class="flex flex-wrap items-end gap-2" data-no-modal>{% csrf_token %}
+                  <form method="post" action="{% url 'production-bibit-start' batch.id %}" class="flex flex-wrap items-end gap-2" data-no-modal novalidate>{% csrf_token %}
                     <label class="text-xs text-fg-muted">Mulai inkubasi<input class="form-field" type="date" name="incubation_start" value="{% now 'Y-m-d' %}"></label>
                     <button type="submit" class="btn-primary btn-sm">Mulai Berjalan</button>
                   </form>
-                  <form method="post" action="{% url 'production-bibit-delete' batch.id %}" data-no-modal>{% csrf_token %}
-                    <button type="submit" class="btn-secondary btn-sm">Hapus</button>
+                  <form method="post" action="{% url 'production-bibit-delete' batch.id %}" data-no-modal novalidate>{% csrf_token %}
+                    <button type="submit" class="btn-secondary btn-sm" data-confirm-submit="Hapus draft batch {{ batch.batch_number }}? Draft yang dihapus tidak dapat dikembalikan.">Hapus</button>
                   </form>
                 {% elif can_manage and batch.status == 'running' %}
                   <a class="font-semibold text-primary hover:underline" href="{% url 'production-bibit-edit' batch.id %}">Ubah catatan</a>
@@ -112,7 +122,7 @@
                 {% endif %}
               </div>
               {% if can_manage and batch.status == 'running' %}
-                <form method="post" action="{% url 'production-bibit-reject' batch.id %}" class="mt-3 flex flex-wrap items-end gap-2" data-no-modal>{% csrf_token %}
+                <form method="post" action="{% url 'production-bibit-reject' batch.id %}" class="mt-3 flex flex-wrap items-end justify-end gap-2" data-no-modal novalidate>{% csrf_token %}
                   <label class="form-field">Tahap<select class="form-field" name="stage" required><option value="sterilization">Sterilisasi</option><option value="inoculation">Inokulasi</option><option value="incubation">Inkubasi</option></select></label>
                   <label class="form-field">Jumlah reject<input class="form-field" name="quantity" type="number" min="1" max="{{ batch.good_count }}" required></label>
                   <label class="form-field">Alasan<input class="form-field" name="reason" maxlength="240"></label>
@@ -153,7 +163,11 @@
         {% empty %}
           <tr>
             <td colspan="9" class="p-0">
-              {% include 'tenancy/partials/empty_state.html' with title='Belum ada batch Produksi Bibit' description='Buat draft batch bibit F1 atau F2 untuk mulai mencatat produksi.' %}
+              {% if can_manage %}
+                {% include 'tenancy/partials/empty_state.html' with title='Belum ada batch Produksi Bibit' description='Buat draft batch bibit F1 atau F2 untuk mulai mencatat produksi.' action_label='Buat batch bibit' action_open_modal='bibit-modal' action_icon='plus' %}
+              {% else %}
+                {% include 'tenancy/partials/empty_state.html' with title='Belum ada batch Produksi Bibit' description='Belum ada batch bibit yang dicatat pada tenant ini.' %}
+              {% endif %}
             </td>
           </tr>
         {% endfor %}
@@ -172,16 +186,16 @@
     <thead><tr><th>Nama resep</th><th>Komposisi</th><th>Status</th><th>Aksi</th></tr></thead>
     <tbody>
       {% for recipe in bibit_recipes %}
-        <tr><td class="font-semibold">{{ recipe.name }}</td><td>{% for line in recipe.lines.all %}<span class="block text-xs">{{ line.get_phase_display }} · {{ line.material.name }}: {{ line.quantity|angka_ringkas }} {{ line.material.unit.name }}</span>{% endfor %}</td><td>{% if recipe.is_active %}Aktif{% else %}Nonaktif{% endif %}</td><td><form method="post" action="{% url 'production-bibit-recipe-toggle' recipe.id %}">{% csrf_token %}<button type="submit" class="btn-secondary btn-sm">{% if recipe.is_active %}Nonaktifkan{% else %}Aktifkan{% endif %}</button></form></td></tr>
+        <tr><td class="font-semibold">{{ recipe.name }}</td><td>{% for line in recipe.lines.all %}<span class="block text-xs">{{ line.get_phase_display }} · {{ line.material.name }}: {{ line.quantity|angka_ringkas }} {{ line.material.unit.name }}</span>{% endfor %}</td><td>{% if recipe.is_active %}Aktif{% else %}Nonaktif{% endif %}</td><td><form method="post" action="{% url 'production-bibit-recipe-toggle' recipe.id %}" novalidate>{% csrf_token %}<button type="submit" class="btn-secondary btn-sm" data-confirm-submit="{% if recipe.is_active %}Nonaktifkan resep {{ recipe.name }}? Resep nonaktif tidak dapat dipilih untuk batch baru.{% else %}Aktifkan resep {{ recipe.name }}?{% endif %}">{% if recipe.is_active %}Nonaktifkan{% else %}Aktifkan{% endif %}</button></form></td></tr>
       {% empty %}<tr><td colspan="4" class="text-sm text-fg-muted">Belum ada resep. Buat resep sebelum mencatat batch bibit.</td></tr>{% endfor %}
     </tbody>
   </table></div>
 </section>
 
-<dialog id="bibit-modal" class="mp-form-dialog mp-form-dialog--wide" aria-labelledby="bibit-title"{% if modal_open %} data-open-on-load="true"{% endif %}>
+<dialog id="bibit-modal" class="mp-form-dialog mp-form-dialog--wide" aria-labelledby="bibit-title" aria-describedby="bibit-description"{% if modal_open %} data-open-on-load="true"{% endif %}>
   <form method="post" action="{% url 'production-bibit-create' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
     <div class="mp-form-dialog__header" data-modal-header>
-      <div><h2 id="bibit-title" class="text-lg font-bold">Batch Produksi Bibit baru</h2><p class="mt-1 text-sm text-fg-muted">F0 tidak diproduksi modul. F1 berasal dari F0; F2 berasal dari F1 dengan jenis jamur sama.</p></div>
+      <div><h2 id="bibit-title" class="text-lg font-bold">Batch Produksi Bibit baru</h2><p id="bibit-description" class="mt-1 text-sm text-fg-muted">F0 tidak diproduksi modul. F1 berasal dari F0; F2 berasal dari F1 dengan jenis jamur sama.</p></div>
       <button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
     </div>
     <div class="mp-form-dialog__scroll-body">
@@ -194,10 +208,10 @@
 </dialog>
 
 {% if edit_batch and edit_form %}
-<dialog id="bibit-edit-modal" class="mp-form-dialog mp-form-dialog--wide" aria-labelledby="bibit-edit-title"{% if edit_modal_open %} data-open-on-load="true"{% endif %}>
+<dialog id="bibit-edit-modal" class="mp-form-dialog mp-form-dialog--wide" aria-labelledby="bibit-edit-title" aria-describedby="bibit-edit-description"{% if edit_modal_open %} data-open-on-load="true"{% endif %}>
   <form method="post" action="{% url 'production-bibit-edit' edit_batch.id %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
     <div class="mp-form-dialog__header" data-modal-header>
-      <div><h2 id="bibit-edit-title" class="text-lg font-bold">Ubah {{ edit_batch.batch_number }}</h2><p class="mt-1 text-sm text-fg-muted">{% if edit_batch.status == 'draft' %}Draft bebas diubah tanpa mengubah stok.{% else %}Bahan, jumlah botol, induk, dan biaya terkunci; hanya tanggal dan catatan yang dapat diubah; reject dicatat sebagai kejadian permanen.{% endif %}</p></div>
+      <div><h2 id="bibit-edit-title" class="text-lg font-bold">Ubah {{ edit_batch.batch_number }}</h2><p id="bibit-edit-description" class="mt-1 text-sm text-fg-muted">{% if edit_batch.status == 'draft' %}Draft bebas diubah tanpa mengubah stok.{% else %}Bahan, jumlah botol, induk, dan biaya terkunci; hanya tanggal dan catatan yang dapat diubah; reject dicatat sebagai kejadian permanen.{% endif %}</p></div>
       <button type="button" class="mp-form-dialog__close" data-modal-close aria-label="Tutup">{% include 'tenancy/partials/icon.html' with name='close' size='h-4 w-4' %}</button>
     </div>
     <div class="mp-form-dialog__scroll-body">

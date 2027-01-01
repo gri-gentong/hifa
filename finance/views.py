@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
-from core.angka import parse_angka
+from core.angka import format_rupiah, parse_angka
 from tenancy.access import (
     is_tenant_manager,
     is_tenant_owner,
@@ -351,10 +351,17 @@ def close_period_view(request):
                 "period": period,
                 "draft_count": draft_by_period.get(period.pk, 0),
                 "journal_count": period.journals.count(),
+                "selectable": period.status != AccountingPeriod.Status.CLOSED,
             }
         )
     error = ""
     selected_period_id = (request.POST.get("period_id") or "").strip()
+    if request.method != "POST" and not selected_period_id:
+        # Default aman: pilih periode terbuka paling baru yang belum ditutup.
+        for row in period_rows:
+            if row["selectable"]:
+                selected_period_id = str(row["period"].pk)
+                break
     if request.method == "POST":
         reason = (request.POST.get("reason") or "").strip()
         period = AccountingPeriod.objects.filter(
@@ -374,7 +381,8 @@ def close_period_view(request):
             else:
                 messages.success(
                     request,
-                    f"Periode {period.period:%m/%Y} ditutup.",
+                    f"Periode {period.period:%m/%Y} ditutup. Jurnal baru pada periode ini ditolak "
+                    "dan tindakan tercatat di audit trail.",
                 )
                 return redirect("finance-close-period")
     return render(
@@ -387,6 +395,7 @@ def close_period_view(request):
             "reason": request.POST.get("reason", "") if request.method == "POST" else "",
             "error": error,
             "can_manage": _can_manage(request),
+            "has_open_periods": any(row["selectable"] for row in period_rows),
         },
     )
 
@@ -433,7 +442,13 @@ def journal_create(request):
             except (ValidationError, PermissionError) as error:
                 messages.error(request, _error_text(error))
             else:
-                messages.success(request, f"Jurnal {entry.number} dibuat sebagai draft.")
+                line_count = entry.lines.count()
+                messages.success(
+                    request,
+                    f"Jurnal {entry.number} dibuat sebagai draft dengan {line_count} baris "
+                    f"senilai {format_rupiah(entry.total_debit)}. "
+                    "Tahap berikutnya: posting jurnal oleh owner dari halaman detail.",
+                )
                 return redirect("finance-journal-detail", entry_id=entry.pk)
     return render(request, "finance/journal_form.html", context)
 
@@ -565,7 +580,12 @@ def opening_create(request):
         except (ValidationError, PermissionError) as error:
             messages.error(request, _error_text(error))
         else:
-            messages.success(request, "Draft saldo awal dibuat.")
+            total_rows = len(rows)
+            messages.success(
+                request,
+                f"Draft saldo awal cutover {form.cleaned_data['cutover_date']:%d %b %Y} dibuat "
+                f"dengan {total_rows} baris. Tahap berikutnya: setujui lalu posting dan kunci saldo awal.",
+            )
             return redirect("finance-opening")
     context = _opening_context(request)
     context["form"] = form

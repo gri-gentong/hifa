@@ -38,7 +38,7 @@
       </div>
       {% if form.mode.help_text %}<p class="mt-1 text-xs text-fg-subtle" id="{{ form.mode.auto_id }}_helptext">{{ form.mode.help_text }}</p>{% endif %}
     </div>
-    <div class="sm:col-span-2 xl:col-span-1 xl:pt-[22px]">
+    <div class="flex justify-end sm:col-span-2 xl:col-span-1 xl:pt-[22px]">
       <button type="submit" class="{% if can_confirm %}btn-secondary{% else %}btn-primary{% endif %}">{% include 'tenancy/partials/icon.html' with name='upload' size='h-4 w-4' %} {% if preview_rows %}Unggah ulang{% else %}Tampilkan pratinjau{% endif %}</button>
     </div>
   </form>

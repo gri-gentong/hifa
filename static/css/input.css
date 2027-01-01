@@ -2740,3 +2740,34 @@ a.signal-item:hover {
     radial-gradient(circle at 100% 0, color-mix(in oklab, var(--accent) 5%, transparent), transparent 24rem),
     var(--surface);
   }
+
+/* ===== Pending state tombol dan toast persisten ===== */
+@keyframes hifa-spin {
+  to { transform: rotate(360deg); }
+}
+.btn-spinner {
+  display: inline-block;
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 9999px;
+  animation: hifa-spin 0.7s linear infinite;
+}
+button.is-pending,
+.btn.is-pending {
+  cursor: progress;
+}
+.hifa-toast[data-toast-persistent="true"] {
+  border-color: color-mix(in oklab, var(--toast-tone) 62%, var(--line));
+}
+.form-page__header .mp-form-dialog__close,
+.form-page__footer .mp-form-dialog__close {
+  text-decoration: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn-spinner {
+    animation-duration: 1.8s;
+  }
+}
