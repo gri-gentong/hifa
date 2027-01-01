@@ -140,6 +140,14 @@ konsumsi_baris = kuantisasi_4(line.quantity * factor)   # ROUND_HALF_UP
   (setelah normalisasi/validasi alokasi yang ada).
 - `factor` dihitung sebagai Fraction/Decimal dari rasio bilangan bulat —
   presisi, bukan float.
+- **Baris hasil skala yang membulat ke 0,0000 ditolak dengan pesan jelas**
+  (keputusan eksekutor atas temuan builder check): `compute_stage_material_lines`
+  melempar `ValueError` menyebut nama bahan, jumlah baglog, dan takaran resep
+  ("Takaran {bahan} membulat ke 0 untuk {baglog} baglog dengan resep standar
+  {standard}; sesuaikan resep atau catat manual."). Alternatif "buang diam-diam"
+  ditolak karena menyebabkan under-consumption tanpa sinyal. JS menandai baris
+  bermasalah,
+  tidak mengosongkannya diam-diam; user tetap punya fallback input manual.
 
 ## Perubahan service (`production/services.py`)
 
@@ -188,7 +196,15 @@ konsumsi_baris = kuantisasi_4(line.quantity * factor)   # ROUND_HALF_UP
     toggle aktif).
   - Tab Mixing: daftar resep Mixing existing + toggle + tautan ke form recipe
     existing (model/URL tidak berubah).
-  - Guard akses: pakai decorator yang sama dengan view resep Mixing existing.
+  - Guard akses (keputusan eksekutor atas temuan builder check): halaman
+    dibatasi feature `production-baglog` + peran manager ke atas (baca dan
+    tulis). Per tab: tab hanya tampil bila sub-feature tahapannya aktif
+    (`logging` / `inoculation` / `mixing` — `feature_enabled` tidak berjenjang
+    ke induk, jadi tenant dengan `logging` tanpa `mixing` sah); tulisan di
+    dalam tab memakai decorator stage existing
+    (`production_stage_manager_required(stage)`); tab dengan feature nonaktif
+    disembunyikan (konsisten dengan module tabs produksi). Nav item digate
+    `production-baglog` saja sehingga tidak ada nav mati.
 - **Nav**: item "Resep Bahan" di grup `pengaturan`
   (`tenancy/context_processors.py:build_nav_groups`), tampil saat feature
   `production-baglog` aktif.
@@ -204,6 +220,7 @@ konsumsi_baris = kuantisasi_4(line.quantity * factor)   # ROUND_HALF_UP
   - model: unik nama per stage, kuantitas > 0, bahan same-tenant/aktif,
     `standard_baglog_count > 0`;
   - `compute_stage_material_lines`: 100→n, 200→2n, 150→1.5n (kuantisasi 4),
+    baris yang membulat ke 0,0000 → `ValueError` dengan pesan jelas,
     resep stage salah ditolak service;
   - service Logging: resep tanpa baris → konsumsi terkalkulasi + referensi
     tersimpan; resep + baris manual → baris dipakai, referensi tersimpan;
@@ -211,7 +228,9 @@ konsumsi_baris = kuantisasi_4(line.quantity * factor)   # ROUND_HALF_UP
     tetap normal;
   - service Inokulasi: basis = total alokasi; seed tetap manual;
   - view: form memuat select resep + data JSON; halaman pengaturan + guard
-    peran; tab Mixing merujuk URL existing.
+    peran (manager+; tenant tanpa sub-feature tahapannya tidak melihat tab
+    tahap itu; write lintas stage ditolak decorator); tab Mixing merujuk URL
+    existing.
 - Regresi: seluruh `production/tests`, `inventory/tests` (jalur stok),
   `finance/tests` (jurnal konsumsi tidak berubah bentuknya).
 
