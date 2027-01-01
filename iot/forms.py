@@ -4,10 +4,16 @@ import secrets
 
 from django import forms
 from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
+from django.db import IntegrityError, transaction
 from django.forms.models import construct_instance
 
 from iot.device_auth import generate_device_token
-from iot.models import IoTDevice, IoTThreshold, WateringSchedule
+from iot.models import (
+    ACTIVE_CONTROLLER_MESSAGE,
+    IoTDevice,
+    IoTThreshold,
+    WateringSchedule,
+)
 from production.models import Kumbung
 from tenancy.form_fields import AngkaDecimalField, AngkaInput
 from tenancy.forms import style_fields
@@ -179,7 +185,7 @@ class DeviceForm(_TenantKumbungForm):
 
         if device.pk:
             if commit:
-                device.save()
+                self._persist_device(device)
             self.new_token = None
             return device, None
 
@@ -188,10 +194,31 @@ class DeviceForm(_TenantKumbungForm):
         device.token_hash = token_hash
         device.token_last4 = token_last4
         if commit:
-            device.save()
+            self._persist_device(device)
         self.instance = device
         self.new_token = raw_token
         return device, raw_token
+
+    @staticmethod
+    def _persist_device(device) -> None:
+        """Simpan device; terjemahkan race constraint controller jadi error form."""
+        try:
+            with transaction.atomic():
+                device.save()
+        except IntegrityError as error:
+            if device.is_active and device.is_controller and device.kumbung_id:
+                conflict = IoTDevice.objects.filter(
+                    kumbung_id=device.kumbung_id,
+                    is_active=True,
+                    is_controller=True,
+                )
+                if device.pk:
+                    conflict = conflict.exclude(pk=device.pk)
+                if conflict.exists():
+                    raise ValidationError(
+                        {"is_controller": [ACTIVE_CONTROLLER_MESSAGE]}
+                    ) from error
+            raise
 
 
 class WateringScheduleForm(_TenantKumbungForm):

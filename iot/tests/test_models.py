@@ -227,6 +227,45 @@ def test_command_open_requires_duration(tenant, kumbung):
             invalid.full_clean()
 
 
+def test_active_controller_partial_unique_constraint(
+    tenant, kumbung, device_creds
+):
+    # device_creds sudah membuat satu controller aktif di Kumbung ini.
+    _controller, _raw = device_creds
+    raw, token_hash, last4 = generate_device_token()
+
+    # Controller aktif kedua harus ditolak constraint database (tanpa full_clean).
+    with pytest.raises(IntegrityError), transaction.atomic():
+        IoTDevice.objects.create(
+            tenant=tenant,
+            name="Controller Kedua",
+            code="IOT-DB-CONTROLLER-2",
+            token_hash=token_hash,
+            token_last4=last4,
+            kumbung=kumbung,
+            is_controller=True,
+            is_active=True,
+        )
+
+    # Controller nonaktif tidak masuk index parsial, jadi boleh lebih dari satu.
+    raw2, hash2, last42 = generate_device_token()
+    inactive = IoTDevice.objects.create(
+        tenant=tenant,
+        name="Controller Cadangan Mati",
+        code="IOT-DB-CONTROLLER-3",
+        token_hash=hash2,
+        token_last4=last42,
+        kumbung=kumbung,
+        is_controller=True,
+        is_active=False,
+    )
+    assert inactive.pk is not None
+    active_count = IoTDevice.objects.filter(
+        tenant=tenant, kumbung=kumbung, is_controller=True, is_active=True
+    ).count()
+    assert active_count == 1
+
+
 def test_execution_idempotency_constraint(tenant, kumbung, device_creds):
     device, _ = device_creds
     schedule = WateringSchedule.objects.create(

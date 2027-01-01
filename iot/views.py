@@ -3,11 +3,13 @@
 from datetime import timedelta
 
 from django.contrib import messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.core.paginator import Paginator
+from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_GET, require_POST
 
 from production.models import Kumbung
@@ -18,6 +20,7 @@ from .alerts import acknowledge_alert, open_alerts_queryset
 from .device_auth import generate_device_token
 from .forms import DeviceForm, IoTThresholdForm, WateringScheduleForm
 from .models import (
+    ACTIVE_CONTROLLER_MESSAGE,
     IoTAlert,
     IoTDevice,
     IoTReading,
@@ -27,6 +30,27 @@ from .models import (
     WateringSchedule,
 )
 from .services import create_command
+
+
+def _validation_message(error: ValidationError) -> str:
+    """Ambil satu pesan manusiawi dari ValidationError tanpa repr list Python."""
+    messages_list = getattr(error, "messages", None)
+    if messages_list:
+        return " ".join(str(part) for part in messages_list)
+    return str(error)
+
+
+def _attach_validation_error(form, error: ValidationError) -> None:
+    """Salin ValidationError (mis. hasil race database) ke error form."""
+    message_dict = getattr(error, "message_dict", None)
+    if message_dict:
+        for field, field_messages in message_dict.items():
+            target = None if field == NON_FIELD_ERRORS else field
+            for text in field_messages:
+                form.add_error(target, text)
+    else:
+        form.add_error(None, _validation_message(error))
+
 
 PAGE_SIZE = 25
 
@@ -77,7 +101,7 @@ def iot_dashboard(request):
                 user=request.user,
             )
         except ValidationError as error:
-            messages.error(request, str(error))
+            messages.error(request, _validation_message(error))
             return redirect("iot-dashboard")
         messages.success(request, CONTROL_SUCCESS_MESSAGES[kind])
         return redirect("iot-dashboard")
@@ -181,17 +205,34 @@ def iot_command_list(request):
         .order_by("-created_at", "-id")
     )
 
-    kumbung_id = request.GET.get("kumbung")
-    if kumbung_id:
-        commands = commands.filter(kumbung_id=kumbung_id)
+    raw_kumbung = (request.GET.get("kumbung") or "").strip()
+    selected_kumbung = ""
+    if raw_kumbung:
+        try:
+            kumbung_pk = int(raw_kumbung)
+        except (TypeError, ValueError):
+            kumbung_pk = None
+        if kumbung_pk is not None and kumbung_pk > 0:
+            commands = commands.filter(kumbung_id=kumbung_pk)
+            selected_kumbung = str(kumbung_pk)
 
-    status = request.GET.get("status")
-    if status:
+    status = (request.GET.get("status") or "").strip()
+    valid_statuses = {value for value, _label in IrrigationCommand.Status.choices}
+    if status in valid_statuses:
         commands = commands.filter(status=status)
+    else:
+        status = ""
 
-    date_str = request.GET.get("tanggal")
-    if date_str:
-        commands = commands.filter(created_at__date=date_str)
+    raw_date = (request.GET.get("tanggal") or "").strip()
+    selected_date = ""
+    if raw_date:
+        try:
+            parsed_date = parse_date(raw_date)
+        except (ValueError, TypeError):
+            parsed_date = None
+        if parsed_date is not None:
+            commands = commands.filter(created_at__date=parsed_date)
+            selected_date = parsed_date.isoformat()
 
     page_obj = _paginate(commands, request)
     kumbungs = Kumbung.objects.filter(tenant=tenant).order_by("name")
@@ -203,9 +244,9 @@ def iot_command_list(request):
             "commands": list(page_obj.object_list),
             "page_obj": page_obj,
             "kumbungs": kumbungs,
-            "selected_kumbung": kumbung_id,
+            "selected_kumbung": selected_kumbung,
             "selected_status": status,
-            "selected_date": date_str,
+            "selected_date": selected_date,
             "status_choices": IrrigationCommand.Status.choices,
         },
     )
@@ -260,16 +301,22 @@ def iot_device_create(request):
     if request.method == "POST":
         form = DeviceForm(request.POST, tenant=tenant)
         if form.is_valid():
-            device, raw_token = form.save(user=request.user)
-            return render(
+            try:
+                device, raw_token = form.save(user=request.user)
+            except ValidationError as error:
+                # Race constraint controller: jangan sampai 500, tampilkan di form.
+                _attach_validation_error(form, error)
+            else:
+                return render(
+                    request,
+                    "iot/device_detail.html",
+                    _device_detail_context(request, device, new_token=raw_token),
+                )
+        if form.errors:
+            messages.error(
                 request,
-                "iot/device_detail.html",
-                _device_detail_context(request, device, new_token=raw_token),
+                "Perangkat belum tersimpan. Periksa kembali data pada formulir.",
             )
-        messages.error(
-            request,
-            "Perangkat belum tersimpan. Periksa kembali data pada formulir.",
-        )
     else:
         form = DeviceForm(tenant=tenant)
     return render(
@@ -323,13 +370,16 @@ def iot_device_toggle(request, pk):
             is_controller=True,
         )
         if conflict.exclude(pk=device.pk).exists():
-            messages.error(
-                request,
-                "Maksimal satu perangkat pengendali aktif per Kumbung.",
-            )
+            messages.error(request, ACTIVE_CONTROLLER_MESSAGE)
             return redirect("iot-device-detail", pk=device.pk)
     device.is_active = not device.is_active
-    device.save(update_fields=["is_active", "updated_at"])
+    try:
+        with transaction.atomic():
+            device.save(update_fields=["is_active", "updated_at"])
+    except IntegrityError:
+        # Backstop race: controller aktif lain baru saja dibuat bersamaan.
+        messages.error(request, ACTIVE_CONTROLLER_MESSAGE)
+        return redirect("iot-device-detail", pk=device.pk)
     if device.is_active:
         messages.success(request, "Perangkat berhasil diaktifkan.")
     else:
@@ -577,7 +627,7 @@ def iot_control(request, pk):
             user=request.user,
         )
     except ValidationError as error:
-        messages.error(request, str(error))
+        messages.error(request, _validation_message(error))
         return redirect("iot-kumbung-detail", pk=kumbung.pk)
     messages.success(request, CONTROL_SUCCESS_MESSAGES[kind])
     return redirect("iot-kumbung-detail", pk=kumbung.pk)

@@ -13,6 +13,10 @@ MIN_DURATION_SECONDS = 10
 MAX_DURATION_SECONDS = 3600
 SECONDS_PER_DAY = 24 * 60 * 60
 
+ACTIVE_CONTROLLER_MESSAGE = (
+    "Maksimal satu perangkat pengendali aktif per Kumbung."
+)
+
 
 class IoTDevice(models.Model):
     """Perangkat IoT sensor atau pengendali irigasi milik satu Kumbung."""
@@ -39,11 +43,6 @@ class IoTDevice(models.Model):
     notes = models.TextField("catatan", blank=True)
     created_at = models.DateTimeField("dibuat", default=timezone.now)
     updated_at = models.DateTimeField("diperbarui", auto_now=True)
-
-    class Meta:
-        verbose_name = "Perangkat IoT"
-        verbose_name_plural = "Perangkat IoT"
-        ordering = ["name", "id"]
 
     def __str__(self):
         return f"{self.name} ({self.code})"
@@ -73,11 +72,23 @@ class IoTDevice(models.Model):
             if self.pk:
                 others = others.exclude(pk=self.pk)
             if others.exists():
-                errors["is_controller"] = (
-                    "Maksimal satu perangkat pengendali aktif per Kumbung."
-                )
+                errors["is_controller"] = ACTIVE_CONTROLLER_MESSAGE
         if errors:
             raise ValidationError(errors)
+
+    class Meta:
+        verbose_name = "Perangkat IoT"
+        verbose_name_plural = "Perangkat IoT"
+        ordering = ["name", "id"]
+        constraints = [
+            # Backstop tingkat database untuk invariant satu controller aktif
+            # per Kumbung, termasuk saat dua request create bersamaan (race).
+            models.UniqueConstraint(
+                fields=["kumbung"],
+                condition=Q(is_active=True, is_controller=True),
+                name="uniq_iot_active_controller",
+            ),
+        ]
 
     def save(self, *args, **kwargs):
         self.name = (self.name or "").strip()

@@ -24,6 +24,9 @@ _SENSITIVE_FIELD_PARTS = ("password", "token", "secret", "api_key", "credential"
 _SYSTEM_FIELDS = {
     "created_at", "updated_at", "recorded_at", "created_by", "updated_by",
     "reviewed_by", "reviewed_at", "approved_by", "approved_at",
+    # Heartbeat/kehadiran perangkat berubah pada setiap poll API; bukan perubahan
+    # konfigurasi, sehingga tidak boleh memicu baris audit per permintaan.
+    "last_seen_at",
 }
 
 

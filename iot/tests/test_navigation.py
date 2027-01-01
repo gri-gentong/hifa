@@ -9,6 +9,7 @@ from django.test import Client
 from django.urls import reverse
 
 from iot.alerts import acknowledge_alert
+from iot.device_auth import verify_device_credentials
 from iot.models import IoTAlert, IoTDevice
 from tenancy.audit_trail import _eligible, audited_model_labels
 from tenancy.context_processors import _notification_count
@@ -131,3 +132,29 @@ def test_dashboard_attention_panel_iot_alert(client, tenant, owner, kumbung):
     acknowledge_alert(alert, user=owner)
     html = client.get(reverse("dashboard")).content.decode()
     assert "Alert Monitor IoT" not in html
+
+
+def test_device_heartbeat_writes_no_audit_row_but_name_change_does(
+    tenant, device_creds
+):
+    device, raw_token = device_creds
+    audit_qs = TenantAuditLog.objects.filter(
+        tenant_key=tenant.pk, object_type="iot.iotdevice"
+    )
+    # Pembuatan device melalui fixture sudah mencatat satu audit create.
+    assert audit_qs.count() == 1
+
+    # Heartbeat dari autentikasi API (update last_seen_at) tidak boleh menambah baris.
+    verify_device_credentials(device.code, raw_token)
+    verify_device_credentials(device.code, raw_token)
+    assert audit_qs.count() == 1
+
+    # Perubahan field konfigurasi yang nyata tetap diaudit.
+    device.name = "Nama Device Baru"
+    device.save(update_fields=["name", "updated_at"])
+    assert audit_qs.count() == 2
+    latest = audit_qs.order_by("-id").first()
+    assert latest.before.get("name") == "Sensor 1"
+    assert latest.after.get("name") == "Nama Device Baru"
+    assert "last_seen_at" not in (latest.before or {})
+    assert "last_seen_at" not in (latest.after or {})

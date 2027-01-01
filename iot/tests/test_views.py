@@ -19,6 +19,7 @@ from iot.device_auth import (
 )
 from iot.errors import DeviceAuthError
 from iot.models import (
+    ACTIVE_CONTROLLER_MESSAGE,
     IoTAlert,
     IoTDevice,
     IoTThreshold,
@@ -486,10 +487,11 @@ def test_control_open_creates_command(
     response = client.post(control_url, {"action": "open", "duration": "600"})
     assert response.status_code == 302
     followed = client.get(response.headers["Location"])
-    assert (
-        "Perintah penyiraman sudah pending untuk Kumbung ini."
-        in followed.content.decode()
-    )
+    guard_body = followed.content.decode()
+    assert "Perintah penyiraman sudah pending untuk Kumbung ini." in guard_body
+    # Pesan error layanan tidak boleh dirender sebagai repr list Python.
+    assert "['Perintah" not in guard_body
+    assert "[&#x27;Perintah" not in guard_body
     assert (
         IrrigationCommand.objects.filter(
             tenant=tenant, kumbung=kumbung
@@ -806,4 +808,82 @@ def test_operator_403_dashboard(tenant, make_member, client):
         response.content.decode()
         == "Anda tidak memiliki hak untuk tindakan ini."
     )
+
+
+def test_dashboard_double_open_shows_clean_message(
+    tenant, owner, kumbung, device_creds, client
+):
+    client.force_login(owner)
+    url = reverse("iot-dashboard")
+    payload = {
+        "action": "open",
+        "kumbung": str(kumbung.pk),
+        "duration": "60",
+    }
+
+    first = client.post(url, payload)
+    assert first.status_code == 302
+    second = client.post(url, payload)
+    assert second.status_code == 302
+
+    page = client.get(second.headers["Location"])
+    body = page.content.decode()
+    assert "Perintah penyiraman sudah pending untuk Kumbung ini." in body
+    assert "['Perintah" not in body
+    assert "[&#x27;Perintah" not in body
+
+
+def test_device_create_duplicate_controller_view_shows_message(
+    tenant, owner, kumbung, device_creds, client
+):
+    # device_creds sudah menjadi controller aktif Kumbung ini.
+    client.force_login(owner)
+    response = client.post(
+        reverse("iot-device-create"),
+        {
+            "name": "Controller Kedua",
+            "kumbung": str(kumbung.pk),
+            "is_controller": "on",
+            "notes": "",
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.content.decode()
+    assert ACTIVE_CONTROLLER_MESSAGE in body
+    assert "['Maksimal" not in body
+    assert "[&#x27;Maksimal" not in body
+    assert (
+        IoTDevice.objects.filter(
+            tenant=tenant, kumbung=kumbung, is_controller=True, is_active=True
+        ).count()
+        == 1
+    )
+
+
+def test_command_list_invalid_filters_do_not_500(
+    tenant, owner, kumbung, client
+):
+    client.force_login(owner)
+    url = reverse("iot-command-list")
+
+    response = client.get(
+        url, {"tanggal": "not-a-date", "kumbung": "abc", "status": "bukan-status"}
+    )
+
+    assert response.status_code == 200
+    assert response.context["selected_date"] == ""
+    assert response.context["selected_kumbung"] == ""
+    assert response.context["selected_status"] == ""
+
+    # Tanggal kalender tidak valid juga tidak boleh 500.
+    bad_calendar = client.get(url, {"tanggal": "2026-13-40"})
+    assert bad_calendar.status_code == 200
+    assert bad_calendar.context["selected_date"] == ""
+
+    # Filter valid tetap diterapkan dan dikontekskan dengan rapi.
+    valid = client.get(url, {"tanggal": "2026-12-31", "kumbung": str(kumbung.pk)})
+    assert valid.status_code == 200
+    assert valid.context["selected_date"] == "2026-12-31"
+    assert valid.context["selected_kumbung"] == str(kumbung.pk)
 

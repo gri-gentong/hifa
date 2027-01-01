@@ -4,10 +4,16 @@ from datetime import time
 from decimal import Decimal
 
 import pytest
+from django.core.exceptions import ValidationError
 
 from iot.device_auth import generate_device_token, hash_device_token
 from iot.forms import DeviceForm, IoTThresholdForm, WateringScheduleForm
-from iot.models import IoTDevice, IoTThreshold, WateringSchedule
+from iot.models import (
+    ACTIVE_CONTROLLER_MESSAGE,
+    IoTDevice,
+    IoTThreshold,
+    WateringSchedule,
+)
 from production.models import Kumbung
 
 pytestmark = pytest.mark.django_db
@@ -458,4 +464,35 @@ def test_forms_tenant_isolation(tenant, kumbung, other_tenant):
     assert not threshold_fixed_cross.is_valid()
     assert "Kumbung harus berasal dari tenant yang sama." in str(
         threshold_fixed_cross.errors["kumbung"]
+    )
+
+
+def test_persist_device_race_translates_integrity_error(
+    tenant, kumbung, device_creds
+):
+    # device_creds adalah controller aktif yang sudah ter-commit (pemenang race).
+    _winner, _raw = device_creds
+    raw, token_hash, last4 = generate_device_token()
+    loser = IoTDevice(
+        tenant=tenant,
+        name="Controller Kalah Race",
+        code="IOT-RACE-LOSER-1",
+        token_hash=token_hash,
+        token_last4=last4,
+        kumbung=kumbung,
+        is_controller=True,
+        is_active=True,
+    )
+
+    # Simpan langsung (melewati full_clean) -> constraint parsial menolak,
+    # lalu _persist_device menerjemahkannya menjadi ValidationError Indonesia.
+    with pytest.raises(ValidationError) as exc_info:
+        DeviceForm._persist_device(loser)
+
+    assert exc_info.value.messages == [ACTIVE_CONTROLLER_MESSAGE]
+    assert (
+        IoTDevice.objects.filter(
+            tenant=tenant, kumbung=kumbung, is_controller=True, is_active=True
+        ).count()
+        == 1
     )
