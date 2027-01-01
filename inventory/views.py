@@ -757,7 +757,7 @@ def material_purchase_create(request):
     tenant = request.tenant
     if request.method != "POST":
         context = _purchase_list_context(request, purchase_modal_open=True)
-        return render(request, "inventory/purchases.html", context)
+        return render(request, "inventory/purchase_form.html", context)
     header = MaterialPurchaseForm(request.POST, tenant=tenant)
     header_valid = header.is_valid()
     submitted_indexes = sorted(
@@ -822,7 +822,7 @@ def material_purchase_create(request):
         line_forms=line_forms,
         purchase_modal_open=True,
     )
-    return render(request, "inventory/purchases.html", context)
+    return render(request, "inventory/purchase_form.html", context)
 
 
 def _purchase_redirect(request, purchase):

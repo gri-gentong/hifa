@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Kelola Resep Bibit · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Produksi bibit' title='Kelola Resep Persiapan Bahan' description='Susun komposisi bahan untuk batch bibit. Resep yang sudah digunakan tetap disimpan untuk menjaga riwayat.' %}
+{% include 'tenancy/partials/module_tabs.html' with module='production' %}
+<section class="form-page" aria-labelledby="bibit-recipe-title">
+<form method="post" action="{% url 'production-bibit-recipe-create' %}" class="form-page__form" novalidate>{% csrf_token %}
+    <div class="form-page__header">
+      <div><h2 id="bibit-recipe-title" class="text-lg font-bold">Resep Persiapan Bahan Bibit</h2><p class="mt-1 text-sm text-fg-muted">Simpan satu komposisi resep yang dapat dipilih oleh satu batch. Mixing dan pengisian botol berada dalam kelompok Persiapan Bahan.</p></div>
+      
+    </div>
+    <div class="form-page__body">
+      {% if recipe_form.non_field_errors %}<div class="form-alert mb-4" role="alert">{% for error in recipe_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+      <div class="form-grid">{% include 'tenancy/partials/form_field.html' with field=recipe_form.name %}</div>
+      <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ recipe_next_line_index }}">
+        <div class="mb-2"><h3 class="text-sm font-semibold">Komposisi resep</h3><p class="mt-1 text-xs text-fg-muted">Kelompok Persiapan Bahan mencakup Mixing dan Logging; tahapan Sterilisasi dan Inokulasi tetap dapat memiliki bahan pendukung.</p></div>
+        <div class="space-y-3" data-repeater-rows>
+          {% for line_form in recipe_line_forms %}{% include 'production/partials/bibit_material_row.html' with line_form=line_form %}{% endfor %}
+        </div>
+        <template data-line-template>{% include 'production/partials/bibit_material_row.html' with line_form=recipe_line_form_template %}</template>
+        {% include 'tenancy/partials/repeater_add_button.html' with label='bahan resep' %}
+      </div>
+    </div>
+    <div class="form-page__footer"><a href="{% url 'production-bibit' %}" class="btn-secondary">Batal</a><button type="submit" class="btn-primary">Simpan resep</button></div>
+  </form>
+</section>
+{% endblock %}

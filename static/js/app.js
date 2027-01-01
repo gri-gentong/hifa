@@ -734,34 +734,38 @@ function initializePreviewFilters(root = document) {
   });
 }
 
-/* ===== Modal otomatis =====
-   Form POST di area aplikasi yang belum dibungkus <dialog> akan dibungkus
-   modal seragam; form dengan data-no-modal atau aksi logout/tenant select
-   dikecualikan. Form yang gagal validasi otomatis terbuka kembali. */
-const EXEMPT_ACTION = /logout|tenant\/select|resend-verification/;
-
-function prepareModalLayout(dialog, form) {
-  if (!dialog || !form || dialog.dataset.modalLayoutPrepared === 'true') return;
-  dialog.dataset.modalLayoutPrepared = 'true';
-  dialog.classList.add('mp-form-dialog');
-  form.classList.add('mp-form-dialog__form');
-  const children = [...form.children];
-  const header = children.find((el) => el.matches('[data-modal-header]'));
-  const submit = form.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
-  let footer = children.find((el) => el.matches('[data-modal-footer]'));
-  if (header) header.classList.add('mp-form-dialog__header');
-  if (footer && footer !== header) footer.classList.add('mp-form-dialog__footer');
-  let scrollBody = children.find((el) => el.matches('.mp-form-dialog__scroll-body'));
-  if (!scrollBody) {
-    scrollBody = document.createElement('div');
-    scrollBody.className = 'mp-form-dialog__scroll-body';
-    for (const child of [...form.children]) {
-      if (child !== header && child !== footer) scrollBody.append(child);
-    }
-    form.insertBefore(scrollBody, footer || null);
-  }
+function dialogHasUnsavedChanges(dialog) {
+  return [...dialog.querySelectorAll('form')].some((form) => form.dataset.hifaDirty === 'true' && form.dataset.submitting !== 'true');
 }
 
+function showDiscardConfirmation(dialog) {
+  let layer = dialog.querySelector(':scope > [data-discard-confirmation]');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.className = 'mp-dialog-discard-confirmation';
+    layer.dataset.discardConfirmation = '';
+    layer.setAttribute('role', 'alertdialog');
+    layer.setAttribute('aria-modal', 'true');
+    layer.setAttribute('aria-label', 'Konfirmasi buang perubahan');
+    layer.innerHTML = '<div class="mp-dialog-discard-confirmation__panel"><h2 class="text-base font-bold">Buang perubahan?</h2><p class="mt-2 text-sm text-fg-muted">Perubahan yang belum disimpan akan hilang jika formulir ditutup.</p><div class="mt-5 flex flex-wrap justify-end gap-2"><button type="button" class="btn-secondary" data-discard-stay>Lanjut mengedit</button><button type="button" class="btn-danger" data-discard-confirm>Buang perubahan</button></div></div>';
+    dialog.append(layer);
+  }
+  layer.hidden = false;
+  layer.querySelector('[data-discard-stay]')?.focus();
+}
+
+function requestDialogClose(dialog) {
+  if (!dialog || !dialog.open) return;
+  if (dialogHasUnsavedChanges(dialog)) {
+    showDiscardConfirmation(dialog);
+    return;
+  }
+  dialog.close();
+}
+/* ===== Form dan overlay eksplisit =====
+   Form tetap berada pada wadah yang dipilih template. JavaScript hanya
+   menambahkan perilaku aksesibilitas dan state submit; tidak membungkus form
+   halaman menjadi dialog secara otomatis. */
 function initializeFormErrors(root) {
   if (!root) root = document;
   const forms = [];
@@ -797,6 +801,38 @@ function initializeFormErrors(root) {
         field.classList.add('field-invalid');
       });
     });
+
+    const invalidFields = [...form.querySelectorAll('[aria-invalid="true"]')];
+    const summaryMessages = errors
+      .filter((error) => error.classList.contains('form-alert'))
+      .map((error) => error.textContent.trim())
+      .filter(Boolean);
+    if ((invalidFields.length || summaryMessages.length) && !form.querySelector(':scope > .form-error-summary')) {
+      const summary = document.createElement('div');
+      summary.className = 'form-error-summary';
+      summary.setAttribute('role', 'alert');
+      const heading = document.createElement('h2');
+      heading.className = 'text-sm font-semibold';
+      heading.textContent = 'Periksa kembali formulir';
+      summary.append(heading);
+      const list = document.createElement('ul');
+      summaryMessages.forEach((message) => {
+        const item = document.createElement('li');
+        item.textContent = message;
+        list.append(item);
+      });
+      invalidFields.forEach((field) => {
+        const item = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = '#' + field.id;
+        link.textContent = form.querySelector('label[for="' + field.id + '"]')?.textContent.trim() || field.name || 'Field wajib';
+        link.addEventListener('click', () => field.focus());
+        item.append(link);
+        list.append(item);
+      });
+      summary.append(list);
+      form.prepend(summary);
+    }
   });
 }
 
@@ -834,77 +870,62 @@ function positionFieldTooltip(control) {
 
 function initializeModals(root) {
   if (!root) root = document;
-  const app = root.querySelector('[data-authenticated-app]');
-  if (!app) return;
-  app.querySelectorAll('form[method="post"]').forEach((form, index) => {
-    const action = form.getAttribute('action') || location.pathname;
-    if (form.matches('[data-no-modal]') || EXEMPT_ACTION.test(action)) return;
-    let dialog = form.closest('dialog');
-    const hasFormFields = Boolean(form.querySelector('input:not([type=hidden]), select, textarea'));
-    if (!dialog && !hasFormFields) return;
-    const shouldWrap = !dialog;
-    const submit = form.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
-    const errors = [...form.querySelectorAll('.field-error-tooltip[role="alert"], .form-alert[role="alert"], .errorlist')]
-      .filter((error) => !error.closest('template') && !error.hidden && error.textContent.trim());
-    if (shouldWrap) {
-      dialog = document.createElement('dialog');
-      dialog.className = 'mp-form-dialog';
-      dialog.setAttribute('aria-modal', 'true');
-      form.classList.add('mp-form-dialog__body');
-      const close = document.createElement('button');
-      close.type = 'button';
-      close.className = 'mp-form-dialog__close';
-      close.setAttribute('aria-label', 'Tutup formulir');
-      close.textContent = '×';
-      close.addEventListener('click', () => dialog.close());
-      const heading = document.createElement('h2');
-      heading.className = 'mp-form-dialog__title';
-      const container = form.closest('section, article');
-      heading.textContent =
-        form.getAttribute('aria-label') ||
-        form.querySelector('h1, h2, h3')?.textContent.trim() ||
-        container?.querySelector('h2, h3')?.textContent.trim() ||
-        submit?.textContent.trim() ||
-        submit?.value ||
-        'Formulir';
-      heading.id = `hifa-form-title-${index}`;
-      dialog.setAttribute('aria-labelledby', heading.id);
-      const header = document.createElement('div');
-      header.className = 'mp-form-dialog__header';
-      header.append(heading, close);
-      form.prepend(header);
-      const trigger = document.createElement('button');
-      trigger.type = 'button';
-      trigger.className = 'btn-secondary mp-form-trigger';
-      trigger.textContent = `Buka: ${heading.textContent}`;
-      trigger.addEventListener('click', () => {
-        dialog.showModal();
-        updateToastHost();
-      });
-      const parent = form.parentNode;
-      parent.insertBefore(trigger, form);
-      parent.insertBefore(dialog, form);
-      dialog.append(form);
-    }
-    if (hasFormFields) prepareModalLayout(dialog, form);
-    if (errors.length > 0) {
-      if (!dialog.open) dialog.showModal();
-      const trigger = dialog.previousElementSibling;
-      if (trigger?.matches('.mp-form-trigger')) trigger.hidden = true;
-      window.HifaToast.show({
-        type: 'error',
-        message: 'Formulir belum tersimpan. Periksa tooltip validasi pada field yang ditandai.',
-      });
-    }
-    if (shouldWrap) {
-      dialog.addEventListener('close', () => {
-        const trigger = dialog.previousElementSibling;
-        if (trigger?.matches('.mp-form-trigger')) trigger.hidden = false;
-      });
-    }
-    form.addEventListener('submit', () => {
-      if (submit) submit.disabled = true;
+  const forms = [];
+  if (root.matches?.('form[method="post"]')) forms.push(root);
+  if (root.querySelectorAll) forms.push(...root.querySelectorAll('form[method="post"]'));
+
+  forms.forEach((form) => {
+    if (form.dataset.hifaFormBound === 'true') return;
+    form.dataset.hifaFormBound = 'true';
+    form.dataset.hifaDirty = 'false';
+    form.addEventListener('input', () => {
+      if (form.dataset.submitting !== 'true') form.dataset.hifaDirty = 'true';
     });
+    form.addEventListener('change', () => {
+      if (form.dataset.submitting !== 'true') form.dataset.hifaDirty = 'true';
+    });
+
+    const dialog = form.closest('dialog');
+    if (dialog) {
+      const fieldCount = form.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]), select, textarea').length;
+      dialog.classList.remove('mp-form-dialog--narrow', 'mp-form-dialog--compact', 'mp-form-dialog--wide', 'mp-form-dialog--drawer');
+      if (fieldCount <= 4) dialog.classList.add('mp-form-dialog--narrow');
+      else if (fieldCount <= 12) dialog.classList.add('mp-form-dialog--drawer');
+      else dialog.classList.add('mp-form-dialog--wide');
+    }
+    if (dialog && dialog.dataset.hifaCancelBound !== 'true') {
+      dialog.dataset.hifaCancelBound = 'true';
+      dialog.addEventListener('cancel', (event) => {
+        event.preventDefault();
+        requestDialogClose(dialog);
+      });
+    }
+    if (dialog) {
+      const header = dialog.querySelector('[data-modal-header], .mp-form-dialog__header');
+      const description = header?.querySelector('p');
+      if (description && !dialog.hasAttribute('aria-describedby')) {
+        if (!description.id) description.id = `${dialog.id || 'hifa-dialog'}-description`;
+        dialog.setAttribute('aria-describedby', description.id);
+      }
+    }
+
+    const submit = form.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
+    if (submit) {
+      form.addEventListener('submit', () => {
+        if (form.dataset.submitting === 'true') return;
+        form.dataset.submitting = 'true';
+        form.dataset.hifaDirty = 'false';
+        if (submit.tagName === 'INPUT') {
+          submit.dataset.originalValue = submit.value;
+          submit.value = submit.dataset.pendingLabel || 'Menyimpan…';
+        } else {
+          submit.dataset.originalLabel = submit.textContent;
+          submit.textContent = submit.dataset.pendingLabel || 'Menyimpan…';
+        }
+        submit.disabled = true;
+        submit.setAttribute('aria-busy', 'true');
+      }, { once: true });
+    }
   });
 }
 
@@ -918,6 +939,23 @@ document.addEventListener('DOMContentLoaded', () => {
   updateToastHost();
   document.querySelectorAll('dialog.mp-form-dialog[data-open-on-load="true"]').forEach((dialog) => {
     if (!dialog.open) dialog.showModal();
+  });
+  document.querySelectorAll('template[data-open-on-load="true"]').forEach((template) => {
+    const dialog = document.getElementById('hifa-shared-modal');
+    const content = dialog?.querySelector('[data-modal-content]');
+    if (!dialog?.showModal || !content) return;
+    content.replaceChildren(template.content.cloneNode(true));
+    const heading = content.querySelector('h1[id], h2[id], h3[id]');
+    const description = content.querySelector('.mp-form-dialog__header p');
+    if (heading) dialog.setAttribute('aria-labelledby', heading.id);
+    if (description) {
+      if (!description.id) description.id = 'hifa-shared-modal-description';
+      dialog.setAttribute('aria-describedby', description.id);
+    }
+    initializeFormErrors(dialog);
+    initializeModals(dialog);
+    dialog.showModal();
+    focusValidationErrors(dialog);
   });
   focusValidationErrors(document);
 });
@@ -954,12 +992,58 @@ document.addEventListener('click', (event) => {
   };
   const closeButton = event.target.closest('[data-modal-close]');
   if (closeButton) {
-    closeButton.closest('dialog')?.close();
+    const dialog = closeButton.closest('dialog');
+    requestDialogClose(dialog);
+    return;
+  }
+  const stayButton = event.target.closest('[data-discard-stay]');
+  if (stayButton) {
+    const layer = stayButton.closest('[data-discard-confirmation]');
+    if (layer) layer.hidden = true;
+    const dialog = stayButton.closest('dialog');
+    dialog?.querySelector('[data-modal-close]')?.focus();
+    return;
+  }
+  const discardButton = event.target.closest('[data-discard-confirm]');
+  if (discardButton) {
+    const dialog = discardButton.closest('dialog');
+    dialog?.querySelectorAll('form').forEach((form) => { form.dataset.hifaDirty = 'false'; });
+    if (dialog?.open) dialog.close();
+    return;
+  }
+  const templateButton = event.target.closest('[data-modal-template]');
+  if (templateButton) {
+    const template = document.getElementById(templateButton.dataset.modalTemplate);
+    const dialog = document.getElementById(templateButton.dataset.modalTarget || 'hifa-shared-modal');
+    const content = dialog?.querySelector('[data-modal-content]');
+    if (template?.content && content && dialog?.showModal) {
+      content.replaceChildren(template.content.cloneNode(true));
+      const heading = content.querySelector('h1[id], h2[id], h3[id]');
+      const description = content.querySelector('.mp-form-dialog__header p, .form-page__header p');
+      if (heading) dialog.setAttribute('aria-labelledby', heading.id);
+      if (description) {
+        if (!description.id) description.id = `${dialog.id}-description`;
+        dialog.setAttribute('aria-describedby', description.id);
+      } else {
+        dialog.removeAttribute('aria-describedby');
+      }
+      dialog._hifaReturnFocus = templateButton;
+      initializeFormErrors(dialog);
+      initializeModals(dialog);
+      dialog.showModal();
+      focusValidationErrors(dialog);
+    }
+    updateToastHost();
+    applyPaySelection();
     return;
   }
   const openButton = event.target.closest('[data-modal-open]');
   if (openButton) {
-    document.getElementById(openButton.dataset.modalOpen)?.showModal();
+    const dialog = document.getElementById(openButton.dataset.modalOpen);
+    if (dialog?.showModal) {
+      dialog._hifaReturnFocus = openButton;
+      dialog.showModal();
+    }
     updateToastHost();
     applyPaySelection();
     return;
@@ -967,8 +1051,21 @@ document.addEventListener('click', (event) => {
   applyPaySelection();
 });
 
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') {
-    document.querySelectorAll('dialog.mp-form-dialog[open]').forEach((dialog) => dialog.close());
+window.addEventListener('beforeunload', (event) => {
+  const dirty = [...document.querySelectorAll('form[data-hifa-dirty="true"]')]
+    .some((form) => form.dataset.submitting !== 'true');
+  if (dirty) {
+    event.preventDefault();
+    event.returnValue = '';
   }
 });
+
+document.addEventListener('close', (event) => {
+  const dialog = event.target;
+  if (!dialog.matches?.('dialog.mp-form-dialog')) return;
+  const trigger = dialog._hifaReturnFocus;
+  dialog._hifaReturnFocus = null;
+  if (trigger?.isConnected && !trigger.disabled) trigger.focus();
+}, true);
+
+

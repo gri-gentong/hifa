@@ -37,7 +37,7 @@
       <tbody>
         {% for membership in members %}
           {% if can_manage %}
-          <dialog id="member-modal-{{ membership.id }}" class="mp-form-dialog" aria-labelledby="member-modal-title-{{ membership.id }}">
+          <template id="member-template-{{ membership.id }}" class="mp-form-dialog">
             <form method="post" action="{% url 'member-update' membership.id %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
               <div class="mp-form-dialog__header" data-modal-header>
                 <div><h2 id="member-modal-title-{{ membership.id }}" class="text-lg font-bold">Ubah akses {{ membership.user.get_full_name|default:membership.user.email }}</h2><p class="mt-1 text-sm text-fg-muted">Perubahan langsung berlaku untuk tenant ini.</p></div>
@@ -57,7 +57,7 @@
               </div>
               <div class="mp-form-dialog__footer" data-modal-footer><button type="button" class="btn-secondary" data-modal-close>Batal</button><button type="submit" class="btn-primary">Simpan</button></div>
             </form>
-          </dialog>
+          </template>
           {% endif %}
           <tr>
             <td data-label="Nama">
@@ -74,7 +74,7 @@
               {% endif %}
             </td>
             <td data-label="Bergabung">{{ membership.joined_at|date:'d M Y' }}</td>
-            <td data-label="Aksi">{% if can_manage %}<button type="button" class="btn-secondary btn-sm" data-modal-open="member-modal-{{ membership.id }}">Ubah</button>{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
+            <td data-label="Aksi">{% if can_manage %}<button type="button" class="btn-secondary btn-sm" data-modal-template="member-template-{{ membership.id }}">Ubah</button>{% else %}<span class="text-fg-subtle">—</span>{% endif %}</td>
           </tr>
         {% empty %}
           <tr>
@@ -89,4 +89,5 @@
   </div>
 </section>
 <footer class="mt-8 flex justify-between border-t border-line pt-4 text-xs text-fg-subtle"><span>© {% now 'Y' %} Hifa · Administrasi akses</span><span>{{ tenant.name }}</span></footer>
+<dialog id="hifa-shared-modal" class="mp-form-dialog mp-form-dialog--narrow" aria-label="Ubah akses anggota"><div data-modal-content></div></dialog>
 {% endblock %}

@@ -736,9 +736,10 @@ def mixing_list(request):
 
 
 @production_stage_manager_required("mixing")
-@require_POST
 def mixing_create(request):
     tenant = request.tenant
+    if request.method != "POST":
+        return render(request, "production/mixing_form.html", _mixing_context(request))
     header = MixingForm(request.POST, tenant=tenant)
     header_valid = header.is_valid()
     recipe_version = (
@@ -794,7 +795,7 @@ def mixing_create(request):
     )
     return render(
         request,
-        "production/mixing.html",
+        "production/mixing_form.html",
         _mixing_context(
             request, header_form=header, line_forms=line_forms, modal_open=True
         ),
@@ -815,9 +816,10 @@ def mixing_recipe_toggle(request, recipe_id):
 
 
 @production_stage_manager_required("mixing")
-@require_POST
 def mixing_recipe_create(request):
     tenant = request.tenant
+    if request.method != "POST":
+        return render(request, "production/mixing_recipe_form.html", _mixing_context(request))
     header = MixingRecipeForm(request.POST, tenant=tenant)
     header_valid = header.is_valid()
     line_forms, rows, line_invalid, limit_exceeded = _line_forms_state(
@@ -859,7 +861,7 @@ def mixing_recipe_create(request):
     )
     return render(
         request,
-        "production/mixing.html",
+        "production/mixing_recipe_form.html",
         _mixing_context(
             request,
             recipe_form=header,
@@ -939,9 +941,10 @@ def logging_list(request):
 
 
 @production_stage_manager_required("logging")
-@require_POST
 def logging_create(request):
     tenant = request.tenant
+    if request.method != "POST":
+        return render(request, "production/logging_form.html", _logging_context(request))
     header = LoggingForm(request.POST, tenant=tenant)
     header_valid = header.is_valid()
     line_forms, rows, line_invalid, limit_exceeded = _line_forms_state(
@@ -984,7 +987,7 @@ def logging_create(request):
     )
     return render(
         request,
-        "production/logging.html",
+        "production/logging_form.html",
         _logging_context(
             request, header_form=header, line_forms=line_forms, modal_open=True
         ),
@@ -1068,9 +1071,10 @@ def sterilization_list(request):
 
 
 @production_stage_manager_required("sterilization")
-@require_POST
 def sterilization_create(request):
     tenant = request.tenant
+    if request.method != "POST":
+        return render(request, "production/sterilization_form.html", _sterilization_context(request))
     header = SterilizationForm(request.POST)
     header_valid = header.is_valid()
     queue = available_logging_queue(tenant)
@@ -1133,7 +1137,7 @@ def sterilization_create(request):
     )
     return render(
         request,
-        "production/sterilization.html",
+        "production/sterilization_form.html",
         _sterilization_context(
             request,
             header_form=header,
@@ -1243,9 +1247,10 @@ def inoculation_list(request):
 
 
 @production_stage_manager_required("inoculation")
-@require_POST
 def inoculation_create(request):
     tenant = request.tenant
+    if request.method != "POST":
+        return render(request, "production/inoculation_form.html", _inoculation_context(request))
     header = InoculationForm(request.POST)
     header_valid = header.is_valid()
     queue = available_sterilization_queue(tenant)
@@ -1324,7 +1329,7 @@ def inoculation_create(request):
     )
     return render(
         request,
-        "production/inoculation.html",
+        "production/inoculation_form.html",
         _inoculation_context(
             request,
             header_form=header,
@@ -1534,9 +1539,10 @@ def production_bibit_list(request):
 
 
 @production_bibit_manager_required
-@require_POST
 def production_bibit_recipe_create(request):
     tenant = request.tenant
+    if request.method != "POST":
+        return render(request, "production/bibit_recipe_form.html", _bibit_context(request))
     header = BibitRecipeForm(request.POST, tenant=tenant)
     line_forms, rows, line_invalid, limit_exceeded = _bibit_recipe_material_lines(
         request, tenant
@@ -1556,7 +1562,7 @@ def production_bibit_recipe_create(request):
             return redirect("production-bibit")
     messages.error(request, "Resep Produksi Bibit belum tersimpan. Periksa kembali bahan dan takarannya.")
     return render(
-        request, "production/bibit.html",
+        request, "production/bibit_recipe_form.html",
         _bibit_context(
             request, recipe_form=header, recipe_line_forms=line_forms,
             recipe_modal_open=True,

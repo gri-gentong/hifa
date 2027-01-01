@@ -111,8 +111,8 @@
             <td>
               {% if can_manage and not is_final %}
                 <div class="flex flex-wrap items-center gap-2">
-                  <button type="button" class="btn-secondary btn-sm" data-modal-open="overhead-edit-{{ item.id }}">Ubah</button>
-                  <button type="button" class="btn-ghost btn-sm" data-modal-open="overhead-delete-{{ item.id }}">Hapus</button>
+                  <button type="button" class="btn-secondary btn-sm" data-modal-template="overhead-edit-template-{{ item.id }}">Ubah</button>
+                  <button type="button" class="btn-ghost btn-sm" data-modal-template="overhead-delete-template-{{ item.id }}">Hapus</button>
                 </div>
               {% else %}
                 <span class="text-xs text-fg-subtle">Terkunci</span>
@@ -226,7 +226,7 @@
 </dialog>
 
 {% for item in items %}
-  <dialog id="overhead-edit-{{ item.id }}" class="mp-form-dialog" aria-labelledby="overhead-edit-title-{{ item.id }}"{% if edit_modal_open and edit_item and edit_item.pk == item.id %} data-open-on-load="true"{% endif %}>
+  <template id="overhead-edit-template-{{ item.id }}" class="mp-form-dialog" aria-labelledby="overhead-edit-title-{{ item.id }}"{% if edit_modal_open and edit_item and edit_item.pk == item.id %} data-open-on-load="true"{% endif %}>
     <form method="post" action="{% url 'production-overhead' %}" class="mp-form-dialog__body" novalidate>{% csrf_token %}
       <input type="hidden" name="action" value="save_overhead">
       <input type="hidden" name="item_id" value="{{ item.id }}">
@@ -256,9 +256,9 @@
         <button type="submit" class="btn-primary">Simpan perubahan</button>
       </div>
     </form>
-  </dialog>
+  </template>
 
-  <dialog id="overhead-delete-{{ item.id }}" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="overhead-delete-title-{{ item.id }}">
+  <template id="overhead-delete-template-{{ item.id }}" class="mp-form-dialog mp-form-dialog--compact" aria-labelledby="overhead-delete-title-{{ item.id }}">
     <form method="post" action="{% url 'production-overhead' %}" class="mp-form-dialog__body">{% csrf_token %}
       <input type="hidden" name="action" value="delete_overhead">
       <input type="hidden" name="item_id" value="{{ item.id }}">
@@ -275,7 +275,8 @@
         <button type="submit" class="btn-danger">Hapus item</button>
       </div>
     </form>
-  </dialog>
+  </template>
 {% endfor %}
 {% endif %}
+<dialog id="hifa-shared-modal" class="mp-form-dialog mp-form-dialog--compact" aria-label="Kelola overhead"><div data-modal-content></div></dialog>
 {% endblock %}

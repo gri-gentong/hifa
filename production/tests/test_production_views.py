@@ -155,7 +155,8 @@ def test_modal_tambah_kumbung_dan_rak_memakai_action_terpisah(client, tenant, ow
     html = response.content.decode()
     assert 'data-modal-open="kumbung-create-modal"' in html
     assert f'action="{reverse("production-kumbung-create")}"' in html
-    assert f'data-modal-open="kumbung-rack-modal-{kumbung.pk}"' in html
+    assert f'data-modal-template="kumbung-rack-template-{kumbung.pk}"' in html
+    assert f'id="kumbung-rack-template-{kumbung.pk}"' in html
     assert f'action="{reverse("production-kumbung-rack-create", args=[kumbung.pk])}"' in html
     assert f'Lokasi Kumbung: {kumbung.name}' in html
     assert 'name="capacity" type="number" min="1" step="1" required' in html
@@ -176,18 +177,25 @@ def _assert_add_line_buttons_at_bottom_left(html):
         )
 
 
-def test_tombol_tambah_baris_repeater_di_bawah_kiri_modal(client, tenant, owner):
+def test_tombol_tambah_baris_repeater_di_bawah_kiri_form_page(client, tenant, owner):
     client.force_login(owner)
-    for url_name in (
-        "production-mixing",
-        "production-logging",
-        "production-sterilization",
-        "production-inoculation",
-        "production-bibit",
-    ):
-        response = client.get(reverse(url_name))
+    cases = (
+        ("production-mixing", "production-mixing-create"),
+        ("production-logging", "production-logging-create"),
+        ("production-sterilization", "production-sterilization-create"),
+        ("production-inoculation", "production-inoculation-create"),
+        ("production-bibit", "production-bibit-recipe-create"),
+    )
+    for list_name, form_name in cases:
+        response = client.get(reverse(list_name))
         assert response.status_code == 200
-        _assert_add_line_buttons_at_bottom_left(response.content.decode())
+        html = response.content.decode()
+        if form_name:
+            response = client.get(reverse(form_name))
+            assert response.status_code == 200
+            html = response.content.decode()
+            assert 'class="form-page"' in html
+        _assert_add_line_buttons_at_bottom_left(html)
 
 
 def test_dropdown_bahan_dalam_repeater_ditandai_unik_dan_utilitas_global_dimuat(
@@ -195,16 +203,17 @@ def test_dropdown_bahan_dalam_repeater_ditandai_unik_dan_utilitas_global_dimuat(
 ):
     client.force_login(owner)
     checks = {
-        "production-mixing": ("recipe-lines-0-material", "lines-0-material"),
-        "production-logging": ("lines-0-material",),
-        "production-sterilization": ("sources-0-logging", "lines-0-material"),
-        "production-inoculation": (
+        "production-mixing-recipe-create": ("recipe-lines-0-material",),
+        "production-mixing-create": ("lines-0-material",),
+        "production-logging-create": ("lines-0-material",),
+        "production-sterilization-create": ("sources-0-logging", "lines-0-material"),
+        "production-inoculation-create": (
             "sources-0-run",
             "alloc-0-variety",
             "alloc-0-seed_material",
             "lines-0-material",
         ),
-        "production-bibit": ("recipe-lines-0-material",),
+        "production-bibit-recipe-create": ("recipe-lines-0-material",),
     }
     for url_name, names in checks.items():
         response = client.get(reverse(url_name))
@@ -244,21 +253,29 @@ def test_alur_lengkap_lewat_view_dan_modal_gagal_terbuka_kembali(client, tenant,
     items = _production_materials(tenant, owner)
     today = timezone.localdate()
 
-    for url_name, text in (
-        ("production-mixing", "Mixing Baglog"),
-        ("production-logging", "Logging Baglog"),
-        ("production-sterilization", "Sterilisasi Baglog"),
-        ("production-inoculation", "Inokulasi Baglog"),
+    for url_name, text, form_name in (
+        ("production-mixing", "Mixing Baglog", "production-mixing-create"),
+        ("production-logging", "Logging Baglog", "production-logging-create"),
+        ("production-sterilization", "Sterilisasi Baglog", "production-sterilization-create"),
+        ("production-inoculation", "Inokulasi Baglog", "production-inoculation-create"),
     ):
         response = client.get(reverse(url_name))
         assert response.status_code == 200
         html = response.content.decode()
         assert text in html
         assert "filter-form" in html
-        assert "data-line-repeater" in html
-        assert 'data-angka="int"' in html or 'data-angka="qty"' in html
+        if form_name:
+            form_response = client.get(reverse(form_name))
+            assert form_response.status_code == 200
+            form_html = form_response.content.decode()
+            assert 'class="form-page"' in form_html
+            assert "data-line-repeater" in form_html
+            assert 'data-angka="int"' in form_html or 'data-angka="qty"' in form_html
+        else:
+            assert "data-line-repeater" in html
+            assert 'data-angka="int"' in html or 'data-angka="qty"' in html
 
-    # Mixing tidak valid membuka kembali modal dan menampilkan pesan galat.
+    # Mixing tidak valid kembali ke Form Page dan menampilkan pesan galat.
     response = client.post(
         reverse("production-mixing-create"),
         {
@@ -269,7 +286,7 @@ def test_alur_lengkap_lewat_view_dan_modal_gagal_terbuka_kembali(client, tenant,
     )
     assert response.status_code == 200
     html = response.content.decode()
-    assert 'data-open-on-load="true"' in html
+    assert 'class="form-page"' in html
     assert "Tambahkan minimal satu bahan" in html
 
     response = client.post(
@@ -392,7 +409,7 @@ def test_validasi_stok_dan_sumber_gagal_tanpa_error_500(client, tenant, owner):
     )
     assert response.status_code == 200
     html = response.content.decode()
-    assert 'data-open-on-load="true"' in html
+    assert 'class="form-page"' in html
     assert "tidak mencukupi" in html
     assert not MixingBatch.objects.filter(tenant=tenant).exists()
 
@@ -771,10 +788,16 @@ def test_resep_mixing_lewat_view_dipilih_dan_menghitung_estimasi_batch(
     assert page.status_code == 200
     html = page.content.decode()
     assert "Pengaturan Resep Mixing" in html
-    assert 'id="mixing-recipe-modal"' in html
-    assert 'id="mixing-recipe-data"' in html
-    assert 'name="recipe_version"' in html
-    assert "data-mixing-recipe-form" in html
+    recipe_page = client.get(reverse("production-mixing-recipe-create"))
+    assert recipe_page.status_code == 200
+    recipe_html = recipe_page.content.decode()
+    assert 'class="form-page"' in recipe_html
+    assert "data-line-repeater" in recipe_html
+    batch_page = client.get(reverse("production-mixing-create"))
+    batch_html = batch_page.content.decode()
+    assert 'id="mixing-recipe-data"' in batch_html
+    assert 'name="recipe_version"' in batch_html
+    assert "data-mixing-recipe-form" in batch_html
 
     response = client.post(
         reverse("production-mixing-recipe-create"),
@@ -894,7 +917,7 @@ def test_resep_mixing_validasi_isolasi_peran_dan_fitur(
     )
     assert response.status_code == 200
     html = response.content.decode()
-    assert 'data-open-on-load="true"' in html
+    assert 'class="form-page"' in html
     assert "Bahan tidak tersedia untuk resep Mixing tenant ini." in html
     assert not MixingRecipe.objects.filter(tenant=tenant).exists()
 

@@ -51,7 +51,7 @@ def _item(tenant, owner, *, month=date(2026, 12, 1), description="Sewa kumbung",
 
 
 def _without_modals(html):
-    return re.sub(r"<dialog\b.*?</dialog>", "", html, flags=re.S)
+    return re.sub(r"<(?:dialog|template)\b.*?</(?:dialog|template)>", "", html, flags=re.S)
 
 
 def test_owner_can_add_edit_move_and_delete_item_with_indonesian_amount(client, tenant, owner):

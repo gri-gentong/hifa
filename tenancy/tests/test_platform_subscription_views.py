@@ -99,7 +99,7 @@ def test_tenant_admin_menampilkan_langganan_terbaru_tenant_nonaktif(
     assert "Pro" in html
     assert "Kedaluwarsa" in html
     assert "Ditentukan saat disetujui" not in html
-    assert f'id="subscription-modal-{tenant.pk}"' not in html
+    assert f'id="subscription-template-{tenant.pk}"' not in html
 
 
 def test_tenant_admin_tenant_nonaktif_tanpa_langganan_menampilkan_keterangan(
@@ -197,7 +197,7 @@ def test_subscription_update_invalid_di_halaman_lanjut_menampilkan_modal_target(
 
     assert response.status_code == 200
     assert response.context["page_obj"].number == 2
-    assert f'id="subscription-modal-{tenant.pk}"' in html
+    assert f'id="subscription-template-{tenant.pk}"' in html
     assert 'data-open-on-load="true"' in html
     assert "sebelum hari ini" in html
 

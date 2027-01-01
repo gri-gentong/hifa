@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Catat Inokulasi · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Produksi baglog · Inokulasi' title='Catat Inokulasi' description='Lengkapi data berikut. Data akan divalidasi sebelum disimpan.' %}
+{% include 'tenancy/partials/module_tabs.html' with module='production' %}
+<section class="form-page" aria-labelledby="inoculation-title">
+<form method="post" action="{% url 'production-inoculation-create' %}" class="form-page__form" novalidate>{% csrf_token %}
+    <div class="form-page__header">
+      <div>
+        <h2 id="inoculation-title" class="text-lg font-bold">Run Inokulasi baru</h2>
+        <p class="mt-1 text-sm text-fg-muted">Total alokasi jenis jamur harus sama dengan total baglog dari lot Sterilisasi yang dipilih.</p>
+      </div>
+      
+    </div>
+    <div class="form-page__body">
+      {% if form.non_field_errors %}
+        <div class="form-alert mb-4" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
+      {% endif %}
+      {% if warnings.no_variety %}
+        <div class="mb-4 rounded-xl border border-warning bg-warning-soft p-3 text-xs">
+          Belum ada jenis jamur aktif. <a href="{% url 'business-settings' %}" class="font-semibold text-primary hover:underline">Buka Settings → Pengaturan Usaha</a> untuk menambahkan jenis jamur sebelum membuat Inokulasi.
+        </div>
+      {% elif warnings.no_f2_stock %}
+        <div class="mb-4 rounded-xl border border-warning bg-warning-soft p-3 text-xs">
+          Stok Bibit F2 masih nol. <a href="{% url 'production-bibit' %}" class="font-semibold text-primary hover:underline">Buka Produksi Bibit</a> untuk memproduksi Bibit F2 dari jenis jamur yang sama.
+        </div>
+      {% endif %}
+      <div class="form-grid">
+        {% include 'tenancy/partials/form_field.html' with field=form.process_date %}
+        {% include 'tenancy/partials/form_field.html' with field=form.note %}
+      </div>
+
+      <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ next_source_index }}">
+        <div class="mb-2">
+          <h3 class="text-sm font-semibold">Lot Sterilisasi dipakai <span class="text-danger">*</span></h3>
+          <p class="mt-1 text-xs text-fg-muted">Pilih lot Sterilisasi yang memiliki sisa baglog baik. Jumlah tidak boleh melebihi sisa.</p>
+        </div>
+        <div class="space-y-3" data-repeater-rows>
+          {% for source_form in source_forms %}
+            {% include 'production/partials/source_row.html' with source_form=source_form %}
+          {% endfor %}
+        </div>
+        <template data-line-template>
+          {% include 'production/partials/source_row.html' with source_form=source_form_template %}
+        </template>
+        {% include 'tenancy/partials/repeater_add_button.html' with label='lot' %}
+      </div>
+
+      <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ next_allocation_index }}">
+        <div class="mb-2">
+          <h3 class="text-sm font-semibold">Alokasi jenis jamur <span class="text-danger">*</span></h3>
+          <p class="mt-1 text-xs text-fg-muted">Isi jumlah baglog, reject, bahan bibit, dan jumlah bibit untuk setiap jenis jamur.</p>
+        </div>
+        <div class="space-y-3" data-repeater-rows>
+          {% for allocation_form in allocation_forms %}
+            {% include 'production/partials/allocation_row.html' with allocation_form=allocation_form %}
+          {% endfor %}
+        </div>
+        <template data-line-template>
+          {% include 'production/partials/allocation_row.html' with allocation_form=allocation_form_template %}
+        </template>
+        {% include 'tenancy/partials/repeater_add_button.html' with label='jenis' %}
+      </div>
+
+      {% include 'production/partials/material_lines.html' %}
+    </div>
+    <div class="form-page__footer">
+      <a href="{% url 'production-inoculation' %}" class="btn-secondary">Batal</a>
+      <button type="submit" class="btn-primary">Simpan run Inokulasi</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

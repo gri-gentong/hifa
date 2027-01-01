@@ -317,7 +317,7 @@ def test_hak_akses_keuangan_operator_manajer_dan_owner(
     client.force_login(owner)
     response = client.get(reverse("finance-account-edit", args=[account.pk]))
     assert response.status_code == 200
-    assert "operational-form-modal" in response.content.decode()
+    assert 'class="form-page"' in response.content.decode()
     response = client.post(
         reverse("finance-account-edit", args=[account.pk]),
         {"name": "Kas Utama", "report_group": "current_asset", "is_active": "on"},
