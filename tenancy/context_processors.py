@@ -6,7 +6,7 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
 from .models import Feature, Membership
-from .services import enabled_feature_codes, feature_enabled, nav_cache_key
+from .services import feature_enabled, nav_cache_key
 
 # Peta fitur katalog ke nama route yang sudah tersedia pada tahap berjalan.
 NAV_ROUTE_MAP = {
@@ -23,6 +23,7 @@ NAV_ROUTE_MAP = {
     "finance": "finance-dashboard",
     "reporting": "operational-report",
     "hr": "hr-dashboard",
+    "iot": "iot-dashboard",
     "audit-trail": "audit-trail",
 }
 
@@ -40,6 +41,7 @@ NAV_ACTIVE_PREFIXES = {
     "sales": ("sales-",),
     "finance": ("finance-",),
     "hr": ("hr-", "api-hr-"),
+    "iot": ("iot-",),
     "audit-trail": ("audit-trail",),
 }
 
@@ -52,6 +54,7 @@ WORKFLOW_GROUPS = (
     ("keuangan", "Keuangan"),
     ("laporan", "Laporan"),
     ("sdm", "SDM"),
+    ("iot", "Monitor IoT"),
     ("pengaturan", "Pengaturan"),
     ("platform", "Platform"),
 )
@@ -91,40 +94,31 @@ def active_feature_code(request):
 
 
 def get_nav_features(user_id, tenant):
-    """Susun menu fitur aktif tenant dengan entitlement batch dan cache 5 menit."""
+    """Susun menu fitur aktif tenant dengan cache 5 menit."""
     key = nav_cache_key(user_id, tenant.pk if tenant else "none")
     cached = cache.get(key)
     if cached is not None:
         return cached
-
     nav_features = []
     if tenant:
-        features = list(
+        features = (
             Feature.objects.filter(is_active=True, parent__isnull=True)
             .prefetch_related("children")
             .order_by("sort_order", "name")
         )
-        all_features = features + [
-            child for feature in features for child in feature.children.all()
-        ]
-        enabled_codes = enabled_feature_codes(tenant, all_features)
-
         for feature in features:
-            if feature.code not in enabled_codes:
+            if not feature_enabled(tenant, feature.code):
                 continue
             children = [
                 {"feature": child, "url_name": NAV_ROUTE_MAP.get(child.code)}
                 for child in feature.children.all()
                 if child.is_active
                 and child.code in NAV_ROUTE_MAP
-                and child.code in enabled_codes
+                and feature_enabled(tenant, child.code)
             ]
             url_name = NAV_ROUTE_MAP.get(feature.code)
             if url_name or children:
-                nav_features.append(
-                    {"feature": feature, "url_name": url_name, "children": children}
-                )
-
+                nav_features.append({"feature": feature, "url_name": url_name, "children": children})
     cache.set(key, nav_features, 300)
     return nav_features
 
@@ -356,6 +350,17 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
                     description="Pekerja, jadwal gaji, kehadiran, dan payroll.",
                 ),
             )
+        elif feature.code == "iot":
+            add(
+                "iot",
+                _nav_item(
+                    "Monitor IoT",
+                    item["url_name"],
+                    "bell",
+                    active=active_code == "iot",
+                    description="Sensor dan kendali irigasi Kumbung.",
+                ),
+            )
 
     finance = feature_by_code.get("finance")
     if finance or "reporting" in feature_by_code:
@@ -497,6 +502,7 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
             "keuangan": "coins",
             "laporan": "file-spreadsheet",
             "sdm": "users",
+            "iot": "bell",
             "pengaturan": "settings",
             "platform": "warehouse",
         }.get(key, "layers")
@@ -505,32 +511,28 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
     return visible_groups
 
 
-def _notification_count(tenant, enabled_codes=None):
+def _notification_count(tenant):
     """Hitung antrean singkat yang perlu perhatian untuk badge notifikasi."""
     if tenant is None:
         return 0
     count = 0
     try:
-        if (
-            "finance" in enabled_codes
-            if enabled_codes is not None
-            else feature_enabled(tenant, "finance")
-        ):
+        if feature_enabled(tenant, "finance"):
             from finance.models import JournalEntry
 
             count += JournalEntry.objects.filter(
                 tenant=tenant, status=JournalEntry.Status.DRAFT
             ).count()
-        if (
-            "stock-material" in enabled_codes
-            if enabled_codes is not None
-            else feature_enabled(tenant, "stock-material")
-        ):
+        if feature_enabled(tenant, "stock-material"):
             from inventory.models import MaterialPurchase
 
             count += MaterialPurchase.objects.filter(
                 tenant=tenant, status=MaterialPurchase.Status.DRAFT
             ).count()
+        if feature_enabled(tenant, "iot"):
+            from iot.alerts import open_alerts_queryset
+
+            count += open_alerts_queryset(tenant).count()
     except Exception:  # pragma: no cover - shell tidak boleh gagal karena modul opsional
         return count
     return count
@@ -543,7 +545,7 @@ def _safe_reverse(url_name):
         return ""
 
 
-def build_command_actions(*, tenant, user, membership, can_audit, enabled_codes=None):
+def build_command_actions(*, tenant, user, membership, can_audit):
     """Aksi cepat sesuai feature flag dan peran pengguna.
 
     Operator dan pembaca hanya mendapat tautan navigasi; aksi pembuatan data
@@ -562,13 +564,6 @@ def build_command_actions(*, tenant, user, membership, can_audit, enabled_codes=
         Membership.Role.OWNER,
         Membership.Role.ADMIN,
     )
-    if enabled_codes is None:
-        feature_codes = (
-            "stock-material", "production-baglog", "production-bibit",
-            "sales", "customer", "finance",
-        )
-        features = Feature.objects.filter(is_active=True, code__in=feature_codes)
-        enabled_codes = enabled_feature_codes(tenant, features)
 
     actions = []
 
@@ -588,7 +583,7 @@ def build_command_actions(*, tenant, user, membership, can_audit, enabled_codes=
             }
         )
 
-    if "stock-material" in enabled_codes:
+    if feature_enabled(tenant, "stock-material"):
         add(
             "Buka persediaan",
             "material-list",
@@ -604,7 +599,7 @@ def build_command_actions(*, tenant, user, membership, can_audit, enabled_codes=
             "Buat draft atau terima barang masuk.",
             enabled=can_manage,
         )
-    if "production-baglog" in enabled_codes:
+    if feature_enabled(tenant, "production-baglog"):
         add(
             "Buka produksi",
             "production-dashboard",
@@ -620,7 +615,7 @@ def build_command_actions(*, tenant, user, membership, can_audit, enabled_codes=
             "Catat batch mixing baru.",
             enabled=can_manage,
         )
-    if "production-bibit" in enabled_codes:
+    if feature_enabled(tenant, "production-bibit"):
         add(
             "Produksi bibit",
             "production-bibit",
@@ -628,7 +623,7 @@ def build_command_actions(*, tenant, user, membership, can_audit, enabled_codes=
             "bibit f0 f1 f2",
             "Kelola batch bibit.",
         )
-    if "sales" in enabled_codes:
+    if feature_enabled(tenant, "sales"):
         add(
             "Buka penjualan",
             "sales-dashboard",
@@ -644,7 +639,7 @@ def build_command_actions(*, tenant, user, membership, can_audit, enabled_codes=
             "Catat pesanan pelanggan baru.",
             enabled=can_manage,
         )
-    if "customer" in enabled_codes:
+    if feature_enabled(tenant, "customer"):
         add(
             "Tambah pelanggan",
             "sales-customer-create",
@@ -653,7 +648,7 @@ def build_command_actions(*, tenant, user, membership, can_audit, enabled_codes=
             "Tambahkan master pelanggan baru.",
             enabled=can_manage,
         )
-    if "finance" in enabled_codes:
+    if feature_enabled(tenant, "finance"):
         add(
             "Buka keuangan",
             "finance-dashboard",
@@ -688,7 +683,7 @@ def build_command_actions(*, tenant, user, membership, can_audit, enabled_codes=
     return actions
 
 
-def build_context_bar(tenant, user, current_membership, enabled_codes=None):
+def build_context_bar(tenant, user, current_membership):
     today = timezone.localdate()
     role_label = ""
     if current_membership is not None:
@@ -702,7 +697,7 @@ def build_context_bar(tenant, user, current_membership, enabled_codes=None):
         "tenant_name": tenant.name if tenant else "Platform Hifa",
         "tenant_slug": tenant.slug if tenant else "",
         "today": today,
-        "notification_count": _notification_count(tenant, enabled_codes=enabled_codes),
+        "notification_count": _notification_count(tenant),
         "role_label": role_label,
         "user_display": display_name,
         "user_initial": (display_name[:1] or "?").upper(),
@@ -733,19 +728,9 @@ def shell_context(request):
     )
     tenant = getattr(request, "tenant", None)
     current = next((item for item in memberships if tenant and item.tenant_id == tenant.pk), None)
-    shell_feature_codes = (
-        "audit-trail", "sales", "customer", "reporting", "finance",
-        "stock-material", "production-baglog", "production-bibit",
-    )
-    shell_features = (
-        Feature.objects.filter(is_active=True, code__in=shell_feature_codes)
-        if tenant
-        else ()
-    )
-    enabled_shell_codes = enabled_feature_codes(tenant, shell_features)
     can_audit = bool(
         tenant
-        and "audit-trail" in enabled_shell_codes
+        and feature_enabled(tenant, "audit-trail")
         and (
             user.is_superuser
             or current is None
@@ -753,8 +738,8 @@ def shell_context(request):
         )
     )
     sales_features = {
-        "sales": "sales" in enabled_shell_codes,
-        "customer": "customer" in enabled_shell_codes,
+        "sales": bool(tenant and feature_enabled(tenant, "sales")),
+        "customer": bool(tenant and feature_enabled(tenant, "customer")),
     }
     nav_features = get_nav_features(user.pk, tenant)
     nav_groups = build_nav_groups(
@@ -770,18 +755,19 @@ def shell_context(request):
         "current_membership": current,
         "nav_features": nav_features,
         "nav_groups": nav_groups,
-        "context_bar": build_context_bar(tenant, user, current, enabled_codes=enabled_shell_codes),
+        "context_bar": build_context_bar(tenant, user, current),
         "command_actions": build_command_actions(
             tenant=tenant,
             user=user,
             membership=current,
             can_audit=can_audit,
-            enabled_codes=enabled_shell_codes,
         ),
         "audit_trail_available": can_audit,
         "sales_features": sales_features,
         "sales_report_available": sales_features["sales"],
-        "operational_report_available": "reporting" in enabled_shell_codes,
+        "operational_report_available": bool(
+            tenant and feature_enabled(tenant, "reporting")
+        ),
         "active_feature_code": active_feature_code(request),
         "STATIC_VERSION": settings.STATIC_VERSION,
     }

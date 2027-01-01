@@ -1,0 +1,147 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard IoT · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Monitor IoT' title='Dashboard' description='Ringkasan status Kumbung dan perangkat pengendali.' %}
+{% include 'tenancy/partials/module_tabs.html' with module='iot' %}
+
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
+  {% for item in kumbungs %}
+    <div class="ledger-panel">
+      <div class="ledger-panel__header">
+        <h2 class="ledger-panel__title">{{ item.kumbung.name }}</h2>
+        <div class="flex items-center gap-2">
+          {% if item.device_status == 'Online' %}
+            {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Online' %}
+          {% elif item.device_status == 'Offline' %}
+            {% include 'tenancy/partials/status_badge.html' with tone='danger' icon='close' label='Offline' %}
+          {% else %}
+            {% include 'tenancy/partials/status_badge.html' with tone='warning' icon='alert' label=item.device_status %}
+          {% endif %}
+        </div>
+      </div>
+      <div class="ledger-panel__body">
+        <div class="grid grid-cols-2 gap-4 mb-4">
+          <div>
+            <p class="text-xs text-fg-subtle uppercase font-bold tracking-wider">Pembacaan Terkini</p>
+            {% if item.last_reading %}
+              <p class="text-lg font-semibold">{{ item.last_reading.temperature_c|default:'—' }}°C / {{ item.last_reading.humidity_pct|default:'—' }}%</p>
+              <p class="text-xs text-fg-subtle">{{ item.last_reading.occurred_at|date:'H:i' }}</p>
+            {% else %}
+              <p class="text-fg-subtle">Belum ada data</p>
+            {% endif %}
+          </div>
+          <div>
+            <p class="text-xs text-fg-subtle uppercase font-bold tracking-wider">Status Ambang</p>
+            <p class="text-lg font-semibold">
+              {% if item.threshold_status == 'OK' %}
+                {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='OK' %}
+              {% elif item.threshold_status == 'Wait' %}
+                {% include 'tenancy/partials/status_badge.html' with tone='neutral' icon='info' label='Wait (Nonaktif)' %}
+              {% else %}
+                {% include 'tenancy/partials/status_badge.html' with tone='danger' icon='alert' label=item.threshold_status %}
+              {% endif %}
+            </p>
+          </div>
+        </div>
+
+        <div class="mb-4">
+          <p class="text-xs text-fg-subtle uppercase font-bold tracking-wider">Alert Terbuka: {{ item.open_alerts_count }}</p>
+        </div>
+
+        <div class="mb-4">
+          <p class="text-xs text-fg-subtle uppercase font-bold tracking-wider">Jadwal Hari Ini</p>
+          <ul class="text-sm">
+            {% for schedule in item.schedules %}
+              <li>{{ schedule.start_time|time:'H:i' }} — {{ schedule.name }}</li>
+            {% empty %}
+              <li class="text-fg-subtle">Tidak ada jadwal aktif</li>
+            {% endfor %}
+          </ul>
+        </div>
+
+        <div class="mb-4 border-t pt-4 border-subtle">
+          <p class="text-xs text-fg-subtle uppercase font-bold tracking-wider mb-2">Kontrol Cepat</p>
+          <div class="flex items-center gap-1 mb-2">
+            <button type="button" class="btn-secondary text-xs py-1 px-2" onclick="document.getElementById('duration-{{ item.kumbung.pk }}').value = 300; document.getElementById('action-{{ item.kumbung.pk }}').value = 'open';">5 mnt</button>
+            <button type="button" class="btn-secondary text-xs py-1 px-2" onclick="document.getElementById('duration-{{ item.kumbung.pk }}').value = 900; document.getElementById('action-{{ item.kumbung.pk }}').value = 'open';">15 mnt</button>
+            <button type="button" class="btn-secondary text-xs py-1 px-2" onclick="document.getElementById('duration-{{ item.kumbung.pk }}').value = 1800; document.getElementById('action-{{ item.kumbung.pk }}').value = 'open';">30 mnt</button>
+          </div>
+          <form method="post" action="{% url 'iot-dashboard' %}" class="flex flex-wrap items-end gap-2">
+            {% csrf_token %}
+            <input type="hidden" name="kumbung" value="{{ item.kumbung.pk }}">
+            <div class="flex-1 min-w-[120px]">
+              <select name="action" class="form-field w-full" id="action-{{ item.kumbung.pk }}">
+                <option value="open">Buka</option>
+                <option value="close">Tutup</option>
+                <option value="stop">Hentikan</option>
+              </select>
+            </div>
+            <div class="flex-1 min-w-[80px]" id="duration-wrap-{{ item.kumbung.pk }}">
+              <input type="number" name="duration" id="duration-{{ item.kumbung.pk }}" placeholder="Detik" class="form-field w-full" min="10" max="3600">
+            </div>
+            <button type="submit" class="btn-primary">Kirim</button>
+          </form>
+        </div>
+      </div>
+      <div class="ledger-panel__footer flex justify-between items-center border-t border-subtle p-4 bg-surface-subtle">
+          <span class="text-xs text-fg-subtle">Eksekusi terakhir: {{ item.last_execution.started_at|date:'H:i'|default:'—' }}</span>
+          <a href="{% url 'iot-kumbung-detail' item.kumbung.pk %}" class="text-sm font-semibold text-primary hover:underline">Detail &rarr;</a>
+      </div>
+    </div>
+  {% endfor %}
+</div>
+
+<section class="ledger-panel mt-8">
+  <div class="ledger-panel__header">
+    <h2 class="ledger-panel__title">Alert Terbuka (Global)</h2>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+          <tr>
+              <th>Waktu</th>
+              <th>Kumbung</th>
+              <th>Pesan</th>
+              <th>Aksi</th>
+          </tr>
+      </thead>
+      <tbody>
+        {% for alert in alerts %}
+          <tr>
+            <td class="whitespace-nowrap">{{ alert.created_at|date:'d/m H:i' }}</td>
+            <td>{{ alert.kumbung.name }}</td>
+            <td>{{ alert.message }}</td>
+            <td>
+              <form method="post" action="{% url 'iot-alert-ack' alert.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="btn-primary btn-sm">Akui (Ack)</button>
+              </form>
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="4">{% include 'tenancy/partials/empty_state.html' with title='Tidak ada alert terbuka' description='Semua alert telah diakui atau diselesaikan.' %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script>
+  (function() {
+    {% for item in kumbungs %}
+    (function() {
+      var action = document.getElementById("action-{{ item.kumbung.pk }}");
+      var wrap = document.getElementById("duration-wrap-{{ item.kumbung.pk }}");
+      if (action && wrap) {
+        action.addEventListener("change", function() {
+          wrap.style.display = (action.value === "open") ? "block" : "none";
+        });
+        wrap.style.display = (action.value === "open") ? "block" : "none";
+      }
+    })();
+    {% endfor %}
+  })();
+</script>
+{% endblock %}

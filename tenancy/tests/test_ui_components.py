@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from inventory.models import Material, MaterialPurchase
 from inventory.services import ensure_default_units
+from tenancy.templatetags.form_grid import ALLOWED_SPANS
 
 pytestmark = pytest.mark.django_db
 
@@ -83,6 +84,19 @@ def test_css_filter_panel_memisahkan_intro_dan_form():
         "  }"
     ) in css
     assert "@media (min-width: 1024px) {\n  .filter-panel {" not in css
+
+
+def test_modal_memakai_grid_dan_kerangka_global_yang_seragam():
+    css = (Path(settings.BASE_DIR) / "static/css/input.css").read_text(
+        encoding="utf-8"
+    )
+    assert ALLOWED_SPANS == {"half", "full"}
+    assert ".form-grid {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);" in css
+    assert "grid-template-columns: repeat(2, minmax(0, 1fr));" in css
+    assert "grid-template-columns: repeat(12, minmax(0, 1fr));" not in css
+    assert ".mp-form-dialog__header h2," in css
+    assert ".mp-form-dialog__scroll-body {" in css
+    assert ".mp-form-dialog__footer > .btn-primary," in css
 
 
 def test_header_aksi_tab_dan_filter_pada_inventori(client, tenant, user):

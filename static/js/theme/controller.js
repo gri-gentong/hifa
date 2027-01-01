@@ -28,8 +28,26 @@ let currentTheme = computeTheme(currentState);
 let messageMedia = null;
 const listeners = new Set();
 
+export function documentAttributes(theme) {
+  const isGlass = theme.modifiers.surfaceOpacity < 1;
+  return {
+    palette: theme.state.palette,
+    style: theme.state.style,
+    scheme: theme.resolvedScheme,
+    bg: theme.modifiers.background,
+    blur: theme.modifiers.blur > 0 && isGlass ? 'on' : 'off',
+    surface: isGlass ? 'glass' : 'solid',
+    motion: theme.modifiers.motionScale === 0 ? 'reduced' : 'normal',
+    themeColor: theme.cssVars['--theme-color'],
+  };
+}
+
 export function serializeBootCache(theme) {
-  return JSON.stringify({ scheme: theme.resolvedScheme, css: theme.cssText });
+  return JSON.stringify({
+    scheme: theme.resolvedScheme,
+    css: theme.cssText,
+    attrs: documentAttributes(theme),
+  });
 }
 
 export function readBootCache(raw, scheme) {
@@ -86,16 +104,17 @@ function applyToDocument(theme) {
   for (const [name, value] of Object.entries(theme.cssVars)) {
     root.style.setProperty(name, value);
   }
-  root.classList.toggle('dark', theme.resolvedScheme === 'dark');
-  root.dataset.hifaPalette = theme.state.palette;
-  root.dataset.hifaStyle = theme.state.style;
-  root.dataset.hifaScheme = theme.resolvedScheme;
-  root.dataset.hifaBg = theme.modifiers.background;
-  root.dataset.hifaBlur = theme.modifiers.blur > 0 && theme.modifiers.surfaceOpacity < 1 ? 'on' : 'off';
-  root.dataset.hifaSurface = theme.modifiers.surfaceOpacity < 1 ? 'glass' : 'solid';
-  root.dataset.hifaMotion = theme.modifiers.motionScale === 0 ? 'reduced' : 'normal';
+  const attrs = documentAttributes(theme);
+  root.classList.toggle('dark', attrs.scheme === 'dark');
+  root.dataset.hifaPalette = attrs.palette;
+  root.dataset.hifaStyle = attrs.style;
+  root.dataset.hifaScheme = attrs.scheme;
+  root.dataset.hifaBg = attrs.bg;
+  root.dataset.hifaBlur = attrs.blur;
+  root.dataset.hifaSurface = attrs.surface;
+  root.dataset.hifaMotion = attrs.motion;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme.cssVars['--theme-color']);
+  if (meta) meta.setAttribute('content', attrs.themeColor);
   document.getElementById('hifa-theme-boot')?.remove();
 }
 

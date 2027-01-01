@@ -3,6 +3,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
@@ -177,7 +178,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
-STATIC_VERSION = f"{env('STATIC_VERSION', '0.1.30')}-command7"
+STATIC_VERSION = f"{env('STATIC_VERSION', '0.1.30')}-command7" if DEBUG else ""
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Berkas unggahan pengguna tidak dilayani langsung oleh Django di produksi;
@@ -285,6 +286,17 @@ CELERY_TIMEZONE = TIME_ZONE
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
+CELERY_BEAT_SCHEDULE = {
+    "iot-watchdog": {
+        "task": "iot.tasks.run_watchdog",
+        "schedule": 300.0,
+    },
+    "iot-cleanup-readings": {
+        "task": "iot.tasks.cleanup_readings",
+        "schedule": crontab(hour=3),
+    },
+}
+IOT_READING_RETENTION_DAYS = env_int("IOT_READING_RETENTION_DAYS", 90)
 
 # ===== REST API =====
 REST_FRAMEWORK = {

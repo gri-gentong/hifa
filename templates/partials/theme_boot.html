@@ -16,6 +16,18 @@ Guest/auth tetap memakai tema default Studio Mobile dari tokens.css.{% endcommen
       var cache = JSON.parse(localStorage.getItem('hifa-theme:css:v5') || 'null');
       var css = cache && cache.scheme === scheme && typeof cache.css === 'string' ? cache.css : null;
       if (css) {
+        var attrs = cache.attrs && typeof cache.attrs === 'object' ? cache.attrs : null;
+        if (attrs) {
+          if (attrs.palette) root.dataset.hifaPalette = attrs.palette;
+          if (attrs.style) root.dataset.hifaStyle = attrs.style;
+          if (attrs.scheme) root.dataset.hifaScheme = attrs.scheme;
+          if (attrs.bg) root.dataset.hifaBg = attrs.bg;
+          if (attrs.blur) root.dataset.hifaBlur = attrs.blur;
+          if (attrs.surface) root.dataset.hifaSurface = attrs.surface;
+          if (attrs.motion) root.dataset.hifaMotion = attrs.motion;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta && attrs.themeColor) meta.setAttribute('content', attrs.themeColor);
+        }
         var style = document.createElement('style');
         style.id = 'hifa-theme-boot';
         style.textContent = ':root:root{' + css + '}';

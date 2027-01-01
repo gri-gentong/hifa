@@ -58,6 +58,36 @@ UI: `http://127.0.0.1:8000/`.
 Health: `GET /health/` dan `GET /api/v1/health/`.
 Dokumentasi API: `http://127.0.0.1:8000/api/v1/docs/` (skema di `/api/v1/schema/`).
 
+### Celery worker & beat (modul IoT)
+
+Modul IoT memakai Celery beat untuk watchdog (tiap 300 detik) dan pembersihan
+`IoTReading` (> `IOT_READING_RETENTION_DAYS`, default 90 hari) setiap hari
+pukul 03:00 waktu Asia/Jakarta. Untuk produksi/development non-eager, jalankan
+Redis, worker, dan beat.
+
+Via compose (service `worker` dan `beat` sudah tersedia):
+
+```bash
+docker compose up -d db redis worker beat
+```
+
+Atau di host dengan `.venv` (Redis lokal harus berjalan):
+
+```bash
+CELERY_TASK_ALWAYS_EAGER=0 .venv/bin/celery -A config worker -l info
+CELERY_TASK_ALWAYS_EAGER=0 .venv/bin/celery -A config beat -l info
+```
+
+`CELERY_TASK_ALWAYS_EAGER=0` wajib dipakai saat menjalankan worker/beat agar
+task tidak dieksekusi inline di proses pemanggil. Verifikasi jadwal beat:
+
+```bash
+DJANGO_ENV_FILE="$PWD/.env" .venv/bin/python -c "from config.celery import app; print(list(app.conf.beat_schedule))"
+```
+
+Hasil yang diharapkan memuat dua entri: `iot-watchdog` (interval 300 detik)
+dan `iot-cleanup-readings` (harian 03:00 Asia/Jakarta).
+
 ### Email bohongan di development
 
 Saat `DJANGO_DEBUG=1`:
