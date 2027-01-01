@@ -113,3 +113,26 @@ inventory menolak desimal berlebih, pricing membulatkan ROUND_HALF_UP).
 
 - Daftar call site final per keluarga (hasil grep saat eksekusi).
 - Penyesuaian import/ruff setelah penggantian.
+
+## Catatan Verifikasi (2027-01-01)
+
+- `DJANGO_ENV_FILE="$PWD/.env" .venv/bin/pytest -q` — seluruh suite lulus.
+- `ruff check` seluruh direktori yang tersentuh — bersih; `manage.py check` tanpa isu.
+- Call site yang diganti per keluarga:
+  - `paginate`: 22 call site di 6 file (hr/views 3, hr/attendance_views 2,
+    iot/views 3, inventory/views 4, production/views 5, sales/views 5);
+    5 definisi lokal dihapus. Default page size dipertahankan: hr/iot/sales
+    tetap 25 (`page_size=PAGE_SIZE` eksplisit), inventory/production tetap 12
+    (default); `parameter="movement_page"` inventory dipertahankan.
+  - `parse_decimal`: 3 call site (inventory/services 2, pricing/services 1);
+    2 definisi identik dihapus; `_quantize` lokal tetap.
+  - `lock_tenant`/`lock_tenant_by_id`: 33 call site di 5 file (sales/services
+    12, sales/models 6, production/services 9, portal/offers 4,
+    portal/requests 2); 5 definisi dihapus. Impor lokal `Tenant` di
+    sales/models dihapus (impor modul-level `tenancy.services`).
+- Perubahan jalur degeneratif yang terdokumentasi: `production._lock_tenant`
+  kini tervalidasi (pk kosong → `ValueError("Tenant wajib diisi.")` alih-alih
+  `DoesNotExist`); hanya terjadi bila service dipanggil tanpa tenant ber-pk —
+  tidak terjadi dari entry point manapun.
+- Tes baru: `core/tests/test_pagination.py` (4), `core/tests/test_decimals.py`
+  (5), `tenancy/tests/test_locking.py` (3).

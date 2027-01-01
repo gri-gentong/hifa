@@ -372,7 +372,7 @@ git commit -m "docs: catat verifikasi sub-fase backend DRY"
 
 ## Status Ledger
 
-- [ ] Task 1 — pagination
-- [ ] Task 2 — decimals
-- [ ] Task 3 — locking
-- [ ] Task 4 — verifikasi + dokumentasi
+- [x] Task 1 — pagination
+- [x] Task 2 — decimals
+- [x] Task 3 — locking
+- [x] Task 4 — verifikasi + dokumentasi
