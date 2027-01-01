@@ -428,6 +428,22 @@ def build_nav_groups(nav_features, *, request, tenant, can_audit, user):
                 ),
             ]
         )
+        if feature_by_code.get("production-baglog"):
+            settings_children.append(
+                _nav_item(
+                    "Resep Bahan",
+                    "production-stage-recipes",
+                    "layers",
+                    active=_route_active(
+                        url_name,
+                        "production-stage-recipes",
+                        "production-stage-recipe-create",
+                        "production-stage-recipe-version",
+                        "production-stage-recipe-toggle",
+                    ),
+                    description="Resep bahan Mixing, Logging, dan Inokulasi.",
+                )
+            )
         if can_audit:
             settings_children.append(
                 _nav_item(

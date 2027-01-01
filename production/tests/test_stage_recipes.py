@@ -572,3 +572,116 @@ def test_post_inokulasi_dengan_resep_tanpa_baris(client, tenant, owner):
     assert inoculation.recipe_version_id == version.pk
     line = InoculationRunMaterial.objects.get(run=inoculation)
     assert line.quantity == Decimal("0.8000")
+
+def _payload_resep(nama="Resep Baru", standard="100", bahan="Bahan Resep", takaran="2"):
+    return {
+        "name": nama,
+        "standard_baglog_count": standard,
+        "recipe-lines-0-material": Material.objects.get(name=bahan).pk,
+        "recipe-lines-0-quantity": takaran,
+    }
+
+
+def test_halaman_resep_bahan_hanya_manager(client, tenant, owner, make_member):
+    from tenancy.models import Membership
+
+    viewer = make_member("viewer-resep@hifa", Membership.Role.VIEWER)
+    client.force_login(viewer)
+    assert client.get(reverse("production-stage-recipes")).status_code == 403
+    client.force_login(owner)
+    assert client.get(reverse("production-stage-recipes")).status_code == 200
+
+
+def test_tab_hanya_tampil_saat_fitur_stage_aktif(client, tenant, owner):
+    from tenancy.models import PlanFeature
+
+    PlanFeature.objects.filter(
+        plan=tenant.current_subscription.plan, feature__code="mixing"
+    ).delete()
+    client.force_login(owner)
+    html = client.get(reverse("production-stage-recipes")).content.decode()
+    assert "?tab=mixing" not in html
+    assert "?tab=logging" in html
+    assert "?tab=inoculation" in html
+
+
+def test_crud_resep_stage_logging(client, tenant, owner):
+    _material(tenant, "Bahan Resep")
+    client.force_login(owner)
+    url = reverse("production-stage-recipe-create", kwargs={"stage": "logging"})
+    response = client.post(url, _payload_resep(), follow=True)
+    assert response.status_code == 200
+    recipe = StageMaterialRecipe.objects.get(
+        tenant=tenant, stage="logging", name="Resep Baru"
+    )
+    version = recipe.versions.get()
+    assert version.version == 1
+    assert version.standard_baglog_count == 100
+    line = version.lines.get()
+    assert line.quantity == Decimal("2")
+
+    # Nama duplikat pada stage sama ditolak.
+    client.post(url, _payload_resep(standard="200", takaran="3"), follow=True)
+    assert recipe.versions.count() == 1
+
+    # Versi baru dengan takaran berbeda.
+    url_v = reverse(
+        "production-stage-recipe-version",
+        kwargs={"stage": "logging", "recipe_id": recipe.pk},
+    )
+    client.post(url_v, _payload_resep(standard="200", takaran="3"), follow=True)
+    assert recipe.versions.count() == 2
+    assert recipe.versions.order_by("-version").first().standard_baglog_count == 200
+
+    # Toggle aktif/nonaktif.
+    toggle_url = reverse(
+        "production-stage-recipe-toggle",
+        kwargs={"stage": "logging", "recipe_id": recipe.pk},
+    )
+    client.post(toggle_url, follow=True)
+    recipe.refresh_from_db()
+    assert recipe.is_active is False
+
+
+def test_tulis_resep_stage_salah_ditolak(client, tenant, owner):
+    _material(tenant, "Bahan Resep")
+    client.force_login(owner)
+    url = reverse("production-stage-recipe-create", kwargs={"stage": "logging"})
+    client.post(url, _payload_resep(), follow=True)
+    recipe = StageMaterialRecipe.objects.get(tenant=tenant, stage="logging")
+    url_salah = reverse(
+        "production-stage-recipe-version",
+        kwargs={"stage": "inoculation", "recipe_id": recipe.pk},
+    )
+    assert client.get(url_salah).status_code == 404
+    assert client.post(url_salah, _payload_resep()).status_code == 404
+
+
+def test_viewer_toggle_403(client, tenant, owner, make_member):
+    from tenancy.models import Membership
+
+    _material(tenant, "Bahan Resep")
+    client.force_login(owner)
+    url = reverse("production-stage-recipe-create", kwargs={"stage": "logging"})
+    client.post(url, _payload_resep(), follow=True)
+    recipe = StageMaterialRecipe.objects.get(tenant=tenant, stage="logging")
+    viewer = make_member("viewer-toggle@hifa", Membership.Role.VIEWER)
+    client.force_login(viewer)
+    toggle_url = reverse(
+        "production-stage-recipe-toggle",
+        kwargs={"stage": "logging", "recipe_id": recipe.pk},
+    )
+    assert client.post(toggle_url).status_code == 403
+
+
+def test_nav_resep_bahan_di_grup_pengaturan(client, tenant, owner):
+    client.force_login(owner)
+    html = client.get(reverse("dashboard")).content.decode()
+    assert "Resep Bahan" in html
+    assert reverse("production-stage-recipes").strip("/") in html
+
+
+def test_halaman_mixing_menaut_ke_pengaturan_baru(client, tenant, owner):
+    client.force_login(owner)
+    html = client.get(reverse("production-mixing")).content.decode()
+    assert reverse("production-stage-recipes").strip("/") in html

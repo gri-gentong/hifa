@@ -5,7 +5,7 @@ from functools import wraps
 
 from django.contrib import messages
 from django.db.models import Case, F, Q, Sum, When
-from django.http import HttpResponseForbidden
+from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -41,6 +41,7 @@ from .forms import (
     MixingForm,
     MixingRecipeForm,
     ProductionOverheadItemForm,
+    StageRecipeForm,
     SterilizationForm,
 )
 from .models import (
@@ -53,6 +54,7 @@ from .models import (
     MixingRecipe,
     ProductionOverheadItem,
     RackTransferReadyNotification,
+    StageMaterialRecipe,
     SterilizationRun,
 )
 from .overhead import (
@@ -69,6 +71,7 @@ from .services import (
     LOGGING_KINDS,
     MIXING_KINDS,
     STERILIZATION_KINDS,
+    add_stage_recipe_version,
     available_logging_queue,
     available_sterilization_queue,
     bibit_inoculation_warnings,
@@ -80,6 +83,7 @@ from .services import (
     create_inoculation_run,
     create_mixing_batch,
     create_mixing_recipe,
+    create_stage_recipe,
     create_sterilization_run,
     delete_bibit_batch,
     latest_mixing_recipe_versions,
@@ -89,6 +93,7 @@ from .services import (
     record_bibit_reject,
     start_bibit_batch,
     toggle_bibit_recipe,
+    toggle_stage_recipe,
     update_bibit_batch,
     variety_options,
 )
@@ -885,6 +890,229 @@ def mixing_recipe_create(request):
             recipe_modal_open=True,
         ),
     )
+
+
+@production_manager_required
+def stage_recipes(request):
+    """Halaman Pengaturan → Resep Bahan: Mixing, Logging, dan Inokulasi."""
+    tenant = request.tenant
+    features = _enabled_stage_features(tenant)
+    labels = {
+        "mixing": "Resep Mixing",
+        "logging": "Resep Logging",
+        "inoculation": "Resep Inokulasi",
+    }
+    tabs = [
+        {"key": stage, "label": labels[stage]}
+        for stage in ("mixing", "logging", "inoculation")
+        if features.get(stage)
+    ]
+    active_tab = request.GET.get("tab") or ""
+    if active_tab not in {tab["key"] for tab in tabs}:
+        active_tab = tabs[0]["key"] if tabs else ""
+    stage_panels = []
+    panel_meta = {
+        "logging": {
+            "title": "Resep Logging",
+            "description": (
+                "Takaran bahan per jumlah baglog standar; "
+                "konsumsi dihitung otomatis saat mencatat Logging."
+            ),
+            "empty_title": "Belum ada resep Logging",
+            "empty_description": (
+                "Buat resep standar agar bahan Logging terisi "
+                "otomatis sesuai jumlah baglog."
+            ),
+        },
+        "inoculation": {
+            "title": "Resep Inokulasi",
+            "description": (
+                "Takaran bahan penunjang per jumlah baglog standar; "
+                "konsumsi dihitung otomatis saat mencatat Inokulasi."
+            ),
+            "empty_title": "Belum ada resep Inokulasi",
+            "empty_description": (
+                "Buat resep standar agar bahan penunjang Inokulasi "
+                "terisi otomatis sesuai total baglog alokasi."
+            ),
+        },
+    }
+    for stage in ("logging", "inoculation"):
+        if not features.get(stage):
+            continue
+        stage_panels.append(
+            {
+                "stage": stage,
+                "recipes": StageMaterialRecipe.objects.filter(
+                    tenant=tenant, stage=stage
+                )
+                .prefetch_related("versions__lines__material__unit")
+                .order_by("name", "id"),
+                "create_url": reverse("production-stage-recipe-create", args=[stage]),
+                **panel_meta[stage],
+            }
+        )
+    context = {
+        **_base_context(request),
+        "page_title": "Resep Bahan",
+        "tabs": tabs,
+        "active_tab": active_tab,
+        "mixing_recipes": (
+            MixingRecipe.objects.filter(tenant=tenant)
+            .prefetch_related("versions__lines__material__unit")
+            .order_by("name", "id")
+            if features.get("mixing")
+            else []
+        ),
+        "stage_panels": stage_panels,
+    }
+    return render(request, "production/stage_recipes.html", context)
+
+
+def _stage_recipe_form_context(
+    request, stage, *, recipe=None, recipe_form=None, line_forms=None
+):
+    phase = (
+        Material.ProductionPhase.LOGGING
+        if stage == "logging"
+        else Material.ProductionPhase.INOCULATION
+    )
+    kinds = LOGGING_KINDS if stage == "logging" else INOCULATION_SUPPORT_KINDS
+    recipe_form = recipe_form or StageRecipeForm(
+        tenant=request.tenant, stage=stage, validate_name=recipe is None
+    )
+    line_forms = line_forms or [
+        MaterialLineForm(
+            prefix="recipe-lines-0", tenant=request.tenant, phase=phase, kinds=kinds
+        )
+    ]
+    return {
+        **_base_context(request),
+        "page_title": "Resep Bahan",
+        "stage": stage,
+        "recipe": recipe,
+        "recipe_form": recipe_form,
+        "line_forms": line_forms,
+        "recipe_line_forms": line_forms,
+        "recipe_line_form_template": MaterialLineForm(
+            prefix="recipe-lines-__prefix__",
+            tenant=request.tenant,
+            phase=phase,
+            kinds=kinds,
+        ),
+        "recipe_next_line_index": _next_line_index(line_forms),
+        "recipe_max_lines": MAX_PRODUCTION_LINES,
+        "page_title_form": (
+            f"Versi baru Resep {recipe.name}"
+            if recipe is not None
+            else f"Resep {'Logging' if stage == 'logging' else 'Inokulasi'} baru"
+        ),
+        "lines_phase": "Logging" if stage == "logging" else "Inokulasi",
+        "lines_hint": "Isi takaran untuk jumlah baglog standar.",
+        "cancel_url": f"{reverse('production-stage-recipes')}?tab={stage}",
+    }
+
+
+@production_manager_required
+def stage_recipe_form(request, stage, recipe_id=None):
+    """Buat resep bahan tahapan baru atau tambah versi takaran."""
+    if stage not in ("logging", "inoculation"):
+        raise Http404("Tahapan resep tidak dikenal.")
+    tenant = request.tenant
+    if not feature_enabled(tenant, STAGE_FEATURES[stage]):
+        return HttpResponseForbidden(
+            f"Fitur {STAGE_LABELS[stage]} belum aktif untuk tenant ini."
+        )
+    recipe = None
+    if recipe_id is not None:
+        recipe = get_object_or_404(
+            StageMaterialRecipe, pk=recipe_id, tenant=tenant, stage=stage
+        )
+    phase = (
+        Material.ProductionPhase.LOGGING
+        if stage == "logging"
+        else Material.ProductionPhase.INOCULATION
+    )
+    kinds = LOGGING_KINDS if stage == "logging" else INOCULATION_SUPPORT_KINDS
+    if request.method != "POST":
+        return render(
+            request,
+            "production/stage_recipe_form.html",
+            _stage_recipe_form_context(request, stage, recipe=recipe),
+        )
+    recipe_form = StageRecipeForm(
+        request.POST, tenant=tenant, stage=stage, validate_name=recipe is None
+    )
+    line_forms, rows, line_invalid, limit_exceeded = _line_forms_state(
+        request.POST,
+        "recipe-lines",
+        lambda prefix: MaterialLineForm(
+            request.POST, prefix=prefix, tenant=tenant, phase=phase, kinds=kinds
+        ),
+        max_lines=MAX_PRODUCTION_LINES,
+        required=True,
+        empty_message="Tambahkan minimal satu bahan ke resep.",
+    )
+    if limit_exceeded:
+        _limit_error(recipe_form, "Resep")
+    if recipe_form.is_valid() and rows and not line_invalid and not limit_exceeded:
+        try:
+            if recipe is None:
+                result = create_stage_recipe(
+                    tenant=tenant,
+                    user=request.user,
+                    stage=stage,
+                    name=recipe_form.cleaned_data["name"],
+                    standard_baglog_count=recipe_form.cleaned_data["standard_baglog_count"],
+                    material_lines=_material_lines(rows),
+                )
+                label = f'Resep "{result.name}"'
+            else:
+                result = add_stage_recipe_version(
+                    recipe=recipe,
+                    user=request.user,
+                    standard_baglog_count=recipe_form.cleaned_data["standard_baglog_count"],
+                    material_lines=_material_lines(rows),
+                )
+                label = f'Versi baru "{result.recipe.name}" v{result.version}'
+        except ValueError as error:
+            recipe_form.add_error(None, str(error))
+        else:
+            messages.success(request, f"{label} berhasil disimpan.")
+            return redirect(f"{reverse('production-stage-recipes')}?tab={stage}")
+    messages.error(
+        request, "Resep belum tersimpan. Periksa kembali data pada formulir."
+    )
+    return render(
+        request,
+        "production/stage_recipe_form.html",
+        _stage_recipe_form_context(
+            request,
+            stage,
+            recipe=recipe,
+            recipe_form=recipe_form,
+            line_forms=line_forms,
+        ),
+    )
+
+
+@production_manager_required
+@require_POST
+def stage_recipe_toggle(request, stage, recipe_id):
+    if stage not in ("logging", "inoculation"):
+        raise Http404("Tahapan resep tidak dikenal.")
+    tenant = request.tenant
+    if not feature_enabled(tenant, STAGE_FEATURES[stage]):
+        return HttpResponseForbidden(
+            f"Fitur {STAGE_LABELS[stage]} belum aktif untuk tenant ini."
+        )
+    recipe = get_object_or_404(
+        StageMaterialRecipe, pk=recipe_id, tenant=tenant, stage=stage
+    )
+    toggle_stage_recipe(recipe=recipe)
+    action = "diaktifkan" if recipe.is_active else "dinonaktifkan"
+    messages.success(request, f'Resep "{recipe.name}" berhasil {action}.')
+    return redirect(f"{reverse('production-stage-recipes')}?tab={stage}")
 
 
 # ===== Logging =====

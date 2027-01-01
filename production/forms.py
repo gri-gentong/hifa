@@ -19,6 +19,7 @@ from .models import (
     MixingRecipe,
     MixingRecipeVersion,
     ProductionOverheadItem,
+    StageMaterialRecipe,
     StageMaterialRecipeVersion,
     SterilizationRun,
     Variety,
@@ -203,6 +204,47 @@ class MixingForm(forms.Form):
                 "Isi estimasi jumlah baglog untuk mode manual.",
             )
         return cleaned
+
+
+class StageRecipeForm(forms.Form):
+    """Form nama + takaran standar resep bahan tahapan."""
+
+    field_spans = {
+        "name": "half",
+        "standard_baglog_count": "half",
+    }
+
+    name = forms.CharField(
+        label="Nama resep",
+        max_length=120,
+        widget=forms.TextInput(attrs={"placeholder": "Contoh: Resep Standar Logging"}),
+    )
+    standard_baglog_count = AngkaIntegerField(
+        label="Jumlah baglog standar",
+        min_value=1,
+        widget=AngkaInput(preset="int", attrs={"placeholder": "0"}),
+        help_text="Jumlah baglog acuan takaran bahan pada resep ini.",
+    )
+
+    def __init__(self, *args, tenant=None, stage=None, validate_name=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.tenant = tenant
+        self.stage = stage
+        self.validate_name = validate_name
+        if not validate_name:
+            self.fields["name"].required = False
+        style_fields(self)
+
+    def clean_name(self):
+        name = (self.cleaned_data.get("name") or "").strip()
+        if self.validate_name and self.tenant is not None and self.stage:
+            if StageMaterialRecipe.objects.filter(
+                tenant=self.tenant, stage=self.stage, name__iexact=name
+            ).exists():
+                raise forms.ValidationError(
+                    "Nama resep ini sudah digunakan pada tahapan ini."
+                )
+        return name
 
 
 class LoggingForm(forms.Form):

@@ -5,7 +5,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Max, Sum
 from django.utils import timezone
 
 from core.inoculation import inoculation_costs, weighted_source_unit_cost
@@ -34,6 +34,7 @@ from .models import (
     MixingRecipeVersion,
     ProductionOverheadPeriod,
     StageMaterialRecipe,
+    StageMaterialRecipeLine,
     StageMaterialRecipeVersion,
     SterilizationInput,
     SterilizationRun,
@@ -213,6 +214,99 @@ def _validated_stage_recipe_version(recipe_version, tenant, stage):
     if not recipe.is_active:
         raise ValueError(f"Resep {recipe.name} tidak aktif.")
     return recipe_version
+
+
+def _stage_phase_kinds(stage):
+    """Fase produksi + kind bahan yang valid untuk resep tahapan."""
+    if stage == StageMaterialRecipe.Stage.LOGGING:
+        return Material.ProductionPhase.LOGGING, LOGGING_KINDS
+    if stage == StageMaterialRecipe.Stage.INOCULATION:
+        return (
+            Material.ProductionPhase.INOCULATION,
+            INOCULATION_SUPPORT_KINDS,
+        )
+    raise ValueError(f"Tahapan resep bahan tidak dikenal: {stage}.")
+
+
+def create_stage_recipe(
+    *,
+    tenant,
+    user=None,
+    stage,
+    name,
+    standard_baglog_count,
+    material_lines,
+):
+    """Simpan resep bahan tahapan beserta versi pertama dan takaran bahannya."""
+    lock_tenant(tenant)
+    clean_name = (name or "").strip()
+    if not clean_name:
+        raise ValueError("Nama resep wajib diisi.")
+    if StageMaterialRecipe.objects.filter(
+        tenant=tenant, stage=stage, name__iexact=clean_name
+    ).exists():
+        raise ValueError("Nama resep ini sudah digunakan pada tahapan ini.")
+    standard_count = _positive_int(standard_baglog_count, "Jumlah baglog standar")
+    phase, kinds = _stage_phase_kinds(stage)
+    lines = _prepare_material_lines(
+        tenant,
+        material_lines,
+        phase=phase,
+        kinds=kinds,
+        context=f"resep {stage}",
+    )
+    if not lines:
+        raise ValueError("Tambahkan minimal satu bahan ke resep.")
+    recipe = StageMaterialRecipe.objects.create(
+        tenant=tenant, stage=stage, name=clean_name, created_by=user
+    )
+    version = StageMaterialRecipeVersion.objects.create(
+        recipe=recipe,
+        version=1,
+        standard_baglog_count=standard_count,
+        created_by=user,
+    )
+    for material, quantity in lines:
+        StageMaterialRecipeLine.objects.create(
+            version=version, material=material, quantity=quantity
+        )
+    return recipe
+
+
+def add_stage_recipe_version(*, recipe, user=None, standard_baglog_count, material_lines):
+    """Tambah versi baru takaran untuk resep bahan tahapan."""
+    tenant = recipe.tenant
+    lock_tenant(tenant)
+    standard_count = _positive_int(standard_baglog_count, "Jumlah baglog standar")
+    phase, kinds = _stage_phase_kinds(recipe.stage)
+    lines = _prepare_material_lines(
+        tenant,
+        material_lines,
+        phase=phase,
+        kinds=kinds,
+        context=f"resep {recipe.stage}",
+    )
+    if not lines:
+        raise ValueError("Tambahkan minimal satu bahan ke resep.")
+    highest = recipe.versions.aggregate(result=Max("version"))["result"] or 0
+    version = StageMaterialRecipeVersion.objects.create(
+        recipe=recipe,
+        version=highest + 1,
+        standard_baglog_count=standard_count,
+        created_by=user,
+    )
+    for material, quantity in lines:
+        StageMaterialRecipeLine.objects.create(
+            version=version, material=material, quantity=quantity
+        )
+    return version
+
+
+def toggle_stage_recipe(*, recipe):
+    """Aktif/nonaktifkan resep bahan tahapan."""
+    recipe.is_active = not recipe.is_active
+    recipe.save(update_fields=["is_active"])
+    return recipe
 
 
 def compute_stage_material_lines(version, baglog_count):

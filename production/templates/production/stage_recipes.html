@@ -1,0 +1,142 @@
+{% extends 'base.html' %}
+{% load number_format %}
+{% block title %}Resep Bahan · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Pengaturan · Produksi baglog' title='Resep Bahan' description='Kelola resep standar pemakaian bahan per tahapan. Resep mengisi form pencatatan otomatis sesuai jumlah baglog.' %}
+{% include 'tenancy/partials/module_tabs.html' with module='production' %}
+
+<div class="journal-tabs" role="tablist" aria-label="Tahapan resep">
+  {% for tab in tabs %}
+    <a class="journal-tabs__link{% if tab.key == active_tab %} journal-tabs__link--active{% endif %}" href="?tab={{ tab.key }}" role="tab"{% if tab.key == active_tab %} aria-current="page"{% endif %}>{{ tab.label }}</a>
+  {% endfor %}
+</div>
+
+{% if active_tab == 'mixing' %}
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <p class="ledger-panel__eyebrow">Produksi baglog · Mixing</p>
+      <h2 class="ledger-panel__title">Resep Mixing</h2>
+      <p class="ledger-panel__description">Resep standar campuran bahan Mixing beserta jumlah baglog acuan estimasi.</p>
+    </div>
+    {% if can_manage %}
+      <a href="{% url 'production-mixing-recipe-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Buat resep Mixing</a>
+    {% endif %}
+  </div>
+  <div class="table-wrap">
+    <table class="data-table record-table">
+      <thead>
+        <tr>
+          <th>Nama resep</th>
+          <th>Versi terbaru</th>
+          <th>Standar baglog</th>
+          <th>Status</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for recipe in mixing_recipes %}
+          {% with version=recipe.versions.first %}
+            <tr>
+              <td class="font-semibold">{{ recipe.name }}</td>
+              <td class="font-mono">{% if version %}v{{ version.version }}{% else %}—{% endif %}</td>
+              <td class="text-right tabular">{% if version %}{{ version.standard_baglog_count|angka_ringkas }}{% else %}—{% endif %}</td>
+              <td>
+                {% if recipe.is_active %}
+                  <span class="rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-success">Aktif</span>
+                {% else %}
+                  <span class="rounded-full bg-surface-muted px-2.5 py-1 text-xs font-semibold text-fg-muted">Nonaktif</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if can_manage %}
+                  <form method="post" action="{% url 'production-mixing-recipe-toggle' recipe.pk %}" data-no-modal novalidate>
+                    {% csrf_token %}
+                    <button type="submit" class="btn-secondary btn-sm">{% if recipe.is_active %}Nonaktifkan{% else %}Aktifkan{% endif %}</button>
+                  </form>
+                {% else %}
+                  <span class="text-fg-subtle">—</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endwith %}
+        {% empty %}
+          <tr>
+            <td colspan="5" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada resep Mixing' description='Buat resep standar agar takaran bahan dan estimasi baglog dapat dipilih otomatis pada batch Mixing.' action_label='Buat resep Mixing' action_url_name='production-mixing-recipe-create' action_icon='plus' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% for panel in stage_panels %}
+{% if active_tab == panel.stage %}
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <p class="ledger-panel__eyebrow">Produksi baglog · {{ panel.stage|capfirst }}</p>
+      <h2 class="ledger-panel__title">{{ panel.title }}</h2>
+      <p class="ledger-panel__description">{{ panel.description }}</p>
+    </div>
+    {% if can_manage %}
+      <a href="{{ panel.create_url }}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Buat resep</a>
+    {% endif %}
+  </div>
+  <div class="table-wrap">
+    <table class="data-table record-table">
+      <thead>
+        <tr>
+          <th>Nama resep</th>
+          <th>Versi terbaru</th>
+          <th class="text-right">Standar baglog</th>
+          <th>Status</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for recipe in panel.recipes %}
+          {% with version=recipe.versions.first %}
+            <tr>
+              <td class="font-semibold">{{ recipe.name }}</td>
+              <td class="font-mono">{% if version %}v{{ version.version }}{% else %}—{% endif %}</td>
+              <td class="text-right tabular">{% if version %}{{ version.standard_baglog_count|angka_ringkas }}{% else %}—{% endif %}</td>
+              <td>
+                {% if recipe.is_active %}
+                  <span class="rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-success">Aktif</span>
+                {% else %}
+                  <span class="rounded-full bg-surface-muted px-2.5 py-1 text-xs font-semibold text-fg-muted">Nonaktif</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if can_manage %}
+                  <div class="flex flex-wrap items-center justify-end gap-2">
+                    <a href="{% url 'production-stage-recipe-version' panel.stage recipe.pk %}" class="btn-secondary btn-sm">Versi baru</a>
+                    <form method="post" action="{% url 'production-stage-recipe-toggle' panel.stage recipe.pk %}" data-no-modal novalidate>
+                      {% csrf_token %}
+                      <button type="submit" class="btn-secondary btn-sm">{% if recipe.is_active %}Nonaktifkan{% else %}Aktifkan{% endif %}</button>
+                    </form>
+                  </div>
+                {% else %}
+                  <span class="text-fg-subtle">—</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endwith %}
+        {% empty %}
+          <tr>
+            <td colspan="5" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title=panel.empty_title description=panel.empty_description action_label='Buat resep' action_url=panel.create_url action_icon='plus' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endfor %}
+{% endblock %}

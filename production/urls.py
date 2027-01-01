@@ -150,6 +150,22 @@ urlpatterns = [
         views.production_bibit_cancel,
         name="production-bibit-cancel",
     ),
+    path("resep-bahan/", views.stage_recipes, name="production-stage-recipes"),
+    path(
+        "resep-bahan/<str:stage>/baru/",
+        views.stage_recipe_form,
+        name="production-stage-recipe-create",
+    ),
+    path(
+        "resep-bahan/<str:stage>/versi-baru/<int:recipe_id>/",
+        views.stage_recipe_form,
+        name="production-stage-recipe-version",
+    ),
+    path(
+        "resep-bahan/<str:stage>/<int:recipe_id>/toggle/",
+        views.stage_recipe_toggle,
+        name="production-stage-recipe-toggle",
+    ),
     path(
         "jenis-jamur/",
         RedirectView.as_view(pattern_name="business-settings", permanent=False),

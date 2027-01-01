@@ -787,7 +787,7 @@ def test_resep_mixing_lewat_view_dipilih_dan_menghitung_estimasi_batch(
     page = client.get(reverse("production-mixing"))
     assert page.status_code == 200
     html = page.content.decode()
-    assert "Pengaturan Resep Mixing" in html
+    assert reverse("production-stage-recipes").strip("/") in html
     recipe_page = client.get(reverse("production-mixing-recipe-create"))
     assert recipe_page.status_code == 200
     recipe_html = recipe_page.content.decode()

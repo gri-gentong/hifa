@@ -9,7 +9,7 @@
 {% if can_manage %}
 <div class="page-actions">
   <div class="page-actions__group page-actions__group--end">
-    <a href="{% url 'production-mixing-recipe-create' %}" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Pengaturan Resep Mixing</a>
+    <a href="{% url 'production-stage-recipes' %}?tab=mixing" class="btn-secondary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Pengaturan Resep</a>
     <a href="{% url 'production-mixing-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Catat Mixing</a>
   </div>
 </div>
@@ -78,7 +78,7 @@
         {% empty %}
           <tr>
             <td colspan="7" class="p-0">
-              {% include 'tenancy/partials/empty_state.html' with title='Belum ada resep Mixing' description='Gunakan Pengaturan Resep Mixing untuk membuat resep standar agar takaran bahan dan estimasi baglog dapat dipilih otomatis pada batch Mixing.' %}
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada resep Mixing' description='Gunakan Pengaturan → Resep Bahan untuk membuat resep standar agar takaran bahan dan estimasi baglog dapat dipilih otomatis pada batch Mixing.' %}
             </td>
           </tr>
         {% endfor %}
