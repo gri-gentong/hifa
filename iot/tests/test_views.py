@@ -938,3 +938,10 @@ def test_schedule_update_message_sebut_kumbung_dan_jam(tenant, owner, kumbung, c
     html = response.content.decode()
     assert "Jadwal penyiraman berhasil diperbarui." in html
     assert f"Kumbung {kumbung.name}, mulai pukul 06:30" in html
+
+def test_riwayat_perintah_filter_memakai_filter_form(tenant, owner, kumbung, client):
+    client.force_login(owner)
+    response = client.get(reverse("iot-command-list"))
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert 'method="get" class="filter-form' in html

@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import F
+from django.db.models import Case, F, When
 from django.utils import timezone
 
 from tenancy.models import Tenant
@@ -136,10 +136,19 @@ def reject_advance(advance: EmployeeAdvance, *, user, rejection_reason: str) -> 
 
 
 def advance_queryset(tenant: Tenant):
-    """List kasbon tenant; select_related worker, urut terbaru."""
+    """List kasbon tenant; select_related worker.
+
+    Urutan kerja: pengajuan pending (menunggu persetujuan) tampil lebih dulu,
+    lalu sisanya urut terbaru.
+    """
     return EmployeeAdvance.objects.filter(
         tenant=tenant
-    ).select_related("worker").order_by("-approved_at", "-id")
+    ).select_related("worker").annotate(
+        work_priority=Case(
+            When(status=EmployeeAdvance.Status.PENDING, then=0),
+            default=1,
+        )
+    ).order_by("work_priority", "-approved_at", "-id")
 
 
 def deductible_advances(

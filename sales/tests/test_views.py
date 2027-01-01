@@ -1437,3 +1437,24 @@ def test_order_detail_material_reservation_shows_material_and_unit(
     assert rows[0]["is_material"] is True
     assert rows[0]["source_label"] == material.name
     assert rows[0]["unit_label"] == product.unit_label
+
+def test_daftar_pesanan_mendahulukan_status_aktif(client, tenant, owner):
+    variety = _variety(tenant)
+    product, _ = _product_with_price(tenant, owner, variety)
+    customer = _customer(tenant, name="Pelanggan Prioritas")
+    client.force_login(owner)
+
+    submitted = _order(tenant, owner, customer, product, quantity="1")
+    fulfilled = _order(tenant, owner, customer, product, quantity="2")
+    SalesOrder.objects.filter(pk=fulfilled.pk).update(
+        status=SalesOrder.Status.FULFILLED.value
+    )
+
+    response = client.get(reverse("sales-order-list"))
+    assert response.status_code == 200
+    orders = response.context["orders"]
+    assert [item.pk for item in orders] == [submitted.pk, fulfilled.pk]
+
+    # Filter status yang dipilih tetap stabil.
+    response = client.get(reverse("sales-order-list"), {"status": "fulfilled"})
+    assert [item.pk for item in response.context["orders"]] == [fulfilled.pk]

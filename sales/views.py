@@ -5,7 +5,7 @@ from functools import wraps
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Prefetch, Sum
+from django.db.models import Case, Prefetch, Sum, When
 from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -667,6 +667,20 @@ def sales_order_list(request):
         customer_id=customer_obj.pk if customer_obj else None,
         search=search,
     )
+    # Urutan kerja: pesanan yang masih perlu ditindaklanjuti tampil lebih dulu.
+    query = query.annotate(
+        work_priority=Case(
+            When(
+                status__in=[
+                    SalesOrder.Status.SUBMITTED.value,
+                    SalesOrder.Status.APPROVED.value,
+                    SalesOrder.Status.PARTIAL.value,
+                ],
+                then=0,
+            ),
+            default=1,
+        )
+    ).order_by("work_priority", "-order_date", "-id")
     page_obj = _paginate(query, request)
     orders = [_decorate_order(order) for order in page_obj.object_list]
     context = {

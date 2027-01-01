@@ -806,3 +806,31 @@ class TestAdvanceViews:
         )
         advance = EmployeeAdvance.objects.get(tenant=tenant)
         assert advance.status == EmployeeAdvance.Status.PENDING
+
+def test_daftar_kasbon_mendahulukan_pending(client, tenant, owner):
+    from hr.advances import create_advance
+
+    client.force_login(owner)
+    sched = make_schedule(tenant)
+    worker = make_worker(tenant, sched)
+    active = create_advance(
+        tenant, worker=worker, principal_amount=Decimal("100000"),
+        installment_amount=Decimal("25000"),
+        start_date=date(2026, 11, 1), reason="Kasbon", user=owner,
+    )
+    pending = create_advance(
+        tenant, worker=worker, principal_amount=Decimal("50000"),
+        installment_amount=Decimal("10000"),
+        start_date=date(2026, 11, 2), reason="Pengajuan", user=owner,
+    )
+    EmployeeAdvance.objects.filter(pk=pending.pk).update(
+        status=EmployeeAdvance.Status.PENDING, approved_at=None
+    )
+    response = client.get(reverse("hr-advance-list"))
+    assert response.status_code == 200
+    advances = response.context["advances"]
+    assert [item.pk for item in advances] == [pending.pk, active.pk]
+
+    # Filter status tetap menghormati hasil dan tidak merusak urutan.
+    response = client.get(reverse("hr-advance-list") + "?status=pending")
+    assert response.status_code == 200
