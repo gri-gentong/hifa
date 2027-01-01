@@ -762,6 +762,119 @@ function initializeMixingRecipePickers(root = document) {
   });
 }
 
+/* ===== Resep bahan tahapan: pilih resep mengisi baris bahan sesuai jumlah baglog =====
+ * Baris hasil prefill tetap editable; baris yang takarannya membulat ke 0
+ * ditandai (server menolak dengan pesan jelas). Tanpa resep → form manual. */
+function initializeStageRecipePickers(root = document) {
+  (root || document).querySelectorAll('form[data-stage-recipe-form]').forEach((form) => {
+    if (form.dataset.stageRecipeReady === 'true') return;
+    const select = form.querySelector('[data-stage-recipe-select]');
+    const repeater = form.querySelector('#stage-material-rows');
+    const controller = repeater?.hifaRepeater;
+    if (!select || !controller) return;
+    form.dataset.stageRecipeReady = 'true';
+    const dataSource = document.getElementById(
+      form.dataset.stageRecipeDataId || 'stage-recipe-data'
+    );
+    let recipes = [];
+    try {
+      recipes = JSON.parse(dataSource?.textContent || '[]');
+    } catch {
+      recipes = [];
+    }
+    const recipesById = new Map(recipes.map((recipe) => [String(recipe.id), recipe]));
+    const stage = form.dataset.stage;
+
+    const toScaled = (value, scale = 4) => {
+      const canonical = window.Angka ? window.Angka.parse(value) : null;
+      if (canonical === null) return 0n;
+      const negative = canonical.startsWith('-');
+      const unsigned = negative ? canonical.slice(1) : canonical;
+      const [integer, fraction = ''] = unsigned.split('.');
+      const scaled = BigInt((integer || '0') + (fraction + '0'.repeat(scale)).slice(0, scale));
+      return negative ? -scaled : scaled;
+    };
+    const scaledToDisplay = (scaled, scale = 4) => {
+      if (scaled <= 0n) return '';
+      const factor = 10n ** BigInt(scale);
+      const whole = scaled / factor;
+      const fraction = (scaled % factor).toString().padStart(scale, '0').replace(/0+$/, '');
+      const canonical = fraction ? `${whole}.${fraction}` : whole.toString();
+      return window.Angka ? window.Angka.format(canonical, scale) : canonical;
+    };
+    const roundDiv = (numerator, denominator) => {
+      if (denominator <= 0n) return 0n;
+      return (numerator * 2n + denominator) / (2n * denominator);
+    };
+    const integerPart = (value) => {
+      const canonical = window.Angka ? window.Angka.parse(value) : value;
+      const digits = String(canonical ?? '').split(/[.,]/)[0].replace(/[^0-9]/g, '');
+      return BigInt(digits || '0');
+    };
+    const baglogValue = () => {
+      if (stage === 'logging') {
+        const value = integerPart(
+          form.querySelector('input[name="baglog_count"]')?.value || ''
+        );
+        return value > 0n ? value : 0n;
+      }
+      let total = 0n;
+      form
+        .querySelectorAll('#inoculation-allocation-rows input[name$="-baglog_count"]')
+        .forEach((input) => {
+          const value = integerPart(input.value);
+          if (value > 0n) total += value;
+        });
+      return total;
+    };
+    const apply = () => {
+      const versionId = select.value;
+      if (!versionId) {
+        controller.replaceRows([]);
+        return;
+      }
+      const recipe = recipesById.get(String(versionId));
+      if (!recipe) return;
+      const baglog = baglogValue();
+      const standard = BigInt(recipe.standard_baglog_count || 0);
+      const zeroFlags = new Set();
+      const rows = recipe.lines.map((line) => {
+        const base = toScaled(line.quantity, 4);
+        let scaled = 0n;
+        if (base > 0n && baglog > 0n) {
+          scaled = roundDiv(base * baglog, standard);
+        }
+        if (scaled <= 0n) zeroFlags.add(String(line.material_id));
+        return {
+          materialId: line.material_id,
+          quantity: scaled <= 0n ? '' : scaledToDisplay(scaled, 4),
+        };
+      });
+      controller.replaceRows(rows);
+      controller.list.querySelectorAll('[data-repeater-row]').forEach((row) => {
+        const rowSelect = row.querySelector('select');
+        if (!zeroFlags.has(String(rowSelect?.value || ''))) return;
+        const input = row.querySelector('input');
+        if (input) {
+          input.title =
+            'Takaran membulat ke 0 untuk jumlah baglog ini; sesuaikan resep atau catat manual.';
+          input.classList.add('field-invalid');
+        }
+      });
+    };
+    select.addEventListener('change', apply);
+    form.addEventListener('input', (event) => {
+      if (stage === 'logging') {
+        if (event.target.matches?.('input[name="baglog_count"]')) apply();
+      } else if (
+        event.target.matches?.('#inoculation-allocation-rows input[name$="-baglog_count"]')
+      ) {
+        apply();
+      }
+    });
+  });
+}
+
 /* ===== Filter baris pratinjau impor ===== */
 function initializePreviewFilters(root = document) {
   (root || document).querySelectorAll('[data-preview-toggle-errors]').forEach((toggle) => {
@@ -1065,6 +1178,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initializeToasts(document);
   initializeRepeaters(document);
   initializeMixingRecipePickers(document);
+  initializeStageRecipePickers(document);
   initializePreviewFilters(document);
   updateToastHost();
   document.querySelectorAll('dialog.mp-form-dialog[data-open-on-load="true"]').forEach((dialog) => {
@@ -1096,6 +1210,7 @@ document.addEventListener('htmx:afterSwap', (event) => {
   initializeToasts(event.detail.target);
   initializeRepeaters(event.detail.target);
   initializeMixingRecipePickers(event.detail.target);
+  initializeStageRecipePickers(event.detail.target);
   initializePreviewFilters(event.detail.target);
   initializeFilterForms(event.detail.target);
   focusValidationErrors(event.detail.target);

@@ -5,6 +5,7 @@ from decimal import Decimal
 import pytest
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.urls import reverse
 from django.utils import timezone
 
 from inventory.models import Material, MaterialMovement
@@ -478,3 +479,96 @@ def test_inokulasi_dengan_resep_basis_total_alokasi(tenant, owner):
     assert inoculation.recipe_version_id == version.pk
     alkohol_resep.refresh_from_db()
     assert alkohol_resep.current_stock == Decimal("9.2")
+
+def test_form_logging_menawarkan_resep_stage_logging(client, tenant, owner):
+    _resep_dengan_versi(tenant, stage="logging", nama="Resep Log Unik", baris=(("Plastik Resep", "2"),))
+    _resep_dengan_versi(
+        tenant, stage="inoculation", nama="Resep Inok Unik", baris=(("Alkohol Resep", "1"),)
+    )
+    client.force_login(owner)
+    html = client.get(reverse("production-logging-create")).content.decode()
+    assert 'id="stage-recipe-data"' in html
+    assert "data-stage-recipe-form" in html
+    assert "Resep Log Unik" in html
+    assert "Resep Inok Unik" not in html
+
+
+def test_form_inokulasi_menawarkan_resep_stage_inokulasi(client, tenant, owner):
+    _resep_dengan_versi(tenant, stage="logging", nama="Resep Log Unik", baris=(("Plastik Resep", "2"),))
+    _resep_dengan_versi(
+        tenant, stage="inoculation", nama="Resep Inok Unik", baris=(("Alkohol Resep", "1"),)
+    )
+    client.force_login(owner)
+    html = client.get(reverse("production-inoculation-create")).content.decode()
+    assert 'id="stage-recipe-data"' in html
+    assert "Resep Inok Unik" in html
+    assert "Resep Log Unik" not in html
+
+
+def test_post_logging_dengan_resep_tanpa_baris(client, tenant, owner):
+    today = timezone.localdate()
+    serbuk = _material(tenant, "Serbuk", production_phase=Material.ProductionPhase.MIXING)
+    _stok(tenant, owner, serbuk, "10", "10000")
+    batch = _batch_mixing(tenant, owner, serbuk)
+    version = _resep_dengan_versi(tenant, standard=100, baris=(("Plastik Resep", "2"),))
+    plastik = Material.objects.get(name="Plastik Resep")
+    _stok(tenant, owner, plastik, "200", "1000")
+    client.force_login(owner)
+    response = client.post(
+        reverse("production-logging-create"),
+        {
+            "process_date": today.isoformat(),
+            "mixing_batch": batch.pk,
+            "baglog_count": "20",
+            "recipe_version": version.pk,
+        },
+        follow=True,
+    )
+    assert response.status_code == 200
+    record = BaglogLogging.objects.get(tenant=tenant)
+    assert record.recipe_version_id == version.pk
+    assert BaglogLoggingMaterial.objects.get(logging=record).quantity == Decimal("0.4000")
+
+
+def test_post_inokulasi_dengan_resep_tanpa_baris(client, tenant, owner):
+    run, variety, bibit, _alcohol = _rantai_inokulasi(tenant, owner)
+    variety2 = Variety.objects.create(
+        tenant=tenant, name="Tiram Abu", code="tiram-abu", incubation_days=30
+    )
+    bibit2 = BibitProduct.objects.get(
+        tenant=tenant, variety=variety2, filial=BibitProduct.Filial.F2
+    ).material
+    _stok(tenant, owner, bibit2, "10", "20000")
+    version = _resep_dengan_versi(
+        tenant, stage="inoculation", standard=80, baris=(("Alkohol Resep", "4"),),
+        nama="Resep Inok",
+    )
+    alkohol_resep = Material.objects.get(name="Alkohol Resep")
+    _stok(tenant, owner, alkohol_resep, "10", "10000")
+    client.force_login(owner)
+    response = client.post(
+        reverse("production-inoculation-create"),
+        {
+            "process_date": timezone.localdate().isoformat(),
+            "note": "",
+            "recipe_version": version.pk,
+            "sources-0-run": run.pk,
+            "sources-0-baglog_count": "16",
+            "alloc-0-variety": variety.pk,
+            "alloc-0-baglog_count": "10",
+            "alloc-0-reject_count": "0",
+            "alloc-0-seed_material": bibit.pk,
+            "alloc-0-seed_quantity": "1",
+            "alloc-1-variety": variety2.pk,
+            "alloc-1-baglog_count": "6",
+            "alloc-1-reject_count": "0",
+            "alloc-1-seed_material": bibit2.pk,
+            "alloc-1-seed_quantity": "1",
+        },
+        follow=True,
+    )
+    assert response.status_code == 200
+    inoculation = InoculationRun.objects.get(tenant=tenant)
+    assert inoculation.recipe_version_id == version.pk
+    line = InoculationRunMaterial.objects.get(run=inoculation)
+    assert line.quantity == Decimal("0.8000")

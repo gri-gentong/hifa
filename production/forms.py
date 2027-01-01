@@ -19,6 +19,7 @@ from .models import (
     MixingRecipe,
     MixingRecipeVersion,
     ProductionOverheadItem,
+    StageMaterialRecipeVersion,
     SterilizationRun,
     Variety,
 )
@@ -26,6 +27,7 @@ from .services import (
     active_bibit_recipes,
     bibit_seed_materials,
     latest_mixing_recipe_versions,
+    latest_stage_recipe_versions,
     mixing_materials,
     phase_materials_queryset,
     validate_variety_code,
@@ -208,8 +210,17 @@ class LoggingForm(forms.Form):
         "process_date": "half",
         "mixing_batch": "full",
         "baglog_count": "half",
+        "recipe_version": "full",
         "note": "full",
     }
+
+    recipe_version = forms.ModelChoiceField(
+        label="Resep bahan",
+        queryset=StageMaterialRecipeVersion.objects.none(),
+        required=False,
+        empty_label="Tanpa resep (isi manual)",
+        widget=forms.Select(attrs={"data-stage-recipe-select": "true"}),
+    )
 
     process_date = forms.DateField(
         label="Tanggal proses",
@@ -243,6 +254,22 @@ class LoggingForm(forms.Form):
                 f"{batch.batch_number} · {batch.process_date:%d %b %Y} · "
                 f"sisa {batch.estimated_baglog_count - (batch.logged_count or 0)} dari "
                 f"{batch.estimated_baglog_count} baglog"
+            )
+        )
+        if tenant is not None:
+            versions = latest_stage_recipe_versions(tenant, "logging")
+            self.recipe_versions = versions
+            self.fields["recipe_version"].queryset = (
+                StageMaterialRecipeVersion.objects.filter(
+                    pk__in=[item.pk for item in versions]
+                )
+                .select_related("recipe")
+                .order_by("recipe__name", "-version")
+            )
+        self.fields["recipe_version"].label_from_instance = (
+            lambda version: (
+                f"{version.recipe.name} v{version.version} · "
+                f"standar {version.standard_baglog_count} baglog"
             )
         )
         style_fields(self)
@@ -394,6 +421,7 @@ class SterilizationForm(forms.Form):
 class InoculationForm(forms.Form):
     field_spans = {
         "process_date": "half",
+        "recipe_version": "full",
         "note": "full",
     }
 
@@ -402,10 +430,34 @@ class InoculationForm(forms.Form):
         initial=timezone.localdate,
         widget=forms.DateInput(attrs={"type": "date"}),
     )
+    recipe_version = forms.ModelChoiceField(
+        label="Resep bahan",
+        queryset=StageMaterialRecipeVersion.objects.none(),
+        required=False,
+        empty_label="Tanpa resep (isi manual)",
+        widget=forms.Select(attrs={"data-stage-recipe-select": "true"}),
+    )
     note = forms.CharField(label="Catatan", required=False, max_length=240)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, tenant=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.tenant = tenant
+        if tenant is not None:
+            versions = latest_stage_recipe_versions(tenant, "inoculation")
+            self.recipe_versions = versions
+            self.fields["recipe_version"].queryset = (
+                StageMaterialRecipeVersion.objects.filter(
+                    pk__in=[item.pk for item in versions]
+                )
+                .select_related("recipe")
+                .order_by("recipe__name", "-version")
+            )
+        self.fields["recipe_version"].label_from_instance = (
+            lambda version: (
+                f"{version.recipe.name} v{version.version} · "
+                f"standar {version.standard_baglog_count} baglog"
+            )
+        )
         style_fields(self)
 
 

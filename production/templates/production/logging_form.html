@@ -4,8 +4,9 @@
 {% block content %}
 {% include 'tenancy/partials/page_header.html' with eyebrow='Produksi baglog · Logging' title='Catat Logging Baglog' description='Lengkapi data berikut. Data akan divalidasi sebelum disimpan.' %}
 {% include 'tenancy/partials/module_tabs.html' with module='production' %}
+{{ stage_recipes_data|json_script:"stage-recipe-data" }}
 <section class="form-page" aria-labelledby="logging-title">
-<form method="post" action="{% url 'production-logging-create' %}" class="form-page__form" novalidate>{% csrf_token %}
+<form method="post" action="{% url 'production-logging-create' %}" class="form-page__form" novalidate data-stage-recipe-form data-stage="logging" data-stage-recipe-data-id="stage-recipe-data">{% csrf_token %}
     <div class="form-page__header">
       <div>
         <h2 id="logging-title" class="text-lg font-bold">Logging baglog baru</h2>
@@ -21,9 +22,11 @@
         {% include 'tenancy/partials/form_field.html' with field=form.mixing_batch %}
         {% include 'tenancy/partials/form_field.html' with field=form.process_date %}
         {% include 'tenancy/partials/form_field.html' with field=form.baglog_count %}
+        {% include 'tenancy/partials/form_field.html' with field=form.recipe_version %}
         {% include 'tenancy/partials/form_field.html' with field=form.note %}
       </div>
-      {% include 'production/partials/material_lines.html' %}
+      <p class="mt-2 text-xs text-fg-muted">Resep mengisi baris bahan otomatis sesuai jumlah baglog; baris tetap dapat disesuaikan. Tanpa resep, isi manual.</p>
+      {% include 'production/partials/material_lines.html' with repeater_dom_id="stage-material-rows" %}
     </div>
     <div class="form-page__footer">
       <a href="{% url 'production-logging' %}" class="btn-secondary">Batal</a>

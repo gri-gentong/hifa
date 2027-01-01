@@ -4,8 +4,9 @@
 {% block content %}
 {% include 'tenancy/partials/page_header.html' with eyebrow='Produksi baglog · Inokulasi' title='Catat Inokulasi' description='Lengkapi data berikut. Data akan divalidasi sebelum disimpan.' %}
 {% include 'tenancy/partials/module_tabs.html' with module='production' %}
+{{ stage_recipes_data|json_script:"stage-recipe-data" }}
 <section class="form-page" aria-labelledby="inoculation-title">
-<form method="post" action="{% url 'production-inoculation-create' %}" class="form-page__form" novalidate>{% csrf_token %}
+<form method="post" action="{% url 'production-inoculation-create' %}" class="form-page__form" novalidate data-stage-recipe-form data-stage="inoculation" data-stage-recipe-data-id="stage-recipe-data">{% csrf_token %}
     <div class="form-page__header">
       <div>
         <h2 id="inoculation-title" class="text-lg font-bold">Run Inokulasi baru</h2>
@@ -28,8 +29,10 @@
       {% endif %}
       <div class="form-grid">
         {% include 'tenancy/partials/form_field.html' with field=form.process_date %}
+        {% include 'tenancy/partials/form_field.html' with field=form.recipe_version %}
         {% include 'tenancy/partials/form_field.html' with field=form.note %}
       </div>
+      <p class="mt-2 text-xs text-fg-muted">Resep mengisi baris bahan otomatis sesuai total baglog alokasi; baris tetap dapat disesuaikan. Tanpa resep, isi manual.</p>
 
       <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ next_source_index }}">
         <div class="mb-2">
@@ -47,7 +50,7 @@
         {% include 'tenancy/partials/repeater_add_button.html' with label='lot' %}
       </div>
 
-      <div class="mt-5" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ next_allocation_index }}">
+      <div class="mt-5" id="inoculation-allocation-rows" data-line-repeater data-max-lines="{{ max_lines }}" data-next-index="{{ next_allocation_index }}">
         <div class="mb-2">
           <h3 class="text-sm font-semibold">Alokasi jenis jamur <span class="text-danger">*</span></h3>
           <p class="mt-1 text-xs text-fg-muted">Isi jumlah baglog, reject, bahan bibit, dan jumlah bibit untuk setiap jenis jamur.</p>
@@ -63,7 +66,7 @@
         {% include 'tenancy/partials/repeater_add_button.html' with label='jenis' %}
       </div>
 
-      {% include 'production/partials/material_lines.html' %}
+      {% include 'production/partials/material_lines.html' with repeater_dom_id="stage-material-rows" %}
     </div>
     <div class="form-page__footer">
       <a href="{% url 'production-inoculation' %}" class="btn-secondary">Batal</a>

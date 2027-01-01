@@ -83,6 +83,7 @@ from .services import (
     create_sterilization_run,
     delete_bibit_batch,
     latest_mixing_recipe_versions,
+    latest_stage_recipe_versions,
     production_bibit_metrics,
     production_metrics,
     record_bibit_reject,
@@ -334,6 +335,23 @@ def _next_line_index(forms_list):
         if len(parts) >= 2 and parts[1].isdecimal():
             highest = max(highest, int(parts[1]) + 1)
     return max(highest, len(forms_list))
+
+
+def _stage_recipes_payload(tenant, stage):
+    """Data JSON resep tahapan aktif (versi terbaru) untuk prefill form."""
+    return [
+        {
+            "id": version.pk,
+            "name": version.recipe.name,
+            "version": version.version,
+            "standard_baglog_count": version.standard_baglog_count,
+            "lines": [
+                {"material_id": line.material_id, "quantity": str(line.quantity)}
+                for line in version.lines.all()
+            ],
+        }
+        for version in latest_stage_recipe_versions(tenant, stage)
+    ]
 
 
 def _material_lines(rows):
@@ -917,6 +935,7 @@ def _logging_context(
         "page_obj": page_obj,
         "search_query": search,
         "form": header_form,
+        "stage_recipes_data": _stage_recipes_payload(tenant, "logging"),
         "line_forms": line_forms,
         "line_form_template": MaterialLineForm(
             prefix="lines-__prefix__",
@@ -971,6 +990,7 @@ def logging_create(request):
                 baglog_count=header.cleaned_data["baglog_count"],
                 material_lines=_material_lines(rows),
                 note=header.cleaned_data["note"],
+                recipe_version=header.cleaned_data.get("recipe_version"),
             )
         except ValueError as error:
             header.add_error(None, str(error))
@@ -1179,7 +1199,7 @@ def _inoculation_context(
             | Q(allocations__variety__name__icontains=search)
         ).distinct()
     page_obj = paginate(query, request)
-    header_form = header_form or InoculationForm()
+    header_form = header_form or InoculationForm(tenant=tenant)
     if source_forms is None:
         source_forms = [
             InoculationSourceLineForm(prefix="sources-0", tenant=tenant, queue=queue)
@@ -1209,6 +1229,7 @@ def _inoculation_context(
             prefix="sources-__prefix__", tenant=tenant, queue=queue
         ),
         "next_source_index": _next_line_index(source_forms),
+        "stage_recipes_data": _stage_recipes_payload(tenant, "inoculation"),
         "allocation_forms": allocation_forms,
         "allocation_form_template": AllocationLineForm(
             prefix="alloc-__prefix__", tenant=tenant
@@ -1249,7 +1270,7 @@ def inoculation_create(request):
     tenant = request.tenant
     if request.method != "POST":
         return render(request, "production/inoculation_form.html", _inoculation_context(request))
-    header = InoculationForm(request.POST)
+    header = InoculationForm(request.POST, tenant=tenant)
     header_valid = header.is_valid()
     queue = available_sterilization_queue(tenant)
     source_forms, source_rows, source_invalid, source_limit = _line_forms_state(
@@ -1311,6 +1332,7 @@ def inoculation_create(request):
                 source_lines=source_rows,
                 allocations=allocation_rows,
                 material_lines=_material_lines(rows),
+                recipe_version=header.cleaned_data.get("recipe_version"),
                 note=header.cleaned_data["note"],
             )
         except ValueError as error:
