@@ -15,6 +15,7 @@ Diperbarui: 2027-01-01.
 **Tambahan — Portal Mitra dan Catatan Panen (selesai).**
 **Tambahan — Penjualan Bibit dan Bahan Baku tahap 2 (selesai).**
 **Tambahan — Modul HR Inti: pekerja, absensi BYOD, payroll (selesai).**
+**Tambahan — Resep bahan per tahapan Produksi Baglog: Logging & Inokulasi (selesai).**
 
 Fondasi Tahap 0 tetap tersedia:
 
@@ -671,6 +672,28 @@ Yang ditambahkan pada Modul IoT (lihat
   watchdog/retensi, form, view, navigasi); seluruh suite 1166 tes lulus,
   `ruff check .` bersih, `manage.py check` dan `makemigrations --check` bersih,
   tanpa kelas CSS baru/kenaikan `STATIC_VERSION`.
+
+Yang ditambahkan pada Resep bahan per tahapan Produksi Baglog:
+
+- Model `StageMaterialRecipe` → `StageMaterialRecipeVersion`
+  (`standard_baglog_count`) → `StageMaterialRecipeLine` dengan discriminator
+  `stage` (LOGGING/INOCULATION); FK referensi nullable di `BaglogLogging` dan
+  `InoculationRun` untuk jejakHistory (migrasi `production/0009`).
+- Konsumsi bahan otomatis: `create_baglog_logging`/`create_inoculation_run`
+  menerima `recipe_version`; bila baris bahan kosong, konsumsi dihitung
+  `takaran × baglog / standard_baglog_count` (kuantisasi 4 desimal; baris yang
+  membulat ke 0 ditolak dengan pesan jelas). Baris manual tetap mendahului
+  resep; tanpa resep perilaku lama tidak berubah.
+- Form Logging/Inokulasi: select resep (versi terbaru aktif) + prefill JS
+  (`initializeStageRecipePickers`; basis = input baglog Logging / total baglog
+  alokasi Inokulasi); baris tetap editable; fallback server tanpa JS.
+- Halaman **Pengaturan → Resep Bahan** (`/produksi/resep-bahan/`): tab Mixing
+  (model/URL existing), Logging, Inokulasi (CRUD resep + versi baru + toggle);
+  tab hanya tampil saat sub-feature tahapannya aktif; item nav grup
+  "Pengaturan". Tombol di halaman Mixing kini menaut ke halaman tersebut.
+- 34 tes regresi (`production/tests/test_stage_recipes.py`): model, skala
+  (termasuk pecahan dan skala-nol), service, form/view, gating peran/feature,
+  nav, dan penautan halaman Mixing.
 
 ## Tahap berikutnya
 

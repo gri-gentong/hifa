@@ -293,9 +293,40 @@ node --check static/js/app.js
 
 ## Status Ledger
 
-- [ ] Task 1 — model + migrasi
-- [ ] Task 2 — kalkulasi skala + helper
-- [ ] Task 3 — service create_* resep
-- [ ] Task 4 — form/view/template/JS prefill
-- [ ] Task 5 — halaman Pengaturan + nav
-- [ ] Task 6 — verifikasi + dokumentasi
+- [x] Task 1 — model + migrasi
+- [x] Task 2 — kalkulasi skala + helper
+- [x] Task 3 — service create_* resep
+- [x] Task 4 — form/view/template/JS prefill
+- [x] Task 5 — halaman Pengaturan + nav
+- [x] Task 6 — verifikasi + dokumentasi
+
+## Catatan Verifikasi (2027-01-01)
+
+- `DJANGO_ENV_FILE="$PWD/.env" .venv/bin/pytest -q` — seluruh suite lulus.
+- `npm run build:css` — `static/css/app.css` sinkron (tidak ada kelas utility baru).
+- `npm run test:js` — 10 lulus; `npm run test:theme` — 17 lulus.
+- `node --check static/js/app.js` — valid.
+- `ruff check` seluruh file Python berubah (migrasi di-exclude oleh pyproject) — bersih.
+- `manage.py check` — tanpa isu.
+- `STATIC_VERSION` default dinaikkan `0.1.31` → `0.1.32` (app.js berubah).
+
+## Rulings Eksekusi
+
+- Task 4: JS prefill TIDAK menerapkan resep pada load awal (hanya saat user
+  mengubah resep/jumlah baglog) — baris yang sudah disubmit (kasus re-render
+  setelah error validasi) tidak tertimpa. Baris skala-nol ditandai
+  `field-invalid` + title; server menolak dengan pesan jelas.
+  Biaya jika salah: user re-render setelah error harus menekan ulang recipe
+  select untuk melihat prefill ulang.
+- Task 5: nama URL turunan final `production-stage-recipes`,
+  `production-stage-recipe-create`, `production-stage-recipe-version`,
+  `production-stage-recipe-toggle` (spec menyerahkan penamaan konvensial).
+  Flow versi baru mengabaikan nama resep (`validate_name=False`, field nama
+  disembunyikan) — nama resep hanya divalidasi saat membuat resep.
+- Task 5: `recipe_lines.html` diparameterisasi (`lines_phase`, `lines_hint`);
+  default Mixing tidak berubah.
+- Task 5: assertion tes existing `test_resep_mixing_lewat_view...` diperbarui
+  (tombol "Pengaturan Resep Mixing" → tautan halaman baru) — perubahan
+  disengaja sesuai rencana Task 5.
+- Task 5: guard halaman `@production_manager_required` + cek feature stage di
+  view (decorator stage bersifat statik per-import, stage dinamis dari URL).
