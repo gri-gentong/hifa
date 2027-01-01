@@ -33,6 +33,8 @@ from .models import (
     MixingRecipeLine,
     MixingRecipeVersion,
     ProductionOverheadPeriod,
+    StageMaterialRecipe,
+    StageMaterialRecipeVersion,
     SterilizationInput,
     SterilizationRun,
     SterilizationRunMaterial,
@@ -160,6 +162,64 @@ def latest_mixing_recipe_versions(tenant):
         latest[version.recipe_id] = version
         ordered.append(version)
     return ordered
+
+
+def stage_material_candidates(tenant, stage):
+    """Bahan kandidat resep bahan tahapan (filter fase produksi + aktif)."""
+    if stage == StageMaterialRecipe.Stage.LOGGING:
+        return logging_materials(tenant)
+    if stage == StageMaterialRecipe.Stage.INOCULATION:
+        return inoculation_support_materials(tenant)
+    raise ValueError(f"Tahapan resep bahan tidak dikenal: {stage}.")
+
+
+def latest_stage_recipe_versions(tenant, stage):
+    """Versi terbaru dari setiap resep bahan tahapan aktif milik tenant."""
+    if tenant is None:
+        return []
+    versions = (
+        StageMaterialRecipeVersion.objects.filter(
+            recipe__tenant=tenant,
+            recipe__is_active=True,
+            recipe__stage=stage,
+        )
+        .select_related("recipe")
+        .prefetch_related("lines__material")
+        .order_by("recipe__name", "-version", "-id")
+    )
+    latest = {}
+    ordered = []
+    for version in versions:
+        if version.recipe_id in latest:
+            continue
+        latest[version.recipe_id] = version
+        ordered.append(version)
+    return ordered
+
+
+def compute_stage_material_lines(version, baglog_count):
+    """Ubah takaran resep tahapan menjadi konsumsi per jumlah baglog.
+
+    Fungsi murni atas ``version.lines``: ``konsumsi = takaran × baglog /
+    standard_baglog_count`` dikuantisasi 4 desimal ROUND_HALF_UP. Baris yang
+    membulat ke 0 ditolak dengan pesan jelas (bukan dibuang diam-diam).
+    """
+    if not isinstance(version, StageMaterialRecipeVersion):
+        raise TypeError("version harus instance StageMaterialRecipeVersion.")
+    count = _positive_int(baglog_count, "Jumlah baglog")
+    standard = int(version.standard_baglog_count)
+    factor = Decimal(count) / Decimal(standard)
+    quantum = Decimal("0.0001")
+    prepared = []
+    for line in version.lines.all():
+        quantity = (line.quantity * factor).quantize(quantum, rounding=ROUND_HALF_UP)
+        if quantity <= 0:
+            raise ValueError(
+                f"Takaran {line.material.name} membulat ke 0 untuk {count} baglog "
+                f"dengan resep standar {standard}; sesuaikan resep atau catat manual."
+            )
+        prepared.append((line.material, quantity))
+    return prepared
 
 
 def logging_materials(tenant):
