@@ -12,7 +12,7 @@ from core.inoculation import inoculation_costs, weighted_source_unit_cost
 from core.sterilization import allocate_reject_proportionally, sterilization_cost
 from inventory.models import Material, MaterialBalance, MaterialMovement
 from inventory.services import ensure_default_units, post_material_movement
-from tenancy.models import Tenant
+from tenancy.services import lock_tenant
 
 from .models import (
     BaglogLogging,
@@ -98,10 +98,6 @@ def _nonnegative_int(value, label):
     if number < 0:
         raise ValueError(f"{label} harus berupa bilangan bulat nol atau lebih.")
     return number
-
-
-def _lock_tenant(tenant):
-    Tenant.objects.select_for_update(of=("self",)).get(pk=tenant.pk)
 
 
 def _next_number(model, field, prefix, tenant, process_date):
@@ -357,7 +353,7 @@ def create_mixing_recipe(
     material_lines,
 ):
     """Simpan resep Mixing tenant beserta versi pertama dan takaran bahannya."""
-    _lock_tenant(tenant)
+    lock_tenant(tenant)
     clean_name = (name or "").strip()
     if not clean_name:
         raise ValueError("Nama resep wajib diisi.")
@@ -414,7 +410,7 @@ def create_mixing_batch(
     note="",
 ):
     """Catat batch Mixing, konsumsi bahan baku, dan snapshot biaya."""
-    _lock_tenant(tenant)
+    lock_tenant(tenant)
     version = None
     if recipe_version_id not in (None, ""):
         try:
@@ -507,7 +503,7 @@ def create_baglog_logging(
     note="",
 ):
     """Catat satu bagian Logging dari batch Mixing dan konsumsi bahan pendukungnya."""
-    _lock_tenant(tenant)
+    lock_tenant(tenant)
     month_start = process_date.replace(day=1)
     if ProductionOverheadPeriod.objects.filter(
         tenant=tenant,
@@ -642,7 +638,7 @@ def create_sterilization_run(
     note="",
 ):
     """Catat run Sterilisasi dari lot Logging, reject, dan konsumsi bahannya."""
-    _lock_tenant(tenant)
+    lock_tenant(tenant)
     queue = available_logging_queue(tenant, lock=True)
     selected = _select_inputs(
         queue,
@@ -760,7 +756,7 @@ def create_inoculation_run(
     note="",
 ):
     """Catat Inokulasi: konsumsi lot Sterilisasi, bibit, dan bahan penunjang."""
-    _lock_tenant(tenant)
+    lock_tenant(tenant)
     queue = available_sterilization_queue(tenant, lock=True)
     selected_sources = _select_inputs(
         queue,
@@ -1228,7 +1224,7 @@ def active_bibit_recipes(tenant):
 @transaction.atomic
 def create_bibit_recipe(*, tenant, user=None, name, material_lines):
     """Simpan satu resep Persiapan Bahan Produksi Bibit."""
-    _lock_tenant(tenant)
+    lock_tenant(tenant)
     clean_name = (name or "").strip()
     if not clean_name:
         raise ValueError("Nama resep bibit wajib diisi.")
@@ -1293,7 +1289,7 @@ def create_bibit_batch(
     reject_incubation=0,
 ):
     """Buat draft batch Produksi Bibit tanpa mengubah stok atau jurnal."""
-    _lock_tenant(tenant)
+    lock_tenant(tenant)
     variety = _resolve_bibit_variety(tenant, variety_id=variety_id, variety=variety)
     target = target_filial or filial
     source_product, output_product = _resolve_bibit_products(
@@ -1509,7 +1505,7 @@ def start_bibit_batch(*, tenant, user=None, batch_id=None, batch=None, incubatio
         raise ValueError("Batch Produksi Bibit tidak ditemukan pada tenant aktif.")
     if current.status != BibitBatch.Status.DRAFT:
         raise ValueError("Hanya batch berstatus Draft yang dapat mulai berjalan.")
-    _lock_tenant(tenant)
+    lock_tenant(tenant)
     variety = (
         Variety.objects.select_for_update(of=("self",))
         .filter(pk=current.variety_id, tenant=tenant, is_active=True)
@@ -1607,7 +1603,7 @@ def start_bibit_batch(*, tenant, user=None, batch_id=None, batch=None, incubatio
 @transaction.atomic
 def record_bibit_reject(*, tenant, batch_id, stage, quantity, user=None, reason=""):
     """Append a permanent reject event and update the batch's stage counter."""
-    _lock_tenant(tenant)
+    lock_tenant(tenant)
     batch = BibitBatch.objects.select_for_update(of=("self",)).filter(pk=batch_id, tenant=tenant).first()
     if batch is None:
         raise ValueError("Batch Produksi Bibit tidak ditemukan pada tenant aktif.")

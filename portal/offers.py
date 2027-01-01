@@ -6,14 +6,10 @@ from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from production.models import HarvestRecord
-from tenancy.models import Tenant
+from tenancy.services import lock_tenant_by_id
 
 from .models import PartnerLink, PortalAccount, PortalNotification, PortalOffer
 from .notifications import create_notification
-
-
-def _lock_tenant(tenant_id):
-    return Tenant.objects.select_for_update(of=("self",)).get(pk=tenant_id)
 
 
 def _lock_harvest(harvest_id):
@@ -91,7 +87,7 @@ def create_offer(
 ) -> PortalOffer:
     """Buat penawaran draf untuk satu catatan panen tenant yang sama."""
     with transaction.atomic():
-        _lock_tenant(tenant.pk)
+        lock_tenant_by_id(tenant.pk)
         if harvest.tenant_id != tenant.pk:
             raise ValidationError(
                 {"harvest": "Catatan panen harus berasal dari tenant yang sama."}
@@ -124,7 +120,7 @@ def update_offer(
 ) -> PortalOffer:
     """Ubah penawaran draf atau terbuka; penawaran ditutup tidak dapat diubah."""
     with transaction.atomic():
-        _lock_tenant(offer.tenant_id)
+        lock_tenant_by_id(offer.tenant_id)
         _lock_harvest(offer.harvest_id)
         locked = _lock_offer(offer.pk)
         if locked.status == PortalOffer.Status.CLOSED:
@@ -144,7 +140,7 @@ def update_offer(
 def publish_offer(offer, *, actor=None) -> PortalOffer:
     """Terbitkan draf sekali, kunci panen, dan kirim notifikasi ke buyer unik."""
     with transaction.atomic():
-        _lock_tenant(offer.tenant_id)
+        lock_tenant_by_id(offer.tenant_id)
         _lock_harvest(offer.harvest_id)
         locked = _lock_offer(offer.pk)
         if locked.status != PortalOffer.Status.DRAFT:
@@ -173,7 +169,7 @@ def publish_offer(offer, *, actor=None) -> PortalOffer:
 def close_offer(offer, *, actor=None) -> PortalOffer:
     """Tutup penawaran terbuka; draf dan penawaran ditutup ditolak."""
     with transaction.atomic():
-        _lock_tenant(offer.tenant_id)
+        lock_tenant_by_id(offer.tenant_id)
         _lock_harvest(offer.harvest_id)
         locked = _lock_offer(offer.pk)
         if locked.status != PortalOffer.Status.OPEN:

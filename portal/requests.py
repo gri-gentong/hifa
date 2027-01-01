@@ -6,7 +6,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from tenancy.models import Membership, Tenant
+from tenancy.models import Membership
+from tenancy.services import lock_tenant_by_id
 
 from .models import PartnerLink, PortalNotification, PortalOffer, PortalRequest
 from .notifications import create_notification
@@ -16,10 +17,6 @@ TENANT_RESPONDER_ROLES = (
     Membership.Role.ADMIN,
     Membership.Role.MANAGER,
 )
-
-
-def _lock_tenant(tenant_id):
-    return Tenant.objects.select_for_update(of=("self",)).get(pk=tenant_id)
 
 
 def _parse_quantity(quantity_kg):
@@ -66,7 +63,7 @@ def _locked_request_for_transition(request_item):
     except PortalRequest.DoesNotExist:
         raise ValidationError("Permintaan tidak ditemukan.") from None
 
-    _lock_tenant(tenant_id)
+    lock_tenant_by_id(tenant_id)
     try:
         return (
             PortalRequest.objects.select_for_update(of=("self",))
@@ -117,7 +114,7 @@ def submit_request(*, offer, buyer_link, quantity_kg, message="", actor=None):
             raise ValidationError(
                 {"offer": "Penawaran tidak ditemukan."}
             ) from None
-        _lock_tenant(tenant_id)
+        lock_tenant_by_id(tenant_id)
         try:
             locked_offer = PortalOffer.objects.select_for_update(
                 of=("self",)

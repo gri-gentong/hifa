@@ -9,6 +9,8 @@ from django.db import models, transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
 
+from tenancy.services import lock_tenant_by_id
+
 MONEY_QUANTUM = Decimal("0.01")
 COST_QUANTUM = Decimal("0.0001")
 ZERO = Decimal("0")
@@ -32,14 +34,6 @@ def _normalize_date(value):
     if isinstance(value, datetime):
         return value.date()
     return value
-
-
-def _lock_tenant(tenant_id):
-    from tenancy.models import Tenant
-
-    if not tenant_id:
-        raise ValueError("Tenant wajib diisi.")
-    Tenant.objects.select_for_update(of=("self",)).get(pk=tenant_id)
 
 
 def _next_number(model, field, prefix, tenant_id, target_date, width):
@@ -476,7 +470,7 @@ class SalesOrder(models.Model):
         if self.order_date > timezone.localdate():
             raise ValueError("Tanggal pesanan tidak boleh melebihi hari ini.")
         with transaction.atomic():
-            _lock_tenant(self.tenant_id)
+            lock_tenant_by_id(self.tenant_id)
             self.order_number = _next_number(
                 SalesOrder,
                 "order_number",
@@ -684,7 +678,7 @@ class SalesReservation(models.Model):
         if self.quantity is None:
             raise ValueError("Kuantitas reservasi wajib diisi.")
         with transaction.atomic():
-            _lock_tenant(tenant_id)
+            lock_tenant_by_id(tenant_id)
             order_line = (
                 SalesOrderLine.objects.select_for_update(of=("self",))
                 .select_related("order", "product__bibit_product")
@@ -820,7 +814,7 @@ class SalesReservationMovement(models.Model):
         if tenant_id is None:
             raise ValueError("Reservasi mutasi tidak ditemukan.")
         with transaction.atomic():
-            _lock_tenant(tenant_id)
+            lock_tenant_by_id(tenant_id)
             reservation = (
                 SalesReservation.objects.select_for_update(of=("self",))
                 .select_related("order_line__order")
@@ -941,7 +935,7 @@ class SalesInvoice(models.Model):
         if self.invoice_date > timezone.localdate():
             raise ValueError("Tanggal tagihan tidak boleh melebihi hari ini.")
         with transaction.atomic():
-            _lock_tenant(self.tenant_id)
+            lock_tenant_by_id(self.tenant_id)
             self.invoice_number = _next_number(
                 SalesInvoice,
                 "invoice_number",
@@ -1188,7 +1182,7 @@ class SalesInvoiceLine(models.Model):
             if tenant_id is None:
                 raise ValueError("Baris tagihan tidak ditemukan.")
             with transaction.atomic():
-                _lock_tenant(tenant_id)
+                lock_tenant_by_id(tenant_id)
                 previous = SalesInvoiceLine.objects.select_for_update(
                     of=("self",)
                 ).get(pk=self.pk)
@@ -1356,7 +1350,7 @@ class SalesPayment(models.Model):
         if tenant_id is None:
             raise ValueError("Tagihan pembayaran tidak ditemukan.")
         with transaction.atomic():
-            _lock_tenant(tenant_id)
+            lock_tenant_by_id(tenant_id)
             invoice = SalesInvoice.objects.select_for_update(of=("self",)).get(
                 pk=self.invoice_id
             )

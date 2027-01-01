@@ -19,8 +19,7 @@ from django.db.models import (
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from tenancy.models import Tenant
-from tenancy.services import feature_enabled
+from tenancy.services import feature_enabled, lock_tenant
 from tenancy.validators import validate_email_address
 
 from .models import (
@@ -100,14 +99,6 @@ def _as_pk(value, label):
         raise ValueError(f"{label} tidak valid.") from None
 
 
-def _lock_tenant(tenant):
-    tenant_id = getattr(tenant, "pk", None)
-    if not tenant_id:
-        raise ValueError("Tenant wajib diisi.")
-    Tenant.objects.select_for_update(of=("self",)).get(pk=tenant_id)
-    return tenant_id
-
-
 def customer_queryset(tenant, *, search="", active_only=False):
     if tenant is None or not getattr(tenant, "pk", None):
         return Customer.objects.none()
@@ -166,7 +157,7 @@ def save_customer(
         raise ValueError("Catatan pelanggan maksimal 240 karakter.")
 
     with transaction.atomic():
-        tenant_id = _lock_tenant(tenant)
+        tenant_id = lock_tenant(tenant)
         if customer is not None:
             customer_id = getattr(customer, "pk", customer)
             existing = (
@@ -208,7 +199,7 @@ def resolve_baglog_product(tenant, variety, *, user=None):
         raise ValueError("Varietas harus berasal dari tenant yang sama.")
 
     with transaction.atomic():
-        _lock_tenant(tenant)
+        lock_tenant(tenant)
         product, _created = SalesProduct.objects.get_or_create(
             tenant_id=tenant_id,
             product_type=SalesProduct.ProductType.BAGLOG,
@@ -242,7 +233,7 @@ def resolve_bibit_product(tenant, bibit_product, *, user=None):
         raise ValueError("Produk bibit harus berasal dari tenant yang sama.")
 
     with transaction.atomic():
-        _lock_tenant(tenant)
+        lock_tenant(tenant)
         name = str(master)
         unit_label = master.material.unit.name
         is_active = bool(
@@ -281,7 +272,7 @@ def resolve_material_product(tenant, material, *, user=None):
         raise ValueError("Material harus berasal dari tenant yang sama.")
 
     with transaction.atomic():
-        _lock_tenant(tenant)
+        lock_tenant(tenant)
         name = (master.name or "").strip()
         unit_label = master.unit.name
         is_active = bool(master.is_active)
@@ -576,7 +567,7 @@ def save_sale_price(
     effective_date = _as_date(effective_from, "Tanggal berlaku")
 
     with transaction.atomic():
-        _lock_tenant(tenant)
+        lock_tenant(tenant)
         product = (
             SalesProduct.objects.select_related(
                 "variety", "bibit_product", "material"
@@ -644,7 +635,7 @@ def save_baglog_price(
         raise ValueError("Varietas wajib diisi.")
 
     with transaction.atomic():
-        _lock_tenant(tenant)
+        lock_tenant(tenant)
         variety = Variety.objects.filter(pk=variety_pk, tenant_id=tenant_id).first()
         if variety is None:
             raise ValueError("Varietas tidak ditemukan pada tenant ini.")
@@ -940,7 +931,7 @@ def create_sales_order(*, tenant, customer_id, user, order_date, note="", lines)
         prepared_lines.append((product_pk, quantity))
 
     with transaction.atomic():
-        tenant_id = _lock_tenant(tenant)
+        tenant_id = lock_tenant(tenant)
         customer = _require_tenant_row(
             Customer.objects.all(),
             customer_pk,
@@ -1107,7 +1098,7 @@ def _reserve_available(order, *, user=None, on_date=None):
 def confirm_sales_order(*, tenant, order_id, user, on_date=None):
     """Konfirmasi pesanan submitted dan cadangkan stok FIFO yang tersedia."""
     with transaction.atomic():
-        tenant_id = _lock_tenant(tenant)
+        tenant_id = lock_tenant(tenant)
         order = _lock_sales_order(order_id, tenant_id)
         if order.status != SalesOrder.Status.SUBMITTED:
             raise ValueError(
@@ -1126,7 +1117,7 @@ def confirm_sales_order(*, tenant, order_id, user, on_date=None):
 def reserve_new_sales_stock(*, tenant, order_id, user, on_date=None):
     """Cadangkan stok baru untuk pesanan approved/partial tanpa ubah status."""
     with transaction.atomic():
-        tenant_id = _lock_tenant(tenant)
+        tenant_id = lock_tenant(tenant)
         order = _lock_sales_order(order_id, tenant_id)
         if order.status not in (
             SalesOrder.Status.APPROVED,
@@ -1143,7 +1134,7 @@ def reserve_new_sales_stock(*, tenant, order_id, user, on_date=None):
 def reject_or_cancel_sales_order(*, tenant, order_id, user, cancel=False):
     """Tolak pesanan submitted atau batalkan pesanan approved/partial."""
     with transaction.atomic():
-        tenant_id = _lock_tenant(tenant)
+        tenant_id = lock_tenant(tenant)
         order = _lock_sales_order(order_id, tenant_id)
         if cancel:
             if order.status not in (
@@ -1232,7 +1223,7 @@ def fulfill_sales_order(
         invoice_date = _as_date(invoice_date, "Tanggal tagihan")
 
     with transaction.atomic():
-        tenant_id = _lock_tenant(tenant)
+        tenant_id = lock_tenant(tenant)
         order = _lock_sales_order(order_id, tenant_id)
         if order.status not in (
             SalesOrder.Status.APPROVED,
@@ -1536,7 +1527,7 @@ def record_sales_payment(
         raise ValueError("Catatan pembayaran maksimal 240 karakter.")
 
     with transaction.atomic():
-        tenant_id = _lock_tenant(tenant)
+        tenant_id = lock_tenant(tenant)
         invoice = _lock_sales_invoice(invoice_id, tenant_id)
         if payment_date < invoice.invoice_date:
             raise ValueError(

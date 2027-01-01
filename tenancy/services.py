@@ -6,7 +6,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .audit_trail import record_bulk_update
-from .models import Feature, Membership, Subscription, TenantFeatureAddon
+from .models import Feature, Membership, Subscription, Tenant, TenantFeatureAddon
 
 OPEN_SUBSCRIPTION_STATUSES = (
     Subscription.Status.ACTIVE,
@@ -209,3 +209,19 @@ def revoke_api_tokens(user):
         [BlacklistedToken(token=token) for token in tokens], ignore_conflicts=True
     )
     return len(tokens)
+
+
+def lock_tenant(tenant):
+    """Kunci baris tenant; kembalikan tenant_id."""
+    tenant_id = getattr(tenant, "pk", None)
+    if not tenant_id:
+        raise ValueError("Tenant wajib diisi.")
+    Tenant.objects.select_for_update(of=("self",)).get(pk=tenant_id)
+    return tenant_id
+
+
+def lock_tenant_by_id(tenant_id):
+    """Kunci baris tenant berdasarkan id; kembalikan objek Tenant."""
+    if not tenant_id:
+        raise ValueError("Tenant wajib diisi.")
+    return Tenant.objects.select_for_update(of=("self",)).get(pk=tenant_id)
