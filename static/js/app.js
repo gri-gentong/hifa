@@ -1,29 +1,3 @@
-/* ===== Metrik UX ringan (latensi submit/dialog) =====
- * Disimpan lokal di browser, tanpa mengirim data ke server. Target ada di
- * docs/UX-METRIK.md. */
-const HIFA_UX_METRICS_KEY = 'hifa:ux-metrics';
-window.HifaUxMetrics = {
-  record(name, durationMs, meta = {}) {
-    try {
-      const entries = JSON.parse(window.localStorage.getItem(HIFA_UX_METRICS_KEY) || '[]');
-      entries.push({
-        name,
-        duration_ms: Math.max(0, Math.round(Number(durationMs) || 0)),
-        at: new Date().toISOString(),
-        ...meta,
-      });
-      window.localStorage.setItem(HIFA_UX_METRICS_KEY, JSON.stringify(entries.slice(-100)));
-    } catch { /* penyimpanan lokal tidak tersedia */ }
-  },
-  snapshot() {
-    try { return JSON.parse(window.localStorage.getItem(HIFA_UX_METRICS_KEY) || '[]'); }
-    catch { return []; }
-  },
-  clear() {
-    try { window.localStorage.removeItem(HIFA_UX_METRICS_KEY); } catch { /* noop */ }
-  },
-};
-
 /* ===== Shell aplikasi Hifa: sidebar + integrasi theme engine ===== */
 function appShell() {
   return {
