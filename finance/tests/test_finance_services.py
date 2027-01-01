@@ -11,6 +11,7 @@ from finance.models import (
     AccountingPeriod,
     AccountMapping,
     FinanceAuditLog,
+    FinanceSetting,
     JournalEntry,
     OpeningBalanceBatch,
 )
@@ -446,3 +447,24 @@ def test_laporan_trial_balance_laba_rugi_neraca_dan_buku_besar(tenant, owner):
     zero_ledger = ledger(tenant, _account(tenant, "1110"), start, cutover)
     assert zero_ledger["rows"] == []
     assert zero_ledger["closing"] == Decimal("0")
+
+def test_ensure_ledger_memperbaiki_tanpa_mapping_tumpang_tindih(tenant, owner):
+    """Ledger yang di-seed tahun sebelumnya boleh diperbaiki otomatis.
+
+    Regresi: initialize_tenant ulang di tahun baru dulu mencoba membuat mapping
+    effective_from tahun berjalan yang menumpang tindih dengan mapping
+    open-ended tahun sebelumnya, sehingga ensure_ledger gagal dengan
+    "Rentang mapping tumpang tindih dengan mapping lain."
+    """
+    initialize_tenant(tenant, user=owner, start_date=date(2026, 6, 1))
+    setting = FinanceSetting.objects.get(tenant=tenant)
+    setting.finance_start_date = None
+    setting.save(update_fields=["finance_start_date"])
+
+    status = ensure_ledger(tenant, user=owner)
+
+    assert status["ready"] is True
+    mappings = AccountMapping.objects.filter(tenant=tenant)
+    keys = list(mappings.values_list("key", flat=True))
+    assert len(keys) == len(set(keys))
+    assert all(mapping.effective_from == date(2026, 1, 1) for mapping in mappings)

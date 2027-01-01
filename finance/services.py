@@ -547,9 +547,17 @@ def initialize_tenant(tenant, *, user=None, year=None, start_date=None, system=F
         accounts[row["code"]] = account
     effective_from = date(year, 1, 1)
     for key, code in MAPPING_TEMPLATE.items():
-        if AccountMapping.objects.filter(
-            tenant=tenant, key=key, effective_from=effective_from
-        ).exists():
+        # Lewati bila sudah ada mapping kunci yang mencakup tanggal mulai seed.
+        # Membuat mapping baru pada rentang yang tumpang tindih akan ditolak
+        # validasi AccountMapping (mis. seed ulang di tahun berikutnya atas
+        # mapping open-ended tahun sebelumnya).
+        if (
+            AccountMapping.objects.filter(
+                tenant=tenant, key=key, effective_from__lte=effective_from
+            )
+            .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=effective_from))
+            .exists()
+        ):
             continue
         mapping = AccountMapping(
             tenant=tenant,

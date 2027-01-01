@@ -944,3 +944,47 @@ def test_mixing_batch_dapat_dipecah_ke_beberapa_logging_dengan_alokasi_biaya(
             tenant=tenant, user=owner, process_date=today, mixing_batch_id=batch.pk,
             baglog_count=1, material_lines=[],
         )
+
+def test_mixing_batch_tetap_dibuat_untuk_tenant_seed_tahun_sebelumnya(tenant, owner):
+    """Regresi bug mixing: ledger seed tahun sebelumnya + pemicu belum siap.
+
+    create_mixing_batch memanggil ensure_ledger; dulu gagal dengan
+    "Jurnal pemakaian bahan gagal dibuat: Rentang mapping tumpang tindih...".
+    """
+    from datetime import date as date_cls
+
+    from finance.models import AccountMapping
+    from finance.services import initialize_tenant
+
+    initialize_tenant(tenant, user=owner, start_date=date_cls(2026, 6, 1))
+
+    material = _material(
+        tenant,
+        "Bahan Mixing Seed Lama",
+        production_phase=Material.ProductionPhase.MIXING,
+    )
+    # Stok dibuat langsung tanpa jalur finance agar pemicu persis alur pengguna:
+    # ledger ter-seed tahun sebelumnya, konsumsi mixing memicu ensure_ledger.
+    MaterialBalance.objects.filter(material=material).update(
+        on_hand=Decimal("10"),
+        average_unit_cost=Decimal("10000"),
+        inventory_value=Decimal("100000"),
+    )
+    batch = create_mixing_batch(
+        tenant=tenant,
+        user=owner,
+        process_date=timezone.localdate(),
+        estimated_baglog_count=10,
+        material_lines=[(material, Decimal("2"))],
+    )
+    assert batch.material_cost == Decimal("20000.0000")
+    movement = MaterialMovement.objects.get(
+        tenant=tenant,
+        material=material,
+        kind=MaterialMovement.Kind.CONSUMPTION,
+    )
+    assert movement.finance_journal_id is not None
+    keys = list(
+        AccountMapping.objects.filter(tenant=tenant).values_list("key", flat=True)
+    )
+    assert len(keys) == len(set(keys))
