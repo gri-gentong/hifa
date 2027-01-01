@@ -228,6 +228,7 @@ def _stage_phase_kinds(stage):
     raise ValueError(f"Tahapan resep bahan tidak dikenal: {stage}.")
 
 
+@transaction.atomic
 def create_stage_recipe(
     *,
     tenant,
@@ -273,6 +274,7 @@ def create_stage_recipe(
     return recipe
 
 
+@transaction.atomic
 def add_stage_recipe_version(*, recipe, user=None, standard_baglog_count, material_lines):
     """Tambah versi baru takaran untuk resep bahan tahapan."""
     tenant = recipe.tenant

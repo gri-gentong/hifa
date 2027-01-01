@@ -8,7 +8,7 @@ from django.db import IntegrityError, transaction
 from django.urls import reverse
 from django.utils import timezone
 
-from inventory.models import Material, MaterialMovement
+from inventory.models import Material, MaterialMovement, UnitOfMeasure
 from inventory.services import ensure_default_units, post_material_movement
 from production.models import (
     BaglogLogging,
@@ -26,6 +26,7 @@ from production.services import (
     create_baglog_logging,
     create_inoculation_run,
     create_mixing_batch,
+    create_stage_recipe,
     create_sterilization_run,
     latest_stage_recipe_versions,
     stage_material_candidates,
@@ -685,3 +686,47 @@ def test_halaman_mixing_menaut_ke_pengaturan_baru(client, tenant, owner):
     client.force_login(owner)
     html = client.get(reverse("production-mixing")).content.decode()
     assert reverse("production-stage-recipes").strip("/") in html
+
+@pytest.mark.django_db(transaction=True)
+def test_create_stage_recipe_lock_tenant_hanya_dalam_transaksi():
+    """Regresi C1: lock_tenant (select_for_update) wajib berada dalam atomic.
+
+    Di PostgreSQL, select_for_update di luar transaksi melempar
+    TransactionManagementError. pytest-django normal membungkus setiap tes
+    dengan transaksi sehingga kelas bug ini tak terlihat; tes ini berjalan
+    tanpa pembungkus (transaction=True) dan membersihkan datanya sendiri.
+    """
+    from tenancy.models import Tenant
+
+    tenant = Tenant.objects.create(
+        name="Txn Resep", slug="txn-resep-atomic", status=Tenant.Status.ACTIVE
+    )
+    try:
+        unit = ensure_default_units(tenant)["kg"]
+        material = Material.objects.create(
+            tenant=tenant,
+            name="Bahan Txn",
+            unit=unit,
+            minimum_stock=Decimal("0"),
+            usage=Material.Usage.BAGLOG,
+            production_phase=Material.ProductionPhase.LOGGING,
+            kind=Material.Kind.RAW,
+        )
+        recipe = create_stage_recipe(
+            tenant=tenant,
+            stage="logging",
+            name="Resep Txn",
+            standard_baglog_count=100,
+            material_lines=[(material, Decimal("2"))],
+        )
+        assert recipe.pk is not None
+        assert recipe.versions.count() == 1
+    finally:
+        StageMaterialRecipeLine.objects.filter(
+            version__recipe__tenant=tenant
+        ).delete()
+        StageMaterialRecipeVersion.objects.filter(recipe__tenant=tenant).delete()
+        StageMaterialRecipe.objects.filter(tenant=tenant).delete()
+        Material.objects.filter(tenant=tenant).delete()
+        UnitOfMeasure.objects.filter(tenant=tenant).delete()
+        tenant.delete()

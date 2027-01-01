@@ -829,10 +829,9 @@ function initializeStageRecipePickers(root = document) {
     };
     const apply = () => {
       const versionId = select.value;
-      if (!versionId) {
-        controller.replaceRows([]);
-        return;
-      }
+      // Tanpa resep terpilih, baris manual tidak boleh disentuh (perilaku
+      // form manual harus identik dengan sebelum fitur resep ada).
+      if (!versionId) return;
       const recipe = recipesById.get(String(versionId));
       if (!recipe) return;
       const baglog = baglogValue();
