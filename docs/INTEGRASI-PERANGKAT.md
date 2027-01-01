@@ -4,6 +4,18 @@ Status: kerangka app `hr/` dan `iot/` sudah disiapkan; implementasi menyusul
 setelah modul inti. Dokumen ini adalah rancangan acuan yang diport dari proyek
 referensi agar keputusan tidak hilang.
 
+**Update 2026-12-31:** Modul HR selesai diimplementasikan dan modul IoT
+didesain — rincian otoritatif di
+`docs/superpowers/specs/2026-12-30-modul-hr-inti-design.md` dan
+`docs/superpowers/specs/2026-12-30-modul-iot-design.md`. Bagian doc ini yang
+**digantikan**: §3.2 arsitektur MQTT → HTTP device API (keputusan Approach A,
+2026-12-30) dan §3.4 kanal alert awal Telegram/WhatsApp → alert in-app dulu
+(email/WA menyusul). Bagian §3.1/§3.3 **fail-safe jadwal lokal dipertahankan**
+dan dirinci di design doc IoT (arsitektur hybrid: perangkat menjalankan jadwal
+lokal dari cache + melaporkan eksekusi; cloud = konfigurasi + override +
+watchdog). §2 (HR) terimplementasi dengan beberapa penyesuaian (lihat design
+doc HR). Kriteria pilot §4 tetap acuan penerimaan fitur.
+
 ## 1. Prinsip
 
 - **BYOD.** Perangkat milik tenant. Platform menyediakan daftar model yang

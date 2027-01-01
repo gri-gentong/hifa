@@ -63,7 +63,7 @@ Lapisan token:
 | `static/js/theme/engine.test.mjs` | Tes unit Node untuk engine (`npm run test:theme`). |
 | `static/css/theme/tokens.css` | Fallback `:root` dan `html.dark` yang dihasilkan engine untuk default Hifa. |
 | `static/css/theme/components.css` | Penerapan knob (border, gerak, latar, kaca) dan aturan khas tiap gaya. |
-| `templates/partials/theme_boot.html` | Skrip inline anti-FOUC: memasang kelas `dark` dan cache CSS token sebelum render. |
+| `templates/partials/theme_boot.html` | Skrip inline anti-FOUC: memasang kelas `dark`, atribut `data-hifa-*`, dan cache CSS token sebelum render. |
 | `tenancy/templates/tenancy/settings/theme.html` | Halaman Theme Studio di `/settings/theme/`. |
 | `static/css/input.css` | Mapping `@theme inline`, skala radius (`--radius-*`), spacing (`--spacing`), shadow, durasi transisi. |
 
@@ -139,10 +139,12 @@ selalu lolos AA.
 - State aktif disimpan di `localStorage` dengan kunci `hifa-theme:v1` berisi
   JSON `{version, palette, style, scheme, modifiers}`. `modifiers` hanya menyimpan
   override eksplisit pengguna, sehingga pembaruan preset tetap terbaca.
-- `localStorage` kunci `hifa-theme:css:v5` menyimpan skema bersama deklarasi CSS
+- `localStorage` kunci `hifa-theme:css:v5` menyimpan skema, deklarasi CSS, dan
+  atribut dokumen (`style`, `bg`, `surface`, `motion`, `palette`, `themeColor`)
   hasil hitung terakhir. Skrip `theme_boot.html` hanya menyuntikkan cache bila
-  skemanya cocok dengan pilihan aktif, mencegah token gelap muncul sesaat pada
-  halaman terang saat navigasi.
+  skemanya cocok dengan pilihan aktif, sekaligus memulihkan `data-hifa-*` dan
+  `<meta name="theme-color">` sebelum paint, mencegah token atau gaya tampilan
+  berbeda muncul sesaat saat navigasi.
   Controller lalu mengganti cache dengan inline style pada `<html>`.
 - Skema `system` mengikuti `prefers-color-scheme` dan bereaksi saat preferensi
   berubah.

@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+{% block title %}{{ device.name }} · Hifa{% endblock %}
+{% block content %}
+{% if device.is_active %}
+  {% include 'tenancy/partials/page_header.html' with eyebrow='Monitor IoT · Perangkat' title=device.name description='Detail perangkat, token, dan aktivitas terakhir.' status_label='Aktif' %}
+{% else %}
+  {% include 'tenancy/partials/page_header.html' with eyebrow='Monitor IoT · Perangkat' title=device.name description='Detail perangkat, token, dan aktivitas terakhir.' status_label='Nonaktif' %}
+{% endif %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='iot' %}
+
+{% if new_token %}
+<div class="form-alert mb-4" role="alert">
+  <p>Token baru perangkat: <span class="font-mono font-semibold">{{ new_token }}</span></p>
+  <p>Salin sekarang — token tidak akan ditampilkan lagi setelah halaman ini dimuat ulang.</p>
+</div>
+{% endif %}
+
+{% if is_device_manager %}
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    <form method="post" action="{% url 'iot-device-rotate-token' device.pk %}">
+      {% csrf_token %}
+      <button type="submit" class="btn-secondary">Rotasi token</button>
+    </form>
+    <form method="post" action="{% url 'iot-device-toggle' device.pk %}">
+      {% csrf_token %}
+      {% if device.is_active %}
+        <button type="submit" class="btn-secondary">Nonaktifkan</button>
+      {% else %}
+        <button type="submit" class="btn-primary">Aktifkan</button>
+      {% endif %}
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Informasi perangkat</h2>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <tbody>
+        <tr><th>Kode perangkat</th><td class="font-mono">{{ device.code }}</td></tr>
+        <tr><th>Kumbung</th><td>{{ device.kumbung.name }}</td></tr>
+        <tr><th>Jenis</th><td>{% if device.is_controller %}Perangkat pengendali{% else %}Sensor{% endif %}</td></tr>
+        <tr><th>Token (4 karakter terakhir)</th><td class="font-mono">•••• {{ device.token_last4 }}</td></tr>
+        <tr><th>Terakhir terlihat</th><td>{% if device.last_seen_at %}{{ device.last_seen_at|date:'d-m-Y H:i' }}{% else %}—{% endif %}</td></tr>
+        <tr><th>Catatan</th><td>{{ device.notes|default:'—' }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="page-actions mt-6">
+  <div class="page-actions__group page-actions__group--end">
+    <a href="{% url 'iot-device-list' %}" class="btn-secondary">Kembali ke daftar</a>
+  </div>
+</div>
+{% endblock %}

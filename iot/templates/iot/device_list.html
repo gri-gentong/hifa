@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+{% block title %}Perangkat · Hifa{% endblock %}
+{% block content %}
+{% include 'tenancy/partials/page_header.html' with eyebrow='Monitor IoT' title='Perangkat' description='Daftarkan perangkat sensor dan pengendali irigasi per Kumbung; token mentah hanya ditampilkan sekali saat dibuat atau dirotasi.' %}
+
+{% include 'tenancy/partials/module_tabs.html' with module='iot' %}
+
+{% if is_device_manager %}
+<div class="page-actions">
+  <div class="page-actions__group page-actions__group--end">
+    <a href="{% url 'iot-device-create' %}" class="btn-primary">{% include 'tenancy/partials/icon.html' with name='plus' size='h-4 w-4' %} Tambah perangkat</a>
+  </div>
+</div>
+{% endif %}
+
+<section class="ledger-panel mt-6">
+  <div class="ledger-panel__header">
+    <div>
+      <h2 class="ledger-panel__title">Daftar perangkat</h2>
+      <p class="ledger-panel__description">Perangkat nonaktif tidak dapat mengirim pembacaan sensor maupun mengeksekusi jadwal.</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Nama</th>
+          <th>Kode</th>
+          <th>Kumbung</th>
+          <th>Jenis</th>
+          <th>Token</th>
+          <th>Terakhir terlihat</th>
+          <th>Status</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for device in devices %}
+          <tr>
+            <td><div class="font-semibold">{{ device.name }}</div></td>
+            <td class="font-mono">{{ device.code }}</td>
+            <td>{{ device.kumbung.name }}</td>
+            <td>{% if device.is_controller %}Pengendali{% else %}Sensor{% endif %}</td>
+            <td class="font-mono">•••• {{ device.token_last4 }}</td>
+            <td>{% if device.last_seen_at %}{{ device.last_seen_at|date:'d-m-Y H:i' }}{% else %}—{% endif %}</td>
+            <td>
+              {% if device.is_active %}
+                {% include 'tenancy/partials/status_badge.html' with tone='success' icon='check' label='Aktif' %}
+              {% else %}
+                {% include 'tenancy/partials/status_badge.html' with tone='danger' icon='close' label='Nonaktif' %}
+              {% endif %}
+            </td>
+            <td>
+              <a class="font-semibold text-primary hover:underline" href="{% url 'iot-device-detail' device.pk %}">Detail</a>
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="8" class="p-0">
+              {% include 'tenancy/partials/empty_state.html' with title='Belum ada perangkat' description='Tambahkan perangkat sensor atau pengendali untuk mulai memantau Kumbung.' %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% include 'tenancy/partials/pagination.html' with page_obj=page_obj %}
+  </div>
+</section>
+{% endblock %}

@@ -1,5 +1,6 @@
 """Test borongan, komponen gaji, penyesuaian, dan ubah jadwal pekerja."""
 
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
@@ -277,7 +278,9 @@ class TestComponentEntry:
         with pytest.raises(HRActionError) as exc:
             create_component_entry(
                 tenant=t, worker=w, period=period, component="overtime",
-                entry_date=timezone.now().date().replace(month=2, day=15),
+                # Selalu di luar rentang apa pun tanggal eksekusi (uji ini
+                # sebelumnya bergantung pada bulan berjalan dan gagal di Jan–Feb).
+                entry_date=period.start_date - timedelta(days=1),
                 quantity=Decimal("5"), rate=Decimal("20000"),
                 description="Lembur", user=u,
             )

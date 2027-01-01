@@ -24,6 +24,9 @@ _SENSITIVE_FIELD_PARTS = ("password", "token", "secret", "api_key", "credential"
 _SYSTEM_FIELDS = {
     "created_at", "updated_at", "recorded_at", "created_by", "updated_by",
     "reviewed_by", "reviewed_at", "approved_by", "approved_at",
+    # Heartbeat/kehadiran perangkat berubah pada setiap poll API; bukan perubahan
+    # konfigurasi, sehingga tidak boleh memicu baris audit per permintaan.
+    "last_seen_at",
 }
 
 
@@ -52,7 +55,7 @@ def _eligible(instance):
         meta.apps is apps
         and not meta.auto_created
         and meta.label not in _IGNORED_MODELS
-        and meta.app_label in {"tenancy", "finance", "production", "sales", "hr"}
+        and meta.app_label in {"tenancy", "finance", "production", "sales", "hr", "iot"}
     )
 
 
@@ -157,11 +160,6 @@ def _write_log(instance, action, *, before=None, after=None, identity=None):
     )
 
 
-def record_bulk_update(instance, *, before, after, identity=None):
-    """Tulis audit update eksplisit untuk perubahan yang memakai QuerySet.update()."""
-    _write_log(instance, "update", before=before, after=after, identity=identity)
-
-
 def _remember_before(sender, instance, raw=False, **kwargs):
     if raw or not instance.pk or not _eligible(instance):
         return
@@ -235,7 +233,7 @@ def register_audit_signals():
 def audited_model_labels():
     return tuple(
         model._meta.label_lower
-        for app_label in ("tenancy", "finance", "production", "sales", "hr")
+        for app_label in ("tenancy", "finance", "production", "sales", "hr", "iot")
         for model in apps.get_app_config(app_label).get_models()
         if model._meta.label not in _IGNORED_MODELS
     )
