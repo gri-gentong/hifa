@@ -549,3 +549,24 @@ def test_movement_history_shows_sale_kind_label_and_filter(client, tenant, owner
     html = filtered.content.decode()
     assert "Catatan penjualan unik" in html
     assert "Catatan awal unik" not in html
+
+def test_mutasi_stok_pesan_sebut_material_jenis_dan_saldo(client, tenant, make_member):
+    manager = make_member("manajer-mutasi@hifa", Membership.Role.MANAGER)
+    material = _material(tenant, name="Bahan Mutasi")
+    client.force_login(manager)
+    response = client.post(
+        reverse("material-movement"),
+        {
+            "material": material.pk,
+            "kind": "adjustment_in",
+            "quantity": "3",
+            "unit_cost": "4.000",
+            "note": "Koreksi stok",
+        },
+        follow=True,
+    )
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert "Mutasi stok Bahan Mutasi berhasil dicatat" in html
+    assert f"Penyesuaian masuk 3 {material.unit.name}" in html
+    assert f"saldo sekarang 3 {material.unit.name}" in html

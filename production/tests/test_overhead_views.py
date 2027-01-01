@@ -265,3 +265,20 @@ def test_overhead_page_uses_hifa_ledger_components(client, tenant, owner):
     assert outside.count("btn-primary") <= 1
     assert "Sewa kumbung" in html
     assert "1.500.000" in html
+
+def test_overhead_save_message_sebut_item_dan_periode(client, tenant, owner):
+    client.force_login(owner)
+    response = client.post(
+        reverse("production-overhead"),
+        {
+            "action": "save_overhead",
+            "month": "2026-12",
+            "category": "rent",
+            "description": "Sewa kumbung",
+            "amount": "1.500.000",
+        },
+        follow=True,
+    )
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert "Item overhead Sewa kumbung" in html

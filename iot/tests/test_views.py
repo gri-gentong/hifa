@@ -887,3 +887,54 @@ def test_command_list_invalid_filters_do_not_500(
     assert valid.context["selected_date"] == "2026-12-31"
     assert valid.context["selected_kumbung"] == str(kumbung.pk)
 
+def test_threshold_message_sebut_kumbung(tenant, owner, kumbung, client):
+    client.force_login(owner)
+    response = client.post(
+        reverse("iot-kumbung-threshold", args=[kumbung.pk]),
+        {
+            "temp_min": "25",
+            "temp_max": "30",
+            "humidity_min": "70",
+            "humidity_max": "90",
+            "enabled": "on",
+        },
+        follow=True,
+    )
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert f"Ambang Kumbung {kumbung.name} berhasil disimpan" in html
+
+
+def test_schedule_update_message_sebut_kumbung_dan_jam(tenant, owner, kumbung, client):
+    client.force_login(owner)
+    create_url = reverse("iot-schedule-create", args=[kumbung.pk])
+    client.post(
+        create_url,
+        {
+            "name": "Siram Pagi",
+            "start_time": "06:00",
+            "duration_seconds": "300",
+            "daily": "on",
+            "weekdays": "",
+            "enabled": "on",
+        },
+    )
+    schedule = WateringSchedule.objects.get(
+        tenant=tenant, kumbung=kumbung, name="Siram Pagi"
+    )
+    response = client.post(
+        reverse("iot-schedule-update", args=[kumbung.pk, schedule.pk]),
+        {
+            "name": "Siram Pagi",
+            "start_time": "06:30",
+            "duration_seconds": "300",
+            "daily": "on",
+            "weekdays": "",
+            "enabled": "on",
+        },
+        follow=True,
+    )
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert "Jadwal penyiraman berhasil diperbarui." in html
+    assert f"Kumbung {kumbung.name}, mulai pukul 06:30" in html

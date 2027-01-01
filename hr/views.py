@@ -19,6 +19,7 @@ from .attendance import (
 )
 from .audit import record_hr_read
 from .forms import (
+    HR_SETTING_FLAGS,
     DeviceForm,
     HrSettingForm,
     PayScheduleForm,
@@ -421,7 +422,11 @@ def hr_device_rotate_token(request, pk):
     tenant = request.tenant
     device = get_object_or_404(AttendanceDevice, pk=pk, tenant=tenant)
     new_token = rotate_device_token(device, user=request.user)
-    messages.success(request, "Token perangkat berhasil diperbarui.")
+    messages.success(
+            request,
+            f"Token perangkat {device.name} berhasil diperbarui. "
+            "Salin token baru yang tampil sekarang; token lama sudah tidak berlaku.",
+        )
     return render(
         request,
         "hr/device_detail.html",
@@ -436,9 +441,9 @@ def hr_device_toggle(request, pk):
     device = get_object_or_404(AttendanceDevice, pk=pk, tenant=tenant)
     set_device_active(device, not device.is_active, user=request.user)
     if device.is_active:
-        messages.success(request, "Perangkat berhasil diaktifkan.")
+        messages.success(request, f"Perangkat {device.name} berhasil diaktifkan.")
     else:
-        messages.success(request, "Perangkat berhasil dinonaktifkan.")
+        messages.success(request, f"Perangkat {device.name} berhasil dinonaktifkan.")
     return redirect("hr-device-detail", pk=device.pk)
 
 
@@ -452,7 +457,10 @@ def hr_device_identity_create(request, pk):
     )
     if form.is_valid():
         form.save(user=request.user)
-        messages.success(request, "Pemetaan identitas perangkat disimpan.")
+        messages.success(
+            request,
+            f"Pemetaan identitas perangkat {device.name} berhasil disimpan.",
+        )
     else:
         for error_list in form.errors.values():
             for error in error_list:
@@ -471,9 +479,15 @@ def hr_device_identity_toggle(request, pk):
         identity, not identity.is_active, user=request.user
     )
     if identity.is_active:
-        messages.success(request, "Pemetaan identitas diaktifkan.")
+        messages.success(
+            request,
+            f"Pemetaan identitas perangkat {identity.device.name} berhasil diaktifkan.",
+        )
     else:
-        messages.success(request, "Pemetaan identitas dinonaktifkan.")
+        messages.success(
+            request,
+            f"Pemetaan identitas perangkat {identity.device.name} berhasil dinonaktifkan.",
+        )
     return redirect("hr-device-detail", pk=identity.device_id)
 
 
@@ -486,8 +500,13 @@ def hr_component_settings(request):
         form = HrSettingForm(request.POST, tenant=tenant)
         if form.is_valid():
             form.save(user=request.user)
+            enabled_count = sum(
+                1 for flag in HR_SETTING_FLAGS if form.cleaned_data.get(flag)
+            )
             messages.success(
-                request, "Pengaturan komponen gaji berhasil disimpan."
+                request,
+                f"Pengaturan komponen gaji berhasil disimpan: {enabled_count} "
+                f"dari {len(HR_SETTING_FLAGS)} komponen diaktifkan.",
             )
             return redirect("hr-component-settings")
         messages.error(

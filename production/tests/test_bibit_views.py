@@ -397,3 +397,44 @@ def test_ubah_batch_berjalan_hanya_tanggal_dan_catatan_dan_reject_berulang_perma
     batch.refresh_from_db()
     assert batch.reject_incubation == 3
     assert batch.reject_entries.count() == 3
+
+def test_bibit_edit_draft_pesan_sebut_batch_dan_tahap_berikutnya(client, tenant, owner):
+    variety = _variety(tenant)
+    recipe = _recipe(tenant, owner)
+    products = _products(tenant, variety)
+    _stock(tenant, owner, products["F0"].material, "10", "1000")
+    _stock(tenant, owner, products["F1"].material, "5", "2000")
+    client.force_login(owner)
+    client.post(
+        reverse("production-bibit-create"),
+        {
+            "process_date": timezone.localdate().isoformat(),
+            "variety": variety.pk,
+            "recipe": recipe.pk,
+            "target_filial": "F1",
+            "source_quantity": "2",
+            "bottle_count": "10",
+            "note": "",
+        },
+    )
+    batch = BibitBatch.objects.get(tenant=tenant)
+    response = client.post(
+        reverse("production-bibit-edit", args=[batch.pk]),
+        {
+            "process_date": timezone.localdate().isoformat(),
+            "variety": variety.pk,
+            "recipe": recipe.pk,
+            "target_filial": "F2",
+            "source_quantity": "2",
+            "bottle_count": "12",
+            "note": "Revisi draft",
+            "edit-lines-0-phase": "",
+            "edit-lines-0-material": "",
+            "edit-lines-0-quantity": "",
+        },
+        follow=True,
+    )
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert f"Batch Produksi Bibit {batch.batch_number} diperbarui" in html
+    assert "mulai inkubasi dari daftar batch" in html

@@ -1689,7 +1689,15 @@ def production_bibit_edit(request, batch_id):
             except ValueError as error:
                 header.add_error(None, str(error))
             else:
-                messages.success(request, f"Batch Produksi Bibit {batch.batch_number} diperbarui.")
+                draft_hint = (
+                    " Tahap berikutnya: mulai inkubasi dari daftar batch."
+                    if is_draft
+                    else ""
+                )
+                messages.success(
+                    request,
+                    f"Batch Produksi Bibit {batch.batch_number} diperbarui.{draft_hint}",
+                )
                 return redirect("production-bibit")
         messages.error(request, "Batch Produksi Bibit belum diperbarui. Periksa kembali data.")
         return render(
@@ -1915,7 +1923,11 @@ def production_overhead(request):
                 form.add_error(None, str(error))
             else:
                 saved_month = saved.period.period
-                messages.success(request, "Item overhead berhasil disimpan.")
+                messages.success(
+                    request,
+                    f"Item overhead {saved.description} untuk periode "
+                    f"{saved_month:%B %Y} berhasil disimpan.",
+                )
                 return redirect(
                     f"{reverse('production-overhead')}?month={month_value(saved_month)}"
                 )

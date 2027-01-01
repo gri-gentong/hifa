@@ -15,7 +15,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from core.angka import format_rupiah
+from core.angka import format_angka, format_rupiah
 from tenancy.access import (
     is_tenant_manager,
     tenant_access_required,
@@ -343,7 +343,7 @@ def material_movement(request):
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
         try:
-            post_material_movement(
+            movement = post_material_movement(
                 tenant=tenant,
                 material_id=data["material"].pk,
                 kind=data["kind"],
@@ -361,7 +361,14 @@ def material_movement(request):
             else:
                 form.add_error(None, message)
         else:
-            messages.success(request, "Mutasi stok berhasil dicatat.")
+            material = data["material"]
+            unit_name = material.unit.name
+            messages.success(
+                request,
+                f"Mutasi stok {material.name} berhasil dicatat: "
+                f"{movement.get_kind_display()} {format_angka(data['quantity'])} {unit_name}; "
+                f"saldo sekarang {format_angka(material.current_stock)} {unit_name}.",
+            )
             return redirect("material-list")
     return render(
         request,
