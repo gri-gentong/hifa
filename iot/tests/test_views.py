@@ -945,3 +945,18 @@ def test_riwayat_perintah_filter_memakai_filter_form(tenant, owner, kumbung, cli
     assert response.status_code == 200
     html = response.content.decode()
     assert 'method="get" class="filter-form' in html
+
+def test_empty_state_perangkat_iot_punya_cta_untuk_owner(tenant, owner, client):
+    client.force_login(owner)
+    html = client.get(reverse("iot-device-list")).content.decode()
+    assert "Belum ada perangkat" in html
+    block = html.split("Belum ada perangkat", 1)[1].split("</tr>", 1)[0]
+    assert reverse("iot-device-create") in block
+
+
+def test_empty_state_perangkat_iot_tanpa_cta_untuk_manager(tenant, owner, client, make_member):
+    manager = make_member("manager-iot@hifa", Membership.Role.MANAGER)
+    client.force_login(manager)
+    html = client.get(reverse("iot-device-list")).content.decode()
+    block = html.split("Belum ada perangkat", 1)[1].split("</tr>", 1)[0]
+    assert reverse("iot-device-create") not in block

@@ -549,3 +549,20 @@ class TestComponentSettingsViews:
         assert response.status_code == 200
         html = response.content.decode()
         assert "2 dari 7 komponen diaktifkan" in html
+
+@pytest.mark.parametrize(
+    ("route", "create_route", "empty_title"),
+    [
+        ("hr-worker-list", "hr-worker-create", "Belum ada pekerja"),
+        ("hr-schedule-list", "hr-schedule-create", "Belum ada jadwal gaji"),
+        ("hr-device-list", "hr-device-create", "Belum ada perangkat"),
+    ],
+)
+def test_empty_state_daftar_utama_hr_punya_cta(
+    client, tenant, owner, route, create_route, empty_title
+):
+    client.force_login(owner)
+    html = client.get(reverse(route)).content.decode()
+    assert empty_title in html
+    block = html.split(empty_title, 1)[1].split("</tr>", 1)[0]
+    assert reverse(create_route) in block
