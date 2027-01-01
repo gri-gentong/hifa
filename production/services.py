@@ -197,6 +197,24 @@ def latest_stage_recipe_versions(tenant, stage):
     return ordered
 
 
+def _validated_stage_recipe_version(recipe_version, tenant, stage):
+    """Validasi referensi resep tahapan sebelum dipakai menghitung konsumsi."""
+    if recipe_version is None:
+        return None
+    if not isinstance(recipe_version, StageMaterialRecipeVersion):
+        raise TypeError("recipe_version harus instance StageMaterialRecipeVersion.")
+    recipe = recipe_version.recipe
+    if recipe.tenant_id != tenant.pk or recipe.stage != stage:
+        stage_label = dict(StageMaterialRecipe.Stage.choices).get(stage, stage)
+        raise ValueError(
+            f"Resep {recipe.name} bukan resep {stage_label} tenant ini; "
+            f"resep tersebut terdaftar untuk tahapan {recipe.get_stage_display()}."
+        )
+    if not recipe.is_active:
+        raise ValueError(f"Resep {recipe.name} tidak aktif.")
+    return recipe_version
+
+
 def compute_stage_material_lines(version, baglog_count):
     """Ubah takaran resep tahapan menjadi konsumsi per jumlah baglog.
 
@@ -561,6 +579,7 @@ def create_baglog_logging(
     baglog_count,
     material_lines,
     note="",
+    recipe_version=None,
 ):
     """Catat satu bagian Logging dari batch Mixing dan konsumsi bahan pendukungnya."""
     lock_tenant(tenant)
@@ -582,6 +601,9 @@ def create_baglog_logging(
     if batch is None:
         raise ValueError("Batch Mixing tidak tersedia untuk tenant aktif.")
     count = _positive_int(baglog_count, "Jumlah baglog Logging")
+    recipe_version = _validated_stage_recipe_version(
+        recipe_version, tenant, StageMaterialRecipe.Stage.LOGGING
+    )
     existing = list(
         BaglogLogging.objects.select_for_update(of=("self",))
         .filter(tenant=tenant, mixing_batch=batch)
@@ -605,6 +627,8 @@ def create_baglog_logging(
         )
     if mixing_cost > remaining_mixing_cost:
         mixing_cost = remaining_mixing_cost
+    if not material_lines and recipe_version is not None:
+        material_lines = compute_stage_material_lines(recipe_version, count)
     lines = _prepare_material_lines(
         tenant,
         material_lines,
@@ -625,6 +649,7 @@ def create_baglog_logging(
         total_cost=total_cost,
         cost_per_baglog=_money(total_cost / Decimal(count)),
         note=(note or "").strip()[:240],
+        recipe_version=recipe_version,
         created_by=user,
     )
     for material, quantity, unit_cost, line_cost in snapshots:
@@ -814,9 +839,13 @@ def create_inoculation_run(
     allocations,
     material_lines=(),
     note="",
+    recipe_version=None,
 ):
     """Catat Inokulasi: konsumsi lot Sterilisasi, bibit, dan bahan penunjang."""
     lock_tenant(tenant)
+    recipe_version = _validated_stage_recipe_version(
+        recipe_version, tenant, StageMaterialRecipe.Stage.INOCULATION
+    )
     queue = available_sterilization_queue(tenant, lock=True)
     selected_sources = _select_inputs(
         queue,
@@ -908,6 +937,8 @@ def create_inoculation_run(
             f"{total_sources} baglog."
         )
 
+    if not material_lines and recipe_version is not None:
+        material_lines = compute_stage_material_lines(recipe_version, total_allocated)
     lines = _prepare_material_lines(
         tenant,
         material_lines,
@@ -969,6 +1000,7 @@ def create_inoculation_run(
         total_cost=_money(sum(row["total_cost"] for row in cost_rows)),
         reject_memo=_money(sum(row["reject_memo"] for row in cost_rows)),
         note=(note or "").strip()[:240],
+        recipe_version=recipe_version,
         created_by=user,
     )
     for source, quantity, cost_per_baglog, source_cost in source_snapshots:

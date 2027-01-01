@@ -5,18 +5,27 @@ from decimal import Decimal
 import pytest
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
-from inventory.models import Material
-from inventory.services import ensure_default_units
+from inventory.models import Material, MaterialMovement
+from inventory.services import ensure_default_units, post_material_movement
 from production.models import (
     BaglogLogging,
+    BaglogLoggingMaterial,
+    BibitProduct,
     InoculationRun,
+    InoculationRunMaterial,
     StageMaterialRecipe,
     StageMaterialRecipeLine,
     StageMaterialRecipeVersion,
+    Variety,
 )
 from production.services import (
     compute_stage_material_lines,
+    create_baglog_logging,
+    create_inoculation_run,
+    create_mixing_batch,
+    create_sterilization_run,
     latest_stage_recipe_versions,
     stage_material_candidates,
 )
@@ -215,3 +224,257 @@ def test_kandidat_bahan_per_stage(tenant):
 def test_kandidat_stage_tak_dikenal(tenant):
     with pytest.raises(ValueError):
         stage_material_candidates(tenant, "sterilization")
+
+def _stok(tenant, owner, material, quantity, unit_cost):
+    post_material_movement(
+        tenant=tenant,
+        material_id=material.pk,
+        kind=MaterialMovement.Kind.OPENING,
+        quantity=Decimal(quantity),
+        unit_cost=Decimal(unit_cost),
+        note="Saldo awal pengujian",
+        user=owner,
+    )
+
+
+def _batch_mixing(tenant, owner, bahan, jumlah="2", estimasi=20):
+    return create_mixing_batch(
+        tenant=tenant,
+        user=owner,
+        process_date=timezone.localdate(),
+        estimated_baglog_count=estimasi,
+        material_lines=[(bahan, Decimal(jumlah))],
+    )
+
+
+def test_logging_dengan_resep_tanpa_baris_mengonsumsi_terkala(tenant, owner):
+    today = timezone.localdate()
+    serbuk = _material(tenant, "Serbuk", production_phase=Material.ProductionPhase.MIXING)
+    _stok(tenant, owner, serbuk, "10", "10000")
+    batch = _batch_mixing(tenant, owner, serbuk)
+
+    version = _resep_dengan_versi(tenant, standard=100, baris=(("Plastik Resep", "2"),))
+    plastik = Material.objects.get(name="Plastik Resep")
+    _stok(tenant, owner, plastik, "200", "1000")
+
+    record = create_baglog_logging(
+        tenant=tenant,
+        user=owner,
+        process_date=today,
+        mixing_batch_id=batch.pk,
+        baglog_count=20,
+        material_lines=[],
+        recipe_version=version,
+    )
+    line = BaglogLoggingMaterial.objects.get(logging=record)
+    assert line.quantity == Decimal("0.4000")  # 2 × 20/100
+    assert record.recipe_version_id == version.pk
+    plastik.refresh_from_db()
+    assert plastik.current_stock == Decimal("199.6")
+
+
+def test_logging_resep_dengan_baris_manual_baris_dipakai(tenant, owner):
+    today = timezone.localdate()
+    serbuk = _material(tenant, "Serbuk", production_phase=Material.ProductionPhase.MIXING)
+    _stok(tenant, owner, serbuk, "10", "10000")
+    batch = _batch_mixing(tenant, owner, serbuk)
+    version = _resep_dengan_versi(tenant, standard=100, baris=(("Plastik Resep", "2"),))
+    plastik = Material.objects.get(name="Plastik Resep")
+    _stok(tenant, owner, plastik, "200", "1000")
+
+    record = create_baglog_logging(
+        tenant=tenant,
+        user=owner,
+        process_date=today,
+        mixing_batch_id=batch.pk,
+        baglog_count=20,
+        material_lines=[(plastik, Decimal("1"))],
+        recipe_version=version,
+    )
+    assert BaglogLoggingMaterial.objects.get(logging=record).quantity == Decimal("1")
+    assert record.recipe_version_id == version.pk
+
+
+def test_logging_tanpa_resep_perilaku_lama(tenant, owner):
+    today = timezone.localdate()
+    serbuk = _material(tenant, "Serbuk", production_phase=Material.ProductionPhase.MIXING)
+    _stok(tenant, owner, serbuk, "10", "10000")
+    batch = _batch_mixing(tenant, owner, serbuk)
+    plastik = _material(
+        tenant,
+        "Plastik",
+        production_phase=Material.ProductionPhase.LOGGING,
+        kind=Material.Kind.PACKAGING,
+    )
+    _stok(tenant, owner, plastik, "100", "1000")
+
+    record = create_baglog_logging(
+        tenant=tenant,
+        user=owner,
+        process_date=today,
+        mixing_batch_id=batch.pk,
+        baglog_count=20,
+        material_lines=[(plastik, Decimal("20"))],
+    )
+    assert record.recipe_version_id is None
+    assert BaglogLoggingMaterial.objects.get(logging=record).quantity == Decimal("20")
+
+
+def test_resep_stage_salah_ditolak(tenant, owner):
+    today = timezone.localdate()
+    serbuk = _material(tenant, "Serbuk", production_phase=Material.ProductionPhase.MIXING)
+    _stok(tenant, owner, serbuk, "10", "10000")
+    batch = _batch_mixing(tenant, owner, serbuk)
+    version_inoc = _resep_dengan_versi(
+        tenant, stage="inoculation", nama="Resep Inok", baris=(("Alkohol Resep", "1"),)
+    )
+    with pytest.raises(ValueError, match="Inokulasi"):
+        create_baglog_logging(
+            tenant=tenant,
+            user=owner,
+            process_date=today,
+            mixing_batch_id=batch.pk,
+            baglog_count=20,
+            material_lines=[],
+            recipe_version=version_inoc,
+        )
+
+
+def test_resep_nonaktif_ditolak(tenant, owner):
+    today = timezone.localdate()
+    serbuk = _material(tenant, "Serbuk", production_phase=Material.ProductionPhase.MIXING)
+    _stok(tenant, owner, serbuk, "10", "10000")
+    batch = _batch_mixing(tenant, owner, serbuk)
+    version = _resep_dengan_versi(tenant, baris=(("Plastik Resep", "2"),))
+    version.recipe.is_active = False
+    version.recipe.save(update_fields=["is_active"])
+    with pytest.raises(ValueError, match="tidak aktif"):
+        create_baglog_logging(
+            tenant=tenant,
+            user=owner,
+            process_date=today,
+            mixing_batch_id=batch.pk,
+            baglog_count=20,
+            material_lines=[],
+            recipe_version=version,
+        )
+
+
+def test_baris_skala_nol_membuat_rekaman_gagal(tenant, owner):
+    today = timezone.localdate()
+    serbuk = _material(tenant, "Serbuk", production_phase=Material.ProductionPhase.MIXING)
+    _stok(tenant, owner, serbuk, "10", "10000")
+    batch = _batch_mixing(tenant, owner, serbuk)
+    version = _resep_dengan_versi(
+        tenant, standard=1000, baris=(("Plastik Resep", "0.001"),)
+    )
+    plastik = Material.objects.get(name="Plastik Resep")
+    _stok(tenant, owner, plastik, "10", "1000")
+    with pytest.raises(ValueError, match="membulat ke 0"):
+        create_baglog_logging(
+            tenant=tenant,
+            user=owner,
+            process_date=today,
+            mixing_batch_id=batch.pk,
+            baglog_count=1,
+            material_lines=[],
+            recipe_version=version,
+        )
+    assert not BaglogLogging.objects.filter(tenant=tenant).exists()
+
+
+def _rantai_inokulasi(tenant, owner):
+    """Mixing → Logging → Sterilisasi; kembalikan (run_steril, variety, bibit, alkohol)."""
+    today = timezone.localdate()
+    serbuk = _material(tenant, "Serbuk", production_phase=Material.ProductionPhase.MIXING)
+    plastik = _material(
+        tenant, "Plastik", production_phase=Material.ProductionPhase.LOGGING,
+        kind=Material.Kind.PACKAGING,
+    )
+    kayu = _material(
+        tenant, "Kayu", production_phase=Material.ProductionPhase.STERILIZATION,
+        kind=Material.Kind.ENERGY,
+    )
+    alcohol = _material(
+        tenant, "Alkohol", production_phase=Material.ProductionPhase.INOCULATION,
+        kind=Material.Kind.SUPPORT,
+    )
+    _stok(tenant, owner, serbuk, "10", "10000")
+    _stok(tenant, owner, plastik, "100", "1000")
+    _stok(tenant, owner, kayu, "50", "2000")
+    variety = Variety.objects.create(
+        tenant=tenant, name="Tiram Putih", code="tiram-putih", incubation_days=30
+    )
+    bibit = BibitProduct.objects.get(
+        tenant=tenant, variety=variety, filial=BibitProduct.Filial.F2
+    ).material
+    _stok(tenant, owner, bibit, "10", "20000")
+    _stok(tenant, owner, alcohol, "5", "10000")
+    batch = _batch_mixing(tenant, owner, serbuk)
+    logging_record = create_baglog_logging(
+        tenant=tenant,
+        user=owner,
+        process_date=today,
+        mixing_batch_id=batch.pk,
+        baglog_count=20,
+        material_lines=[(plastik, Decimal("20"))],
+    )
+    run = create_sterilization_run(
+        tenant=tenant,
+        user=owner,
+        process_date=today,
+        source_lines=[{"logging": logging_record.pk, "loaded_count": 20}],
+        reject_count=4,
+        material_lines=[(kayu, Decimal("5"))],
+    )
+    return run, variety, bibit, alcohol
+
+
+def test_inokulasi_dengan_resep_basis_total_alokasi(tenant, owner):
+    today = timezone.localdate()
+    run, variety, bibit, _alcohol = _rantai_inokulasi(tenant, owner)
+    variety2 = Variety.objects.create(
+        tenant=tenant, name="Tiram Abu", code="tiram-abu", incubation_days=30
+    )
+    bibit2 = BibitProduct.objects.get(
+        tenant=tenant, variety=variety2, filial=BibitProduct.Filial.F2
+    ).material
+    _stok(tenant, owner, bibit2, "10", "20000")
+
+    version = _resep_dengan_versi(
+        tenant, stage="inoculation", standard=80, baris=(("Alkohol Resep", "4"),),
+        nama="Resep Inok",
+    )
+    alkohol_resep = Material.objects.get(name="Alkohol Resep")
+    _stok(tenant, owner, alkohol_resep, "10", "10000")
+
+    inoculation = create_inoculation_run(
+        tenant=tenant,
+        user=owner,
+        process_date=today,
+        source_lines=[{"run": run.pk, "baglog_count": 16}],
+        allocations=[
+            {
+                "variety_id": variety.pk,
+                "baglog_count": 10,
+                "reject_count": 0,
+                "seed_material_id": bibit.pk,
+                "seed_quantity": Decimal("1"),
+            },
+            {
+                "variety_id": variety2.pk,
+                "baglog_count": 6,
+                "reject_count": 0,
+                "seed_material_id": bibit2.pk,
+                "seed_quantity": Decimal("1"),
+            },
+        ],
+        material_lines=[],
+        recipe_version=version,
+    )
+    # basis = total alokasi 10 + 6 = 16 → 4 × 16/80 = 0.8
+    line = InoculationRunMaterial.objects.get(run=inoculation)
+    assert line.quantity == Decimal("0.8000")
+    assert inoculation.recipe_version_id == version.pk
+    alkohol_resep.refresh_from_db()
+    assert alkohol_resep.current_stock == Decimal("9.2")
