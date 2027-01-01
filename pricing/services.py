@@ -1,10 +1,12 @@
 """Layanan pencatatan snapshot harga global dan perubahan harga pasar."""
 
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
 from django.utils import timezone
+
+from core.decimals import parse_decimal
 
 from .models import PriceSnapshot
 from .registry import adapter_for
@@ -14,19 +16,9 @@ QUANTITY_SCALE = Decimal("0.0001")
 ZERO = Decimal("0")
 
 
-def _decimal(value, label):
-    try:
-        number = Decimal(str(value if value not in (None, "") else 0))
-    except (InvalidOperation, TypeError, ValueError):
-        raise ValueError(f"Nilai {label} tidak valid.") from None
-    if not number.is_finite():
-        raise ValueError(f"Nilai {label} tidak valid.")
-    return number
-
-
 def _quantize(value, places, label):
     unit = Decimal("0.1") ** places
-    number = _decimal(value, label)
+    number = parse_decimal(value, label)
     return number.quantize(unit, rounding=ROUND_HALF_UP)
 
 

@@ -1,11 +1,12 @@
 """Layanan domain inventori: stok rata-rata tertimbang, pembelian, pembayaran."""
 
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import IntegrityError, transaction
 from django.db.models import Case, Count, F, IntegerField, Q, Sum, Value, When
 from django.utils import timezone
 
+from core.decimals import parse_decimal
 from core.material_costing import post_stock_change
 
 from .models import (
@@ -44,19 +45,9 @@ _UNIT_ORDER = Case(
 )
 
 
-def _decimal(value, label):
-    try:
-        number = Decimal(str(value if value not in (None, "") else 0))
-    except (InvalidOperation, TypeError, ValueError):
-        raise ValueError(f"Nilai {label} tidak valid.") from None
-    if not number.is_finite():
-        raise ValueError(f"Nilai {label} tidak valid.")
-    return number
-
-
 def _quantize(value, places, label):
     unit = Decimal("0.1") ** places
-    number = _decimal(value, label)
+    number = parse_decimal(value, label)
     if number != number.quantize(unit):
         raise ValueError(f"Nilai {label} maksimal memiliki {places} angka desimal.")
     return number
@@ -694,7 +685,7 @@ def correct_material_input_price(
 
 def allocate_extra_cost(lines, extra_cost):
     """Alokasikan biaya tambahan proporsional terhadap subtotal baris."""
-    extra_cost = _decimal(extra_cost, "biaya tambahan")
+    extra_cost = parse_decimal(extra_cost, "biaya tambahan")
     if extra_cost < 0:
         raise ValueError("Biaya tambahan tidak boleh negatif.")
     total = sum((line["quantity"] * line["unit_cost"] for line in lines), Decimal("0"))
